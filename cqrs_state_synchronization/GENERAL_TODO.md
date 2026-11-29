@@ -12,7 +12,7 @@ I should be updating the activePages when i make a new page.
 
 the docs are misleading about what active_pages is. fix them.
 
-testing support using testing_wasm32_template (ZakkeN/testing_wasm32_template, its README has how to run the tests).
+testing support using zakken_spikes/testing_wasm32_template (its README has how to run the tests).
 
 a way to create fake server uncommitted diffs that the client is supposed to receive. they need to be stored in a table.
 
@@ -38,7 +38,7 @@ pages inside pages, and the syntax for it. The special menu opens on z+space, de
 
 on-leave behaviour: a general way to express "if the page changes and it's not x page, clean out y". Implemented with normal Leptos signals, not rx/tx. Write handles are named by when they write rather than by what they are; read-only side keeps conventional names.
 
-the loading system - preload, offline, server - is described in ZakkeN/cache_and_preload.md. Read that instead of repeating it here.
+the loading system - preload, offline, server - is described in ZakkeN/docs/cache_and_preload.md. Read that instead of repeating it here.
 
 the worker OPFS should not clear unless it has to. Track how old a db entry is so the oldest can be evicted.
 

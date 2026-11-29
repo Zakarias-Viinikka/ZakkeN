@@ -7,7 +7,7 @@ Read nov25_import_plan.md first for the why. This file is where we are.
 - `GetAllYrsPages` is left alone for now.
 - Import UI: the imp_or_export page gets a text field for the zip path plus an Import button. The path is part of every request.
 - Import wipes `every_block_in_existence` and `pages` first, then applies pages as they arrive, all in one client-side transaction (`run_in_transaction`, which stays open across awaits). If a request fails midway, nothing is committed.
-- Mid-fetch edit problem is noted in ZakkeN/potential_issue.md. Not solving it now.
+- Mid-fetch edit problem is noted in ZakkeN/docs/known_issues.md. Not solving it now.
 - Style: no `Get` prefix in server_protocol, entry function at the top of the file, long names.
 
 ## Done (assumed applied, the compile hasn't been checked)

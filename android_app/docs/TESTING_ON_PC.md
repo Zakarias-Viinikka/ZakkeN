@@ -64,9 +64,9 @@ inside `MainApplication.onCreate`. That never runs on a JVM test.
    `ndk.abiFilters` set as of 2026-11-25; nothing to do if it stays that way,
    but check before relying on it).
 4. `librapier2d_wrapper.so` (cascade engine, copied by hand from
-   `android_labs/special_menu/app/src/main/jniLibs/`) is arm64 only. The
+   `zakken_spikes/android_labs/special_menu/app/src/main/jniLibs/`) is arm64 only. The
    emulator would crash on first page open without an x86_64 build of
-   `android_labs/rapier2d_wrapper`. This is likely the harder half; needs its
+   `android_app/rapier2d_wrapper`. This is likely the harder half; needs its
    own `build_android.sh` variant.
 5. `build_and_install.sh` already accepts an emulator when `ANDROID_SERIAL`
    names one, so no change on that side once the libs are in place.

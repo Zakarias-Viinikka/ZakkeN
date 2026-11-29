@@ -265,7 +265,7 @@ Not yet done, flagged: multi-device identity is "same name = same
 user, no auth". The second device with the same name takes over the
 first's socket. Fine for the local-network use case.
 
-`oct_27_plan.md` moved to `ZakkeN/artifacts/oct_27_plan.md` for
+`oct_27_plan.md` moved to `zakken_spikes/artifacts/oct_27_plan.md` for
 reference.
 
 ## Update - 2026-10-28 (audit pass, reconnect fix, cleanup)
@@ -323,7 +323,7 @@ Where things live now:
 
 ## Update - 2026-10-30 (naming pass and batcher refactor)
 
-Renames in `web_interface/src/`, per `ZakkeN/coding_style.md`:
+Renames in `web_interface/src/`, per `ZakkeN/docs/coding_style.md`:
 - `server_link/` → `owner_of_interacting_with_server/`
 - `receive.rs` → `main_for_receiving_spontaneous_love_letters_from_server.rs`
 - `identity.rs` → `main_for_login_and_registration.rs`

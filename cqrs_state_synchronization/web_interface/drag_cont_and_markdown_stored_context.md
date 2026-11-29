@@ -2,7 +2,7 @@
 
 Reference for any AI that touches the drag reorder container, the markdown editor, the caret code or the special menu.
 Crate: `web_interface` (Leptos CSR), root `/home/zakke/ProgStuff/ZakkeN/cqrs_state_synchronization/web_interface/`. All paths below are relative to that root.
-Read `/home/zakke/ProgStuff/ZakkeN/coding_style.md` first (vocab: handle, wrapper, core, main, shared, guard, bbox, plex, long names, file order).
+Read `/home/zakke/ProgStuff/ZakkeN/docs/coding_style.md` first (vocab: handle, wrapper, core, main, shared, guard, bbox, plex, long names, file order).
 
 Last updated after wiring the special menu (Ctrl+E, link to existing page) into the container. Things marked UNVERIFIED were not read or not confirmed on disk. Check with `cat` before relying on them.
 

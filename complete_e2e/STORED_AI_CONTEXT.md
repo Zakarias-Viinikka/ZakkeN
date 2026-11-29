@@ -96,9 +96,8 @@ Two browsers, not a mock client. Drop zakken_server/mock_client/ from the plan e
 
 ## Related docs
 
-- `/home/zakke/ProgStuff/ZakkeN/2026_10_31_cqrs_and_server_audit_findings.md` — the test-material list.
+- `/home/zakke/ProgStuff/ZakkeN/docs/2026_10_31_cqrs_and_server_audit_findings.md` — the test-material list.
 - `/home/zakke/ProgStuff/ZakkeN/todo.md` — "cqrs and server audit findings" section.
-- `/home/zakke/ProgStuff/ZakkeN/e2e_webapp_server_mock.md` — larger plan for a production e2e harness.
 - `/home/zakke/ProgStuff/rust_practice/e2e_template_for_web_with_server/` — the template. Its `GOTCHAS.md` lists the cost-time issues.
 
 ## Update - 2026-11-05

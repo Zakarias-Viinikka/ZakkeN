@@ -21,7 +21,7 @@ The old "## Android has no server interaction" section below is historical. It d
 Built (compiles; steps 3-7 NOT run on a device, e2e NOT run since step 2). See AI_READ_THIS.md "UI port from the lab".
 
 - NOT SEEN BY ANYONE: the cascade engine in ViewPage (`cascade/*`). Risks, from reading only: the engine skips reflow while anything is moving, so fast typing or line wraps may leave stale positions; a new block's first frame may overlap the block below; every block is composed (no lazy list), so very long pages cost more; the engine config (blockGap 8dp, pads 0) was chosen to mimic the old 8dp spacing and may need tuning; `blockW = 300f` in the config is copied from the lab and not checked against phone widths.
-- `librapier2d_wrapper.so` and `cascade/rapier2d_wrapper.kt` were copied by hand from `android_labs`. `update.sh` does not know them and `schema_drift_detector` ignores them (it only checks `libclient_table_blueprints.so`). If `android_labs/rapier2d_wrapper` is rebuilt, copy again. `app/build.gradle.kts` and `keepRules/rules.keep` were not changed; release/minify (R8 would need keep rules for JNA and uniffi) was not checked.
+- `librapier2d_wrapper.so` and `cascade/rapier2d_wrapper.kt` were copied by hand from `android_app/rapier2d_wrapper`. `update.sh` does not know them and `schema_drift_detector` ignores them (it only checks `libclient_table_blueprints.so`). If `android_app/rapier2d_wrapper` is rebuilt, copy again. `app/build.gradle.kts` and `keepRules/rules.keep` were not changed; release/minify (R8 would need keep rules for JNA and uniffi) was not checked.
 - Ghost cosmetics: when a delete ghost is removed the LazyColumn-era 8dp spacing question is moot now, but the engine reflows the blocks below only after the ghost's own collapse; untested.
 - Eye on NavPage: leaving the menu during the 1.5 s wait cancels the hide silently (page stays visible, nothing changed). Pressing the eye again before the drop cancels it (Android invention).
 - e2e: `flows.py` was updated by reading for the cog, eye (`Hide <title>`, 10 s wait) and toast popups (`ui.py`), but only the toast change was run (green). `flows._row_sibling` and `flows.rename_page` are stale and unused. The `ops.*` dev checks drive `PageSession` headlessly and now also spawn ghosts on delete; unrun.
@@ -277,7 +277,7 @@ Checked 2026-11-13 against everything in `e2e_android_tests/` except the helper 
 ## Docs status (2026-11-13)
 
 - Updated this pass: `AI_READ_THIS.md`, `SHARED_MEMORY.md`, `UX_INTENT.md`, `INVENTED_ON_ANDROID.md`, `IMPLEMENTATION_PLAN.md` (marked historical), `OUTSIDE_ANDROID_APP.md` (stale banner and a few corrections; the bulk is a dated changelog and was left as is).
-- `android_port_of_feel_labs.md` was a plan for a different project and was moved to `ZakkeN/messing_around/`.
+- `android_port_of_feel_labs.md` was a plan for a different project and was moved to `zakken_spikes/messing_around/`.
 - `IMPLEMENTATION_PLAN.md` carries a historical banner, but its body still tells an AI to request approvals up front, run the build itself and never ask the human, which contradicts how you work. If an AI is ever pointed at `docs/` as a whole, move the file out (for example next to `android_port_of_feel_labs.md`) or delete it.
 - `OUTSIDE_ANDROID_APP.md` is still mostly a dated changelog under a banner. Splitting it into "constraints that still hold" and a history file was not done.
 - The e2e harness sections of the docs were checked against the harness on 11-13. Nothing is left unchecked there except the two helper scripts.

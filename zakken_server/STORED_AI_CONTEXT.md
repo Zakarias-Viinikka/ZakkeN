@@ -6,7 +6,8 @@ code and this file disagree, the code wins and this file should be
 corrected.
 
 The project-wide picture lives one level up, in
-ZakkeN/STORED_AI_CONTEXT.md. This file is about the server only.
+ZakkeN/FIRST_FILE_TO_READ.md and ZakkeN/docs/server.md. This file is
+about the server only.
 
 ## What this is - 2026-10-22
 

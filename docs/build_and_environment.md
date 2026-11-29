@@ -1,0 +1,90 @@
+# Build and environment
+
+Written 2026-11-29. Some of this changes with the machine, so recheck
+before trusting the surprising parts.
+
+## Nothing at the root is a workspace
+
+Each folder is its own Cargo workspace. They are tied together by
+absolute path dependencies in Cargo.toml (cqrs, yrs, love_letter,
+zakken_server and web_diff_viewer all point at absolute paths into
+ZakkeN and ~/ProgStuff/z_db). Moving or renaming a folder breaks them,
+and nothing checks it until a build fails.
+
+## local_cargo.sh
+
+A per-directory wrapper around cargo that sets RUSTFLAGS for mold and
+then forwards. Each package that needs a default binary puts one at its
+own root: zakken_server/local_cargo.sh runs zakken_server, and c t there
+runs cargo test --workspace. A lookup walks up from the current
+directory, so a directory with no local_cargo.sh of its own finds the
+nearest one above it.
+
+cqrs's local_cargo.sh makes c c run --workspace --exclude web_interface;
+web_interface still checks on trunk save.
+
+## The z_db web build is a committed artifact
+
+The web build of z_db is wasm built with wasm-pack and copied into
+cqrs/web_interface/zdb_web_output by
+update_hard_copied_z_db_web_output.sh. The copy overwrites
+worker_wrapper.js, which holds a hardcoded connection name, and that
+name must be changed back to cqrs after every copy. Two projects sharing
+a name share the same OPFS database.
+
+The same applies to update.sh for Android: it copies .so files and
+generated UniFFI Kotlin into android_app and recreates those folders
+each run. Never hand-edit the generated Kotlin.
+
+## Known cargo annoyances
+
+Cargo prints "skipping duplicate package" on every invocation because
+ZakkeN is itself a clone of the GitHub repo, so cargo sees the same git
+URL at a local path and in its checkout cache. Cosmetic.
+
+Cargo needs the package name on the left of a dependency line, not the
+lib name. yrs's package name is yrs but its lib name is my_yrs_lib, so
+Cargo.toml says yrs.path and the code says use my_yrs_lib. Reversing
+them gives "no matching package named my_yrs_lib".
+
+A workspace crate cannot share a name with a path or git dependency.
+zakken_server's db crate was renamed db_core for exactly this reason,
+because z_db also has a crate named db.
+
+Two different crates are named error_stuff, cqrs's and the server's.
+They are separate workspaces so it resolves, but the name is ambiguous
+in conversation.
+
+nightly rustc hashes change daily. Every workspace with a target dir
+built on an old hash fails every dependency with "found crate X
+compiled by an incompatible version of rustc". cargo clean in each, then
+rebuild. This is the most common way a morning starts badly.
+
+## Running things
+
+Web client: trunk serve from
+cqrs_state_synchronization/web_interface. The markdown JS has to be
+rebuilt with ./rebuild_markdown.sh after any change under markdown_js/,
+or nothing changes.
+
+Server: zakken_server, listening on /ws on port 3000. For Android
+development, adb reverse tcp:3000 tcp:3000 then the default
+ws://127.0.0.1:3000/ws works.
+
+diff viewer: c r at the web_diff_viewer workspace root serves the demo;
+c t runs the native tests.
+
+Android: build_and_install.sh, then ../e2e_android_tests/run-ui-tests.sh.
+
+complete_e2e: needs a built web app and a server; the Rust orchestrator
+spawns pytest. Its web-app build check is content-based (a hash marker
+at dist/.source_fingerprint) rather than mtime-based, because mtime
+missed real changes and silently served stale wasm.
+
+## Things that no longer exist
+
+coding_style.md was missing from disk for a while, although fifteen
+references across the repo pointed at it. It is now at
+docs/coding_style.md, restored from git and pasted in from the human's
+own prompt storage, which is where the canonical copy lives. Treat that
+copy as possibly stale.

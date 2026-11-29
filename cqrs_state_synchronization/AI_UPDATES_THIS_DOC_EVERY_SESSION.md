@@ -1,7 +1,7 @@
 Friday, 30 October 2026 (naming pass and batcher refactor)
 ======================================================
 
-Naming pass across cqrs, plus a batcher rewrite to the owner+handle convention. New naming guide at `ZakkeN/coding_style.md`.
+Naming pass across cqrs, plus a batcher rewrite to the owner+handle convention. New naming guide at `ZakkeN/docs/coding_style.md`.
 
 **Renames in `web_interface/src/`**
 
@@ -31,7 +31,7 @@ New shape:
 
 **Naming guide**
 
-`ZakkeN/coding_style.md`. Vocab (handle, wrapper, core, main, shared, guard, executor), owner+handle pattern, `shared_owner/` for signals with many writers, caller/client pov vs internals, rxtx naming, and named examples.
+`ZakkeN/docs/coding_style.md`. Vocab (handle, wrapper, core, main, shared, guard, executor), owner+handle pattern, `shared_owner/` for signals with many writers, caller/client pov vs internals, rxtx naming, and named examples.
 
 Thursday, 29 October 2026 (structural refactor across cqrs, yrs, z_db, blueprints, love_letter)
 =========================================================================================
@@ -162,7 +162,7 @@ Milestone observed end to end: web-client edit reaches the mock client
 via `sync`; mock-client edit reaches the web client via the server's
 push and is acked.
 
-`oct_27_plan.md` moved to `ZakkeN/artifacts/oct_27_plan.md` for
+`oct_27_plan.md` moved to `zakken_spikes/artifacts/oct_27_plan.md` for
 reference. The plan was implemented across two sessions with shape
 changes (write lock added, router reshape done on 28th).
 

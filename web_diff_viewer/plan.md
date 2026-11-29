@@ -8,7 +8,7 @@
 - Toolbar with legend and a live "N blocks edited by you" counter.
 - Not built: scroll-to-first-change on mount (the plan's last polish item).
 
-For the current state of the code and the caller contract, see the "External: web_diff_viewer" section in `ZakkeN/STORED_AI_CONTEXT.md`.
+For the current state of the code and the caller contract, see `STORED_AI_CONTEXT.md` in this same folder.
 
 ---
 
@@ -36,12 +36,12 @@ Task: Leptos block diff viewer workspace (port of zap's egui diff viewer)
 You are turning /home/zakke/ProgStuff/ZakkeN/web_diff_viewer/ (a bare Leptos CSR scaffold) into a Cargo workspace with three crates. The result is a reusable side-by-side diff component for two pages of text blocks. The right side is editable, and whole rows can be reordered by dragging a handle on the right side. This is a spike/template. There is no persistence, no server, and no integration with other projects. Do not touch cqrs_state_synchronization/, zakken_server/, or zap/. You may read the cqrs and feel_labs drag code listed below.
 
 Read first
-/home/zakke/ProgStuff/ZakkeN/coding_style.md.
+/home/zakke/ProgStuff/ZakkeN/docs/coding_style.md.
 Zap sources for porting: /home/zakke/ProgStuff/egui/zap/zapgui/app_core/src/text_diff/{mod,pair,rows,post_process,similarity,moves}.rs, /home/zakke/ProgStuff/egui/zap/zapgui/every_page_ever/src/ReusableComponents/diff_viewer/{ui,mod}.rs, and /home/zakke/ProgStuff/egui/zap/CHAIN_REVIEW_UI.md.
 The scaffold files: Cargo.toml, index.html, local_cargo.sh, rust-toolchain.toml, css/global.scss, src/main.rs, src/app_main.rs.
 Drag sources, read before writing anything in the drag section:
 cqrs (mature): everything under /home/zakke/ProgStuff/ZakkeN/cqrs_state_synchronization/web_interface/src/drag_reorder_container/. This includes drag_reorder_black_box/{mod,types,drag_state,mouse,apply_move,layout}.rs and drag_reorder_black_box.rs itself, which is the handle component and listener wiring. It was not in the paste the planner saw, so read it yourself.
-feel_labs (lab-scale): /home/zakke/ProgStuff/ZakkeN/messing_around/feel_labs/src/drag_reorder_lab/, including its black box component wherever it lives in that folder.
+feel_labs (lab-scale): /home/zakke/ProgStuff/zakken_spikes/messing_around/feel_labs/src/drag_reorder_lab/, including its black box component wherever it lives in that folder.
 Port feel_labs for the core and cross-check cqrs for anything it added. Take the drag-handle component shape, the mouse-down/move/up flow, DRAG_THRESHOLD = 4.0, and the drop-event report shape (MoveEvent { moved, above, below }).
 Leave behind: rapier, cascade, the phase machine (Idle/Waiting/Moving), vacuum, ghost, stored blocks, the two-page concept, the y-interpolation loop, and the "title never moves" rules.
 From my_block_content.rs, take only the guarded value-sync effect and map_caret_across_edit. Leave the split/merge/navigate/focus plumbing, which is for a block editor.

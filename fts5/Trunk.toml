@@ -1,5 +1,0 @@
-#check if the z_db/db_wrapper/src/web_output has changed and if so update the files in z_db over here
-[[hooks]]
-stage = "pre_build"
-command = "sh"
-command_arguments = ["-c", "./sync_zdb.sh"]
