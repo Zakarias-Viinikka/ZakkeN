@@ -1,8 +1,9 @@
 # Known issues
 
-Written 2026-11-29. All of these are unfixed on purpose or by neglect;
-each entry says which. Nothing here has been re-verified since the date
-it was written.
+Written 2026-11-29, apart from the offset mismatch entry, which was
+rewritten on 2026-11-30. All of these are unfixed on purpose or by
+neglect except where an entry says otherwise. Apart from that one entry,
+nothing here has been re-verified since the date it was written.
 
 The big list is 2026_10_31_cqrs_and_server_audit_findings.md, in this
 folder. It is a three-pass audit by a separate AI covering
@@ -26,7 +27,7 @@ The audit's own priority order, which todo.md repeats:
    different length.
 2. The Delete combine position semantics are wrong.
 3. Text offsets: Insert.position is affected too, not just Delete and
-   Replace.
+   Replace. Fixed 2026-11-30; see the entry below.
 4. First-run server link never starting.
 5. Drag / stale page.blocks.
 6. apply_blob returning changed = false for non-open pages, so menu
@@ -34,20 +35,24 @@ The audit's own priority order, which todo.md repeats:
 7. A failed transaction commit leaving the transaction open.
 8. A rejected letter permanently blocking the send queue.
 
-## The one that bites in normal use
+## The offset mismatch, fixed 2026-11-30
 
-The offset mismatch, because it is reachable by typing. The textarea
-counts UTF-16, text_diff counts chars, and yrs defaults to byte offsets.
-Any å, ä, ö or emoji before the edit point can misplace the edit, and
-yrs panics on an out-of-bounds or mid-codepoint index, which on wasm
-kills the instance. Reproduced by ops.unicode_edit in
-android_app/app/src/main/java/z/zndroid/Tests/OpsChecks.kt, and that
-check is removed from DevCheckRegistry.checks so it does not block the
-Android e2e suite. Re-add it once fixed.
+The textarea counts UTF-16, text_diff counts chars, and yrs counts
+bytes. A love letter carries characters throughout; edit_block_text
+turns the character position and character length from the letter into
+the byte position and byte length yrs reads, so the edit lands on the
+character the letter meant even when å, ä, ö or an emoji sits before it.
+That covers Insert as well as Delete and Replace. A range past the end
+returns a YrsError instead of panicking inside yrs, which on wasm used
+to kill the instance. Tests in yrs/tests/unicode_edit_tests.rs.
 
-Android works around the other half of this by computing its own diff
-(computeDiff, a code-point prefix/suffix differ) instead of calling
-text_diff.getDiff.
+ops.unicode_edit in
+android_app/app/src/main/java/z/zndroid/Tests/OpsChecks.kt is still out
+of DevCheckRegistry.checks. Re-add it and run the Android suite to
+confirm on device.
+
+Android still computes its own diff (computeDiff, a code-point
+prefix/suffix differ) instead of calling text_diff.getDiff. Unchanged.
 
 ## Two tabs and pages that get pulled
 

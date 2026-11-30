@@ -22,6 +22,8 @@ That fits the 21 Oct "no room between" errors: splits compute neighbours from th
 
 ## Check these first
 
+Item 1 is fixed as of 2026-11-30; see the offset entry in known_issues.md. The finding is kept as written because it is what the audit found.
+
 1. **Text offsets are wider than the todo says (the Swedish-text case).** `Doc::new()` uses byte offsets, so `Insert.position` is also affected, not just `Delete` and `Replace`. Three units in play: UTF-16 in the textarea, chars in `chars().count()` and probably `get_diff` (can't see `text_diff`), and bytes in yrs. Any `å/ä/ö` before the edit point can misplace the edit. Belief: yrs panics when an index is out of bounds or mid-codepoint. On wasm that kills the instance, with the write lock possibly held. `apply_edit_to_string` (meta) returns a clean error on bad bounds and the text path doesn't, so the two disagree. Test it.
 
 2. **The black box burns CPU when idle and does quadratic clones on busy frames.**

@@ -6,20 +6,6 @@
 
 ## immediate
 
-
-### yrs: edit_text_block counts chars() but Doc uses byte offsets
-
-`TextEdit.Delete` and `TextEdit.Replace` measure the delete range with
-`text.chars().count()`, but `Doc::new()` defaults to byte offsets.
-Non-ASCII text (å/ä/ö/emoji) inside a Delete or Replace range can
-misplace the edit.
-
-Reproduced by `ops.unicode_edit` in
-`android_app/app/src/main/java/z/zndroid/Tests/OpsChecks.kt`. Removed
-from `DevCheckRegistry.checks` so it doesn't block the Android e2e
-suite. Re-add it once this is fixed.
-
-
 ## audit code and refactor
 
 ### cqrs and server audit findings (2026-10-31)
@@ -30,14 +16,13 @@ Some fixes are required. The audit's suggested shortlist, in priority order:
 
 1. `get_diff` loses text when a selection is replaced by text of a different length (third pass — not in any existing docs)
 2. `Delete` combine position semantics are wrong (third pass — rare trigger, corrupting when it hits)
-3. Text offsets: `Insert.position` is affected too, not just `Delete`/`Replace` (confirmed worse than the todo said)
-4. First-run server link never starting
-5. Drag / stale `page.blocks`
-6. `apply_blob` returning `changed = false` for non-open pages, so menu titles don't refresh
-7. A failed transaction commit leaving the transaction open
-8. A rejected letter permanently blocking the send queue
+3. First-run server link never starting
+4. Drag / stale `page.blocks`
+5. `apply_blob` returning `changed = false` for non-open pages, so menu titles don't refresh
+6. A failed transaction commit leaving the transaction open
+7. A rejected letter permanently blocking the send queue
 
-The list in the doc is longer. Nothing acted on yet, and deliberately: the plan is to leave these bugs in place and write e2e tests for the user-visible entries, so that once the harness is set up, its first run failing on this list is proof the harness works. Non-testable entries get fixed later, on their own.
+The list in the doc is longer. Nothing else acted on yet, and deliberately: the plan is to leave these bugs in place and write e2e tests for the user-visible entries, so that once the harness is set up, its first run failing on this list is proof the harness works. Non-testable entries get fixed later, on their own.
 
 ## server: edits that arrive for a block that's already deleted
 
@@ -160,7 +145,7 @@ equivalent built from Appium + adb, not a port of Playwright itself.
 
 ## android: run on the PC
 
-The build scripts don't produce the output files the emulator needs, and the tests haven't been verified to work. Detail in `TESTING_ON_PC.md` in the Android docs.
+Build scripts (`smart_frac_index`, `yrs`, `love_letter`, `text_diff`, `client_table_blueprints`, `data_builder_for_operations_that_need_to_be_correct`, `server_link`, `z_db`, and `rapier2d_wrapper`) updated to build both `arm64-v8a` and `x86_64` via `cargo ndk`. `update.sh` copies both ABIs to `jniLibs/`. `build_and_install.sh` automatically targets a connected emulator if no physical phone is present. Detail in `TESTING_ON_PC.md` in the Android docs.
 
 ## clean up web_interface
 
@@ -176,11 +161,15 @@ Not built. The special menu is meant to create a page inside a page, but the opt
 
 ## android: special menu
 
-Web has the special menu. Android only has it in the lab. Web can link to an existing page; Android can't.
+Special menu ported to Android (`MainPages/special_menu/`). Triggered by double-tap on ViewPage. Keyword search and "link to existing page" title search are implemented; links are inserted at cursor via `Cm.insertAtCursor`.
 
 ## android: double space opens the special menu
 
 On Android the special menu opens on two spaces in a row, and pressing space again closes it. (Web uses z+space / space+z and esc or space again to close.) Not started.
+
+## android: drop its own diff and use text_diff
+
+Android's `computeDiff` in `PageSession.kt` exists only because `text_diff::getDiff` can return an Insert where a Replace is correct (audit list item 1). Android calls `getDiff` first, checks the result actually reproduces the new text, and rebuilds the diff in Kotlin only when it doesn't. Once `getDiff` is fixed, that check and the fallback both go and Android calls `text_diff.getDiff` like everything else. Can't be done before the fix — the fallback is what keeps Android correct today.
 
 ## server: test mode (roll-back-everything)
 

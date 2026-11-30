@@ -69,7 +69,7 @@ X4 (love_letter) — `lib.rs` became a table of contents. `broken_heart.rs`, `sk
 5. Same-page `move_block` loads a fresh boss from the db and edits that, not the open page's boss. If the builder snapshots the open boss for `pages_update.yrs_blob`, the next flush writes a blob without the move while the mirror keeps the new frac position.
 6. `merge.rs::apply_blob` reads `existing_blocks` before `run_exclusive` (which flushes the batcher first). A queued `add_block` lands in the mirror after that read, so the reconcile can plan an Insert for a block the mirror already has. `apply_disable` reads the status blob the same way.
 7. yrs `AtEnd` uses the last block in array order, not the highest frac key.
-8. yrs text edits measure with `chars().count()`; `Doc::new()` defaults to byte offsets. Non-ASCII may misplace edits unless text_diff compensates.
+8. ~~yrs text edits measure with `chars().count()`; `Doc::new()` defaults to byte offsets. Non-ASCII may misplace edits unless text_diff compensates.~~ Fixed 2026-11-30: `edit_text_block` converts the character position and length into bytes before yrs sees them, for Insert as well as Delete and Replace.
 9. yrs `insert_new_block` and `insert_new_block_with_preexisting_id` take the doc's read lock while writing; check-then-insert are two transactions. `edit_text_block` labels itself `"edit_text_block_insert"` in errors and deadlock ctx.
 10. `create_new_page` writes the page and its title in two transactions.
 
