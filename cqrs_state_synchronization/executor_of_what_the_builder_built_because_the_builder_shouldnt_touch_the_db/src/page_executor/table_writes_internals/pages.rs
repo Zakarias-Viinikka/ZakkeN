@@ -35,14 +35,14 @@ pub async fn update_pages_blob(update_ctx: PagesUpdateCtx) -> Result<(), CqrsErr
 
 pub async fn update_pages_status(
     page_id: String,
-    new_active_pages_blob: Vec<u8>,
+    page_is_disabled: bool,
 ) -> Result<(), CqrsErr> {
     set_column_where(
         tbl_pages::TABLE_NAME,
         tbl_pages::PAGE_ID.name,
         page_id,
         tbl_pages::PAGE_STATUS.name,
-        Col::Blob(new_active_pages_blob),
+        Col::Text(page_is_disabled.to_string()),
     )
     .await
 }

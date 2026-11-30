@@ -52,10 +52,7 @@ pub fn build_a_love_letter(love_letter: LoveLetterSketch, snapshot_of_edit: Vec<
             new_frac_position,
             snapshot_of_edit,
         },
-        LoveLetterSketch::DisablePage { page_id } => LoveLetter::DisablePage {
-            page_id,
-            snapshot_of_edit,
-        },
+        LoveLetterSketch::DisablePage { page_id } => LoveLetter::DisablePage { page_id },
         LoveLetterSketch::CreateNewPage {
             page_id,
             is_main_menu_page,

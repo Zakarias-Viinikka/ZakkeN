@@ -2,7 +2,7 @@ use crate::db::operations_pages;
 use db_wrapper::android_mascot::LiveForever;
 use love_letter::LoveLetter;
 use my_yrs_lib::yrs_wrapper::create_bookmark;
-use my_yrs_lib::{BossOfYrs, doc_from_snapshot, yrs_active_pages::YrsActivePages};
+use my_yrs_lib::{BossOfYrs, doc_from_snapshot};
 use protocol::error::DbError;
 use std::sync::Arc;
 
@@ -48,10 +48,7 @@ pub fn apply_letter(liver: &LiveForever, letter: LoveLetter) -> Result<(), DbErr
             ..
         } => merge_into_page_blob(liver, target_page_id, snapshot_of_edit),
 
-        LoveLetter::DisablePage {
-            page_id,
-            snapshot_of_edit,
-        } => merge_into_page_status(liver, page_id, snapshot_of_edit),
+        LoveLetter::DisablePage { page_id } => disable_page(liver, page_id),
     }
 }
 
@@ -80,16 +77,11 @@ fn create_page(
     let version = create_bookmark(Arc::clone(&boss))
         .map_err(|e| DbError::BadCode(format!("create_page: bookmark: {e}")))?;
 
-    let active_pages = Arc::new(YrsActivePages::new_empty());
-    let page_status = active_pages
-        .snapshot()
-        .map_err(|e| DbError::BadCode(format!("create_page: page_status: {e}")))?;
-
     operations_pages::insert_page(
         liver,
         &page_id,
         snapshot_of_edit,
-        page_status,
+        "false".to_string(),
         version,
         if is_main_menu_page { "true" } else { "false" },
     )
@@ -122,24 +114,11 @@ fn merge_into_page_blob(
     operations_pages::update_page_blob(liver, &page_id, new_blob)
 }
 
-fn merge_into_page_status(
-    liver: &LiveForever,
-    page_id: String,
-    snapshot_of_edit: Vec<u8>,
-) -> Result<(), DbError> {
-    let stored = operations_pages::get_page(liver, &page_id)?
-        .ok_or_else(|| DbError::IllegalInput(format!("no such page: '{page_id}'")))?;
-
-    let active = Arc::new(
-        YrsActivePages::new(stored.page_status)
-            .map_err(|e| DbError::BadCode(format!("merge_into_page_status: decode: {e}")))?,
-    );
-
-    YrsActivePages::merge_with_snapshot(Arc::clone(&active), snapshot_of_edit)
-        .map_err(|e| DbError::BadCode(format!("merge_into_page_status: merge: {e}")))?;
-
-    let new_status = YrsActivePages::snapshot(Arc::clone(&active))
-        .map_err(|e| DbError::BadCode(format!("merge_into_page_status: snapshot: {e}")))?;
-
-    operations_pages::update_page_status(liver, &page_id, new_status)
+/// Disabling is one text column. There is no doc to merge, so this writes the
+/// flag and nothing else.
+fn disable_page(liver: &LiveForever, page_id: String) -> Result<(), DbError> {
+    if !operations_pages::page_exists(liver, &page_id)? {
+        return Err(DbError::IllegalInput(format!("no such page: '{page_id}'")));
+    }
+    operations_pages::update_page_status(liver, &page_id, "true".to_string())
 }

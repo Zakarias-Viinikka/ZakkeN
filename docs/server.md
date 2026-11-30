@@ -31,8 +31,9 @@ small because the server's job is small: it receives a snapshot, not a
 character diff. CreateNewPage inserts a row, and merges instead if the
 page already exists. Everything else loads the page's blob, merges the
 snapshot in through BossOfYrs::merge_with_snapshot, and saves.
-DisablePage does the same against the page_status blob through
-YrsActivePages. It deliberately does not call cqrs's builder.
+DisablePage is the exception: pages.page_status became the text column
+page_is_disabled, so it writes "true" and merges nothing. It
+deliberately does not call cqrs's builder.
 
 ## server_protocol
 

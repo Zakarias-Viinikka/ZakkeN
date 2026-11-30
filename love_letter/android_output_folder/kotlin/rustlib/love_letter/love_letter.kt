@@ -1250,8 +1250,7 @@ sealed class LoveLetter {
     }
     
     data class DisablePage(
-        val `pageId`: kotlin.String, 
-        val `snapshotOfEdit`: kotlin.ByteArray) : LoveLetter()
+        val `pageId`: kotlin.String) : LoveLetter()
         
     {
         
@@ -1317,7 +1316,6 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 )
             6 -> LoveLetter.DisablePage(
                 FfiConverterString.read(buf),
-                FfiConverterByteArray.read(buf),
                 )
             7 -> LoveLetter.CreateNewPage(
                 FfiConverterString.read(buf),
@@ -1383,7 +1381,6 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
             (
                 4UL
                 + FfiConverterString.allocationSize(value.`pageId`)
-                + FfiConverterByteArray.allocationSize(value.`snapshotOfEdit`)
             )
         }
         is LoveLetter.CreateNewPage -> {
@@ -1441,7 +1438,6 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
             is LoveLetter.DisablePage -> {
                 buf.putInt(6)
                 FfiConverterString.write(value.`pageId`, buf)
-                FfiConverterByteArray.write(value.`snapshotOfEdit`, buf)
                 Unit
             }
             is LoveLetter.CreateNewPage -> {

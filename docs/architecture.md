@@ -35,7 +35,9 @@ frac_position strings.
 love_letter - the contract between client and server.
 LoveLetterSketch is the intent (EditBlock, CreateNewBlock, RemoveBlock,
 DisablePage, CreateNewPage); LoveLetter is the same plus a
-snapshot_of_edit blob; build_a_love_letter combines the two. CreateNewPage
+snapshot_of_edit blob, except DisablePage, which carries only the
+page_id because the disabled flag is one text column now.
+build_a_love_letter combines the two. CreateNewPage
 carries is_main_menu_page in both shapes, because the server needs it
 to write the page row and the letter is the only place it can come
 from. bincode serialization. No dependency on yrs - TextEdit and

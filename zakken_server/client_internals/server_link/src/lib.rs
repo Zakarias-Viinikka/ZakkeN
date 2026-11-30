@@ -161,7 +161,7 @@ pub struct IncomingLetter {
 pub struct PageSnapshot {
     pub page_id: String,
     pub blobbed_page: Vec<u8>,
-    pub page_status: Vec<u8>,
+    pub page_status: String,
     pub is_main_menu_page: bool,
 }
 

@@ -120,9 +120,8 @@ pub fn move_block(
 pub fn disable_page(
     page_id: String,
     session_id: String,
-    active_pages_serialized_form: Vec<u8>,
 ) -> Result<EverythingForDisablePage, BuilderErr> {
-    real_disable_page(page_id, session_id, active_pages_serialized_form).map_err(Into::into)
+    real_disable_page(page_id, session_id).map_err(Into::into)
 }
 
 #[uniffi::export]
@@ -146,11 +145,8 @@ pub fn build_merge_blob(
 #[uniffi::export]
 pub fn build_merge_disable(
     page_id: String,
-    snapshot_of_edit: Vec<u8>,
-    existing_status: Vec<u8>,
 ) -> Result<crate::merge_page::MergePlan, BuilderErr> {
-    crate::merge_page::build_merge_disable(page_id, snapshot_of_edit, existing_status)
-        .map_err(Into::into)
+    crate::merge_page::build_merge_disable(page_id).map_err(Into::into)
 }
 
 #[uniffi::export]

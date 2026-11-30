@@ -59,6 +59,14 @@ SchemaVersion.V5; V5 dropped the physical backlinks table, because
 backlinks became a computed query rather than a CRDT table. Frozen
 snapshot files exist for each version.
 
+V5 is stale as of 2026-11-30: tbl_pages now declares page_is_disabled
+(TEXT, default "false") instead of page_status (BLOB), matching web
+schema version 3. Every frozen snapshot still has the BLOB column, so
+the drift detector fails at preBuild until a V6 is added. The V6
+migration has to convert existing rows the way version3.rs does: decode
+each page's own blob with YrsActivePages, write the inverse of
+is_page_active as "true" or "false".
+
 A host-side schema drift detector at android_app/schema_drift_detector/
 compares the Rust blueprints against the Kotlin descriptors. It runs as
 a preBuild Gradle task and inside build_and_install.sh.

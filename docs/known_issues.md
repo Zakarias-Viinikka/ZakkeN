@@ -123,10 +123,15 @@ The server has no keepalive, so half-open connections look live to the
 telephone until a send fails. At-least-once delivery covers the data,
 but notify_all keeps counting them as reached.
 
-Migrations are not built. schema/migration/ is empty on purpose; every
-table is created by create_table_if_not_exist on startup, which works
-while the schema is frozen and will not be the first time a column
-changes.
+Server migrations are not built. schema/migration/ is empty on purpose;
+every table is created by create_table_if_not_exist on startup, and
+that returns early when the table already exists. This has bitten: on
+2026-11-30 tbl_pages renamed pages.page_status (BLOB) to
+page_is_disabled (TEXT). The web client has a migration for it
+(web_migrations/schemas/version3.rs). A server db created before the
+change keeps the BLOB column and nothing rewrites it, so the server
+reads text from a column that still holds yrs blobs. Recreating the
+server db or writing a server-side migration are the two ways out.
 
 ## What is not built at all
 

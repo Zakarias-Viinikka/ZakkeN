@@ -8,5 +8,6 @@
     "test_002_read_db_while_server_running": 0.1,
     "test_two_clients_after_wipe": 0.3,
     "test_004_text_sync": 1.0,
-    "test_005_remote_title_edit": 1.0
+    "test_005_remote_title_edit": 1.0,
+    "test_migrates_the_seeded_version_0_pages": 1.0
 }

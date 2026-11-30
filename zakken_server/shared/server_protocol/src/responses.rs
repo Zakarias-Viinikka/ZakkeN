@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 pub struct PageRow {
     pub page_id: String,
     pub blobbed_page: Vec<u8>,
-    pub page_status: Vec<u8>,
+    pub page_status: String,
     pub version: Vec<u8>,
     pub is_main_menu_page: String,
 }

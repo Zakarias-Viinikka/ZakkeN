@@ -18,7 +18,7 @@ pub fn export_all_pages(db: &LiveForever) -> Vec<u8> {
         )));
     }
 
-    let pg_ids = match get_all_page_ids(db) {
+    let pg_ids = match get_all_enabled_page_ids(db) {
         Ok(ids) => ids,
         Err(e) => return err_bytes(e),
     };
@@ -124,8 +124,8 @@ fn create_file(page_id: &str, blocks: &[Block]) -> std::io::Result<()> {
     Ok(())
 }
 
-fn get_all_page_ids(db: &LiveForever) -> Result<Vec<String>, ServErr> {
-    let stored = operations_pages::get_all_pages(db).map_err(ServErr::DbErrorContainer)?;
+fn get_all_enabled_page_ids(db: &LiveForever) -> Result<Vec<String>, ServErr> {
+    let stored = operations_pages::get_all_enabled_pages(db).map_err(ServErr::DbErrorContainer)?;
     Ok(stored.into_iter().map(|p| p.page_id).collect())
 }
 

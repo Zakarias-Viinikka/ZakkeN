@@ -1,7 +1,6 @@
 use std::marker::PhantomData;
-use std::sync::Arc;
 
-use my_yrs_lib::{YrsActivePages, YrsError};
+use my_yrs_lib::YrsError;
 use protocol::new_table::ColumnDef;
 use protocol::new_table::ColumnType;
 use protocol::new_table::id_column;
@@ -28,9 +27,9 @@ pub const BLOBBED_PAGE: SchemaColumn<Vec<u8>> = SchemaColumn::<Vec<u8>> {
     _marker: PhantomData,
 };
 
-pub const PAGE_STATUS: SchemaColumn<Vec<u8>> = SchemaColumn::<Vec<u8>> {
-    name: "page_status",
-    type_of_col: &TypeOfCol::Blob,
+pub const PAGE_STATUS: SchemaColumn<String> = SchemaColumn::<String> {
+    name: "page_is_disabled",
+    type_of_col: &TypeOfCol::Text,
     can_be_null: false,
     _marker: PhantomData,
 };
@@ -55,7 +54,7 @@ pub fn new_table_pages() -> Vec<ColumnDef> {
         id_column(),
         not_null_unique_col(ColumnType::Text, PAGE_ID.name),
         not_null_col(ColumnType::Blob, BLOBBED_PAGE.name),
-        not_null_col(ColumnType::Blob, PAGE_STATUS.name),
+        not_null_col(ColumnType::Text, PAGE_STATUS.name),
         not_null_col(ColumnType::Blob, VERSION.name),
         not_null_col(ColumnType::Text, IS_MAIN_MENU_PAGE.name),
     ]
@@ -68,13 +67,10 @@ pub fn new_page_row(
     blobbed_page: Vec<u8>,
     version: Vec<u8>,
 ) -> Result<Vec<ColumnValue>, YrsError> {
-    let active_doc = Arc::new(YrsActivePages::new_empty());
-    let page_status = active_doc.snapshot()?;
-
     Ok(vec![
         text_value(&PAGE_ID, page_id),
         blob_value(&BLOBBED_PAGE, blobbed_page),
-        blob_value(&PAGE_STATUS, page_status),
+        text_value(&PAGE_STATUS, "false".to_string()),
         blob_value(&VERSION, version),
         text_value(&IS_MAIN_MENU_PAGE, is_main_menu_page.to_string()),
     ])

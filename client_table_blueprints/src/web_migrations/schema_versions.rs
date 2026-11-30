@@ -3,9 +3,10 @@ pub enum SchemaVersion {
     Version0,
     Version1,
     Version2,
+    Version3,
 }
 
-pub const CURRENT_VERSION: SchemaVersion = SchemaVersion::Version2;
+pub const CURRENT_VERSION: SchemaVersion = SchemaVersion::Version3;
 
 impl SchemaVersion {
     pub fn to_int(self) -> i64 {
@@ -13,6 +14,7 @@ impl SchemaVersion {
             SchemaVersion::Version0 => 0,
             SchemaVersion::Version1 => 1,
             SchemaVersion::Version2 => 2,
+            SchemaVersion::Version3 => 3,
         }
     }
 
@@ -21,6 +23,7 @@ impl SchemaVersion {
             0 => Some(SchemaVersion::Version0),
             1 => Some(SchemaVersion::Version1),
             2 => Some(SchemaVersion::Version2),
+            3 => Some(SchemaVersion::Version3),
             _ => None,
         }
     }

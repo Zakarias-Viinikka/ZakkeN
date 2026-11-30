@@ -18,3 +18,11 @@ def insert_three_pages(page: Page) -> None:
 def enter_lonewolf(page):
     """Same action as the dev-sidebar deliberate-lonewolf button."""
     page.evaluate("window.dispatchEvent(new CustomEvent('enter_lonewolf'))")
+
+
+def reset_to_version_0(page) -> None:
+    """Drops every local table, rebuilds the web schema version0 shape and
+    seeds three pages in the old blob shape: two active, one disabled. Then
+    reloads. The reload runs the migration chain, so the db lands on the
+    current version with those three pages converted."""
+    page.evaluate("window.dispatchEvent(new CustomEvent('reset_to_version_0'))")

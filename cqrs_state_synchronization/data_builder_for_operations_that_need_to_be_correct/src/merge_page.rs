@@ -9,7 +9,6 @@
 use std::sync::Arc;
 
 use error_stuff::CqrsErr;
-use my_yrs_lib::yrs_active_pages::YrsActivePages;
 use my_yrs_lib::yrs_wrapper::create_bookmark;
 use my_yrs_lib::{doc_from_snapshot, BossOfYrs};
 
@@ -17,7 +16,6 @@ use my_yrs_lib::{doc_from_snapshot, BossOfYrs};
 pub struct MergePlan {
     pub page_id: String,
     pub new_blob: Option<Vec<u8>>,
-    pub new_status: Option<Vec<u8>>,
     pub set_page_disabled: bool,
     pub is_new_page: Option<NewPageInfo>,
     pub reconcile: Vec<ReconcileOp>,
@@ -84,7 +82,6 @@ pub fn build_merge_blob(
     Ok(MergePlan {
         page_id,
         new_blob: Some(new_blob),
-        new_status: None,
         set_page_disabled: false,
         is_new_page: None,
         reconcile,
@@ -94,20 +91,10 @@ pub fn build_merge_blob(
     })
 }
 
-pub fn build_merge_disable(
-    page_id: String,
-    snapshot_of_edit: Vec<u8>,
-    existing_status: Vec<u8>,
-) -> Result<MergePlan, CqrsErr> {
-    let active =
-        Arc::new(YrsActivePages::new(existing_status).map_err(CqrsErr::YrsErrorContainer)?);
-    YrsActivePages::merge_with_snapshot(active.clone(), snapshot_of_edit)
-        .map_err(CqrsErr::YrsErrorContainer)?;
-    let new_status = active.snapshot().map_err(CqrsErr::YrsErrorContainer)?;
+pub fn build_merge_disable(page_id: String) -> Result<MergePlan, CqrsErr> {
     Ok(MergePlan {
         page_id,
         new_blob: None,
-        new_status: Some(new_status),
         set_page_disabled: true,
         is_new_page: None,
         reconcile: Vec::new(),
@@ -133,7 +120,6 @@ pub fn build_merge_new_page(
     Ok(MergePlan {
         page_id,
         new_blob: Some(snapshot_of_edit),
-        new_status: None,
         set_page_disabled: false,
         is_new_page: Some(NewPageInfo {
             is_main_menu_page,

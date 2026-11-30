@@ -18,7 +18,7 @@ use web_internal_db::db_helper;
 
 use crate::db::cached_ids::{current_session_id, current_user_id};
 use crate::db::reads_wrapper::pages::{
-    get_active_pages_blob, get_all_page_ids, get_page_is_disabled, get_yrs_unblobbed,
+    get_all_page_ids, get_page_is_disabled, get_yrs_unblobbed,
 };
 use crate::db::write_lock::WRITE_LOCK;
 use crate::db::writes::edit_title_for_page;
@@ -117,9 +117,7 @@ pub async fn delete_everything() -> Result<(), CqrsErr> {
                 if get_page_is_disabled(page_id.clone()).await? {
                     continue;
                 }
-                let active_pages_blob = get_active_pages_blob(page_id.clone()).await?;
-                let everything =
-                    build_disable_page(page_id.clone(), session_id.clone(), active_pages_blob)?;
+                let everything = build_disable_page(page_id.clone(), session_id.clone())?;
                 disabled_page_requires_three_db_actions(everything).await?;
             }
             Ok(())

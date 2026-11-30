@@ -437,3 +437,50 @@ multiplier.
   layout-stability related. Use headed mode until it's fixed.
 - `test_004` still fails on the audit bugs (get_diff losing text,
   yrs panicking on non-ASCII). Those are the bugs, not the harness.
+
+## Update - 2026-11-30 (web schema v3 migration test)
+
+The web client's schema versions live in
+`client_table_blueprints/src/web_migrations/`: one file per version under
+`schemas/`, the chain in `update_from_old_schema.rs`, and the entry point
+`main_for_bringing_the_db_to_the_newest_schema_version.rs`, called once from
+`web_interface/src/db/init.rs`. Version 3 renames `pages.page_status` (a yrs
+blob) to `page_is_disabled` (text holding `"true"` / `"false"`).
+
+A fresh web db is created at the current version, so the chain never runs on
+one. Reaching an older db therefore needs a way to build one.
+
+### New expose method
+
+- `reset_to_version_0` (window event) →
+  `db/test_ops_for_db.rs::reset_to_version_0`. Holds `WRITE_LOCK`, drains
+  every table through
+  `web_migrations::main_for_wiping_the_db_and_starting_at_version_0`,
+  rebuilds the version0 schema, then inserts three pages by hand in the old
+  shape: two with an empty `page_status` blob, one whose blob marks the page
+  deleted. Then reloads, which is what runs the chain, so the migration is
+  exercised through the same entry point a real old db would use.
+- The seeded rows are built with `create_page`, so each carries a real
+  `blobbed_page` and `version`. The version0 column names are written out as
+  literals in `test_ops_for_db.rs` on purpose: version3 renames the column,
+  so a constant would follow the rename and the seed would silently stop
+  seeding the old shape.
+
+### `read_client_state` grew a `pages` array
+
+`pages` is now a list of `{page_id, page_is_disabled}`. The disabled value is
+read as text, and a non-text column makes the read fail rather than return
+something plausible. That is what makes the migration test meaningful: an
+unmigrated db fails the read.
+
+### New test
+
+`tests/test_008_migration/test_migrate_from_version_0.py`. Reset to version0,
+wait for the reload to land on `/setup` (the wipe takes `key_value_storage`
+with it), register again, then assert three pages with flags sorted to
+`["false", "false", "true"]`. Helper: `reset_to_version_0` in
+`support/test_events.py`. `speed_config.json` entry at 1.0.
+
+What it does not cover: the seeded rows are built by the app, not written by
+a user on an older build, so "the migration works on real pre-existing data"
+is still untested. Tracked in `todo.md`.

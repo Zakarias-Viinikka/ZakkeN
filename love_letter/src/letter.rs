@@ -34,7 +34,6 @@ pub enum LoveLetter {
     },
     DisablePage {
         page_id: String,
-        snapshot_of_edit: Vec<u8>,
     },
     CreateNewPage {
         page_id: String,

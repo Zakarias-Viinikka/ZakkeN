@@ -13,7 +13,7 @@ use super::transaction::run_in_transaction;
 pub async fn apply_merge_plan(plan: MergePlan) -> Result<(), CqrsErr> {
     run_in_transaction(|| async move {
         write_page_row(&plan).await?;
-        write_page_status(&plan).await?;
+        write_disabled_status(&plan).await?;
         write_disabled_marker(&plan).await?;
         for op in plan.reconcile {
             apply_reconcile_op(&plan.page_id, plan.is_main_menu_page, op).await?;
@@ -42,9 +42,9 @@ async fn write_page_row(plan: &MergePlan) -> Result<(), CqrsErr> {
     Ok(())
 }
 
-async fn write_page_status(plan: &MergePlan) -> Result<(), CqrsErr> {
-    if let Some(status) = &plan.new_status {
-        update_pages_status(plan.page_id.clone(), status.clone()).await?;
+async fn write_disabled_status(plan: &MergePlan) -> Result<(), CqrsErr> {
+    if plan.set_page_disabled {
+        update_pages_status(plan.page_id.clone(), true).await?;
     }
     Ok(())
 }

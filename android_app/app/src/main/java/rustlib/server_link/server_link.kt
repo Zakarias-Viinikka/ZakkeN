@@ -2521,7 +2521,7 @@ data class PageSnapshot (
     , 
     var `blobbedPage`: kotlin.ByteArray
     , 
-    var `pageStatus`: kotlin.ByteArray
+    var `pageStatus`: kotlin.String
     , 
     var `isMainMenuPage`: kotlin.Boolean
     
@@ -2542,7 +2542,7 @@ public object FfiConverterTypePageSnapshot: FfiConverterRustBuffer<PageSnapshot>
         return PageSnapshot(
             FfiConverterString.read(buf),
             FfiConverterByteArray.read(buf),
-            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
         )
     }
@@ -2550,14 +2550,14 @@ public object FfiConverterTypePageSnapshot: FfiConverterRustBuffer<PageSnapshot>
     override fun allocationSize(value: PageSnapshot) = (
             FfiConverterString.allocationSize(value.`pageId`) +
             FfiConverterByteArray.allocationSize(value.`blobbedPage`) +
-            FfiConverterByteArray.allocationSize(value.`pageStatus`) +
+            FfiConverterString.allocationSize(value.`pageStatus`) +
             FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
     )
 
     override fun write(value: PageSnapshot, buf: ByteBuffer) {
             FfiConverterString.write(value.`pageId`, buf)
             FfiConverterByteArray.write(value.`blobbedPage`, buf)
-            FfiConverterByteArray.write(value.`pageStatus`, buf)
+            FfiConverterString.write(value.`pageStatus`, buf)
             FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
     }
 }

@@ -43,14 +43,12 @@ pub async fn disabled_page_requires_three_db_actions(
     everything_to_disable: EverythingForDisablePage,
 ) -> Result<(), CqrsErr> {
     let EverythingForDisablePage {
-        pages_update,
+        page_id,
         client_love_letter,
     } = everything_to_disable;
-    let page_id = pages_update.page_id;
-    let new_active_pages_blob = pages_update.yrs_blob;
     let page_id_for_mark = page_id.clone();
     run_in_transaction(|| async move {
-        update_pages_status(page_id, new_active_pages_blob).await?;
+        update_pages_status(page_id, true).await?;
         mark_all_blocks_for_page_disabled(page_id_for_mark).await?;
         insert_into_client_love_letter(client_love_letter).await?;
         Ok(())

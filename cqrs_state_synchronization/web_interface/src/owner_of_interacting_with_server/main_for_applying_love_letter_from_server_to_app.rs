@@ -83,10 +83,7 @@ pub async fn apply_letter(
             snapshot_of_edit,
             ..
         } => apply_blob(open, target_page_id, snapshot_of_edit).await,
-        LoveLetter::DisablePage {
-            page_id,
-            snapshot_of_edit,
-        } => apply_disable(open, page_id, snapshot_of_edit).await,
+        LoveLetter::DisablePage { page_id } => apply_disable(open, page_id).await,
     }
 }
 
@@ -168,21 +165,18 @@ async fn apply_new_page(
 async fn apply_disable(
     open: OpenPages,
     page_id: String,
-    snapshot_of_edit: Vec<u8>,
 ) -> Result<ApplyOutcome, ApplyError> {
     let exists = reads_pages::page_exists(page_id.clone()).await?;
     if !exists {
         return Err(ApplyError::UnknownPage(page_id));
     }
 
-    let status = reads_pages::get_active_pages_blob(page_id.clone()).await?;
-
     let pid_for_plan = page_id.clone();
     let result = batcher_handle::run_exclusive(move || async move {
         if !crate::owner_of_interacting_with_server::sync_may_run() {
             return Ok(None);
         }
-        let plan = build_merge_disable(pid_for_plan, snapshot_of_edit, status)?;
+        let plan = build_merge_disable(pid_for_plan)?;
         apply_merge_plan(plan).await?;
         Ok(Some(()))
     })

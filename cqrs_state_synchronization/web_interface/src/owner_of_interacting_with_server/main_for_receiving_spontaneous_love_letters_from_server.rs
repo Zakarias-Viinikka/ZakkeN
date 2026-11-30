@@ -157,7 +157,7 @@ async fn start_over_fresh(router: &RouterHandle, open: OpenPages) -> Result<(), 
 }
 
 async fn apply_bootstrap_row(open: OpenPages, row: PageRow) -> Result<(), DbError> {
-    let is_disabled = !page_status_is_active(&row.page_status, &row.page_id);
+    let is_disabled = !page_status_is_active(&row.page_status);
 
     let exists = page_exists(row.page_id.clone()).await?;
 
@@ -173,7 +173,6 @@ async fn apply_bootstrap_row(open: OpenPages, row: PageRow) -> Result<(), DbErro
         if is_disabled {
             let letter = love_letter::LoveLetter::DisablePage {
                 page_id: row.page_id.clone(),
-                snapshot_of_edit: row.page_status,
             };
             apply_letter(open, letter)
                 .await
@@ -196,7 +195,6 @@ async fn apply_bootstrap_row(open: OpenPages, row: PageRow) -> Result<(), DbErro
         if is_disabled {
             let letter = love_letter::LoveLetter::DisablePage {
                 page_id: row.page_id.clone(),
-                snapshot_of_edit: row.page_status,
             };
             apply_letter(open, letter)
                 .await
@@ -207,16 +205,8 @@ async fn apply_bootstrap_row(open: OpenPages, row: PageRow) -> Result<(), DbErro
     Ok(())
 }
 
-fn page_status_is_active(status_blob: &[u8], page_id: &str) -> bool {
-    if status_blob.is_empty() {
-        return true;
-    }
-    match my_yrs_lib::YrsActivePages::new(status_blob.to_vec()) {
-        Ok(active) => std::sync::Arc::new(active)
-            .is_page_active(page_id.to_string())
-            .unwrap_or(true),
-        Err(_) => true,
-    }
+fn page_status_is_active(status: &str) -> bool {
+    status != "true"
 }
 
 fn apply_error_to_db_error(e: ApplyError) -> DbError {

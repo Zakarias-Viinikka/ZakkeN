@@ -9,7 +9,7 @@ use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db
 use crate::complex_state::batcher_handle;
 use crate::db::cached_ids::{current_session_id, current_user_id};
 use crate::db::main_send_unsent_love_letters::main_send_unsent_love_letters;
-use crate::db::reads_wrapper::pages::{get_active_pages_blob, get_page_is_disabled, get_yrs_unblobbed};
+use crate::db::reads_wrapper::pages::{get_page_is_disabled, get_yrs_unblobbed};
 use crate::db::writes::edit_title_for_page;
 use crate::get_time;
 
@@ -42,8 +42,7 @@ pub async fn disable_page(
         if get_page_is_disabled(page_id.clone()).await? {
             return Ok(false);
         }
-        let active_pages_blob = get_active_pages_blob(page_id.clone()).await?;
-        let everything = build_disable_page(page_id, session_id, active_pages_blob)?;
+        let everything = build_disable_page(page_id, session_id)?;
         disabled_page_requires_three_db_actions(everything).await?;
         Ok(true)
     })

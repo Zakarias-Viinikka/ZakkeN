@@ -90,7 +90,9 @@ pub async fn is_main_menu_page(page_id: String) -> Result<bool, CqrsErr> {
     Ok(s == "true")
 }
 
-pub async fn get_active_pages_blob(page_id: String) -> Result<Vec<u8>, CqrsErr> {
+/// The pages row's own disabled flag. Not the same thing as
+/// `get_page_is_disabled`, which reads the per-block mirror.
+pub async fn get_page_disabled_from_pages_row(page_id: String) -> Result<bool, CqrsErr> {
     let out = db_helper::get_single_col(GetSingleColIn {
         table_name: tbl_pages::TABLE_NAME.into(),
         arguments: SelectArguments::Single(SelectArgument::XEqualY {
@@ -100,7 +102,7 @@ pub async fn get_active_pages_blob(page_id: String) -> Result<Vec<u8>, CqrsErr> 
         column_to_read: tbl_pages::PAGE_STATUS.name.to_string(),
     })
     .await?;
-    let blob = tbl_pages::PAGE_STATUS
+    let status = tbl_pages::PAGE_STATUS
         .try_destruct_db_col(out.value)
         .map_err(|e| CqrsErr::DbErrorContainer(DbError::IllegalInput(e)))?
         .ok_or_else(|| {
@@ -109,7 +111,7 @@ pub async fn get_active_pages_blob(page_id: String) -> Result<Vec<u8>, CqrsErr> 
                     .to_string(),
             ))
         })?;
-    Ok(blob)
+    Ok(status == "true")
 }
 
 pub async fn get_all_page_ids() -> Result<Vec<String>, CqrsErr> {

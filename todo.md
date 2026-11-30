@@ -1,13 +1,5 @@
 # TODO
 
-## status
-
-2026-11-04: preplan came back and was amended with the human's answers. Lives at ZakkeN/combining_connecting_template_with_cqrs_and_server.md. Started implementing: new `drift_guard_and_ops/` workspace at the repo root, first member `client/`, holding `ConnectionStatus`. Decisions made during the port are in `connecting_to_server_template/decisions_made_when_implementing_in_real_project.md`.
-
-## immediate
-
-## audit code and refactor
-
 ### cqrs and server audit findings (2026-10-31)
 
 Three-pass audit by a separate AI, covering `web_interface/src/`, the drag black box, `yrs`, the builder and executor crates, `zakken_server`, `text_diff`, `smart_frac_index`, `love_letter`, and `client_table_blueprints`. Full findings in `2026_10_31_cqrs_and_server_audit_findings.md`.
@@ -45,9 +37,7 @@ Not started. Questions to work out later: where the test data lives, how tests r
 
 ### E2E web harness for web_interface + zakken_server
 
-Playwright-based. Spawns a fresh test-mode server per test, drives the real Leptos client in Chromium with a websocket guard. Two independent browser processes act as the two clients — the mock client is dropped. Covers the small production changes to `zakken_server` and `web_interface` needed to make it testable. Once running, the harness is meant to fail on the user-visible entries from `2026_10_31_cqrs_and_server_audit_findings.md`, which is how we'll know the harness itself is working. Not started.
-
-A smaller proof-of-shape exists at `rust_practice/e2e_template_for_web_with_server/` (2026-10-31). Three layers instead of two: a Rust `orchestrator` owns process lifecycle and spawns `pytest`; the `tester` (pytest + Playwright) only drives the browser; the `web_app` (Leptos) + `server` (axum) are under test. Working, with two passing tests. See its `STORED_AI_CONTEXT.md`.
+Built. What it is, what it tests and what still needs to change are in `complete_e2e/STORED_AI_CONTEXT.md` and `complete_e2e/tests_to_write.md`. The shape from `rust_practice/e2e_template_for_web_with_server/` (2026-10-31) is what it was built from.
 
 ### Android port of feel_labs
 
@@ -64,15 +54,6 @@ In the visual testing folder (`zakken_spikes/browser_ui_testing`):
 I want to make a project that uses my zap egui project as a reference for how to do what I want.
 
 Basically I want to create a demo for: "create a menu system for reversing a yrs action and displaying the change in the same way zapgui does"
-
-## diff viewer component (web_diff_viewer)
-
-A Leptos CSR port of zap's egui diff viewer, living at `~/ProgStuff/ZakkeN/web_diff_viewer/`. Standalone project, not part of ZakkeN; worked on as a reusable component. Eventually the reconcile UI in the web app could use it.
-
-Built. Workspace with five crates: `block_text_diff` (pure logic), `block_diff_viewer_leptos` (the `DiffViewer` component + pure helpers; owns id-carrying props, frac assignment, and — via `drift_guard_and_ops/client::reconcile_planner` — sketch-to-letter build), `example_app` (trunk demo), `example_2` (prototype of the reconcile UI shell), `generate_love_letters` (pure sketch generator). The viewer's output is `ViewerOutput { kept_blocks, love_letters }`; when the caller passes a `server_page_boss`, love letters are real. Ported into cqrs's `/reconcile` page. Native tests via `c t` at workspace root. `c r` serves the demo.
-
-See `web_diff_viewer/STORED_AI_CONTEXT.md` for the caller contract and
-what the viewer does.
 
 ## export / import / wipe / adopt / reconcile
 
@@ -92,11 +73,8 @@ route that lets a lonewolf client merge local and server data page by
 page before wiping itself and adopting the server's dataset. See
 nov11.md for the reconcile_version and fingerprint decisions.
 
-Export works but ships disabled pages and doesn't write
-`is_main_menu_page`.
-
-Import is waiting on export for `is_main_menu_page`, and hardcodes
-every page as a main-menu page.
+Import hardcodes every page as a main-menu page. It isn't waiting on
+export any more: export writes `is_main_menu_page`.
 
 Also: import failure should end in lonewolf, not stay connected, and
 tell the user to reconcile back. Why is in docs/sync_and_drift.md.
@@ -117,31 +95,9 @@ File order is the order; fracs come from the rebuilt doc. Tests in
 `yrs/tests/freeze_doc_tests.rs`. Both client and server will use it
 for the export / import / adopt / reconcile flow.
 
-## mock client: deliberate editing
-
-The mock client makes random destructive edits, so it can only test so
-much before it corrupts the state it's testing against. It should
-become a way to edit documents from the terminal deliberately instead.
-Future work, not started.
-
 ## E2E android testing - done, ongoing
 
-Built. See `e2e_android_tests/` and the "Build and test" section in
-`docs/android.md`. Android AI runs the suite
-itself, reads the terminal output, and fixes the app. Tests that fail
-because the test is wrong get reported to the human - the AI doesn't
-edit the test tree.
-
-Two things still open in the harness:
-- Screenshot/XML artifacts were removed for speed. If diagnosing a
-  visual-only regression becomes hard, the artifact-writing code is
-  still present in `support/runner.py` - just re-add the calls.
-- The `CHECK_SYNC` backend assertion only fires in tests that call it.
-  Consider adding it to more behavioral tests as they're written.
-
-The original wish ("visual test system", "AI writes the tests") is what
-exists now. Playwright-the-library is web-only; this is the Android
-equivalent built from Appium + adb, not a port of Playwright itself.
+android testings has mostly moved from running on my phone to being in the emulator and being tested against the server and a web app. if i have issues that only happen on my phone then those tests will be written in the old place
 
 ## android: run on the PC
 
@@ -263,3 +219,7 @@ Status (2026-11-30): the preplan had no separate file; this section was the whol
 - Per-test Android lifecycle: wipe the server via the web client first (a live Android client that sees a wipe goes Lonewolf), then `pm clear`, write the override, `adb reverse` the test port, launch. Teardown deletes the override, removes the reverse and force-stops the app. The old external-transaction approach does not fit a shared wiped server.
 - Test #1: web inserts three pages, Android launches clean, assert a new `registered_users` row, the three titles in the nav, no lonewolf banner, no GlobalPopup log lines. Test #2 (Android connected and empty, web pushes pages) targets the "start over fresh" bug listed under the server items above.
 - Risks: silent fallback to the real dev server if the override fails, block text probably not in the accessibility tree (CM6 WebViews, so assert block content through the DB), and the Android send path, drift/reconcile and wipe are unverified.
+
+## i renamed table column and it's type. refer to web_app migration version 3.
+
+## migration currently doesn't have a way to test if migration works with existing data, it only tests with tables that dont conmtain anything
