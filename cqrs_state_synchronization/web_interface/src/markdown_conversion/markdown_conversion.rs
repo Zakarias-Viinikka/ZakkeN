@@ -192,9 +192,9 @@ pub fn MarkdownConversion(
     let container_class = class.unwrap_or_else(|| "markdown-conversion-box".to_string());
 
     view! {
-        <div class=container_class>
+        <div class=container_class data-markdown-editor-id=editor_id.clone()>
             <CmEditor
-                id=editor_id
+                id=editor_id.clone()
                 initial=initial
                 on_edit=on_edit
                 on_key=on_key

@@ -15,7 +15,7 @@ mod two_tab_guard;
 
 pub use connecting_gate::{CONNECTING_GATE, ConnectingGate};
 pub use core::{ConnState, connect_to_socket, sync_may_run};
-pub use drift::enter_lonewolf;
+pub use drift::{enter_lonewolf, state_after_entering_lonewolf};
 pub use main_for_receiving_spontaneous_love_letters_from_server::{
     MENU_TICK, make_letters_channel, spawn_task_for_receiving_socket_messages,
 };

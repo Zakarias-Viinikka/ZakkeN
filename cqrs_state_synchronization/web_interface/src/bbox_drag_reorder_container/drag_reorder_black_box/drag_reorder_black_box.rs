@@ -1,22 +1,24 @@
 use leptos::ev;
 use leptos::html::Div;
 use leptos::prelude::*;
-use std::collections::HashMap;
 use std::time::Duration;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
+use super::black_box_state::BlackBoxState;
+use super::box_store::BoxStore;
 use super::cascade::step;
 use super::drag_state::{DragState, RectDragState};
 use super::heights::apply_heights;
 use super::layout::{
     BLOCK_W, PAGE_TOP, PAGE_W, RECT_H, RECT_HOME, RECT_W, VACUUM_W, page_panel_height, page_x,
-    stage_height, stage_width,
+    stage_width,
 };
 use super::mouse::{handle_mouse_move, handle_mouse_up};
 use super::rapier_world::RapierWorld;
-use super::sync::{SyncState, sync_from_props};
+use super::sync::sync_from_props;
 use super::types::{BlockRenderInput, MoveEvent, PageInput};
+use super::write_back::clear_drag_visuals;
 use crate::complex_state::BlockRow;
 
 #[component]
@@ -26,24 +28,24 @@ pub fn DragReorderBlackBox(
     on_move: Callback<MoveEvent>,
     #[prop(into)] render_block: Callback<BlockRenderInput, AnyView>,
 ) -> impl IntoView {
-    let boxes = RwSignal::new(Vec::<super::layout::Block>::new());
-    let drag: RwSignal<Option<DragState>> = RwSignal::new(None);
-    let rect_drag: RwSignal<Option<RectDragState>> = RwSignal::new(None);
-    let stored: RwSignal<Option<usize>> = RwSignal::new(None);
-    let next_id: RwSignal<usize> = RwSignal::new(1);
-    let id_map: RwSignal<HashMap<String, usize>> = RwSignal::new(HashMap::new());
-    let page_count: RwSignal<usize> = RwSignal::new(0);
-    let current_page_ids: RwSignal<Vec<String>> = RwSignal::new(Vec::new());
+    let state = BlackBoxState {
+        store: BoxStore::new(),
+        ids: RwSignal::new(Vec::new()),
+        stage_height: RwSignal::new(0.0),
+        page_count: RwSignal::new(0),
+        current_page_ids: RwSignal::new(Vec::new()),
+        stored: RwSignal::new(None),
+        drag: RwSignal::new(None),
+        rect_drag: RwSignal::new(None),
+        rapier: RapierWorld::new(),
+    };
 
-    let rapier = RapierWorld::new();
     let stage_ref = NodeRef::<Div>::new();
-
     let observer_stored: StoredValue<Option<web_sys::ResizeObserver>, LocalStorage> =
         StoredValue::new_local(None);
+
     {
-        let boxes_obs = boxes;
-        let rapier_obs = rapier.clone();
-        let page_count_obs = page_count;
+        let state_obs = state.clone();
         let cb = Closure::<dyn FnMut(js_sys::Array, web_sys::ResizeObserver)>::new(
             move |entries: js_sys::Array, _obs: web_sys::ResizeObserver| {
                 let mut pairs: Vec<(usize, f32)> = Vec::new();
@@ -64,7 +66,7 @@ pub fn DragReorderBlackBox(
                 if pairs.is_empty() {
                     return;
                 }
-                apply_heights(pairs, boxes_obs, &rapier_obs, page_count_obs);
+                apply_heights(pairs, &state_obs);
             },
         );
         let observer =
@@ -74,56 +76,45 @@ pub fn DragReorderBlackBox(
     }
 
     {
-        let rapier_effect = rapier.clone();
-        Effect::new(move || {
-            let state = SyncState {
-                boxes,
-                id_map,
-                page_count,
-                current_page_ids,
-                next_id,
-                stored,
-                drag,
-                rect_drag,
-                rapier: &rapier_effect,
-            };
-            sync_from_props(pages, blocks, state);
+        let state_effect = state.clone();
+        Effect::new(move |_| {
+            sync_from_props(pages, blocks, &state_effect);
         });
     }
 
-    let interval_handle = set_interval_with_handle(
-        move || {
-            let mut bs = boxes.get_untracked();
-            if step(&mut bs) {
-                boxes.set(bs);
-            }
-        },
-        Duration::from_millis(16),
-    )
-    .expect("failed to set interval");
 
-    let on_mouse_move = move |e: ev::MouseEvent| {
-        handle_mouse_move(e, stage_ref, drag, rect_drag);
+    let interval_handle = {
+        let state_interval = state.clone();
+        set_interval_with_handle(
+            move || {
+                let did_work = {
+                    let mut inner = state_interval.store.borrow_mut();
+                    step(&mut inner.blocks)
+                };
+                if did_work {
+                    super::write_back::write_back(&state_interval);
+                }
+            },
+            Duration::from_millis(16),
+        )
+        .expect("failed to set interval")
     };
 
-    let rapier_up = rapier.clone();
-    let on_mouse_up = move |e: ev::MouseEvent| {
-        handle_mouse_up(
-            e,
-            stage_ref,
-            drag,
-            rect_drag,
-            boxes,
-            stored,
-            page_count,
-            current_page_ids,
-            &rapier_up,
-            on_move,
-        );
+    let on_mouse_move_fn = {
+        let state_mm = state.clone();
+        move |e: ev::MouseEvent| {
+            handle_mouse_move(e, stage_ref, &state_mm);
+        }
+    };
+    let on_mouse_up_fn = {
+        let state_mu = state.clone();
+        move |e: ev::MouseEvent| {
+            handle_mouse_up(e, stage_ref, &state_mu, on_move);
+        }
     };
 
-    let mousemove_handle = window_event_listener(ev::mousemove, on_mouse_move);
-    let mouseup_handle = window_event_listener(ev::mouseup, on_mouse_up);
+    let mousemove_handle = window_event_listener(ev::mousemove, on_mouse_move_fn);
+    let mouseup_handle = window_event_listener(ev::mouseup, on_mouse_up_fn);
 
     on_cleanup(move || {
         interval_handle.clear();
@@ -136,24 +127,34 @@ pub fn DragReorderBlackBox(
         });
     });
 
+    let store_leave = state.store.clone();
+    let store_for_children = state.store.clone();
+    let store_view = state.store.clone();
+    let ids_view = state.ids;
+    let stage_height_view = state.stage_height;
+    let page_count_view = state.page_count;
+    let current_page_ids_view = state.current_page_ids;
+    let stored_view = state.stored;
+    let drag_view = state.drag;
+    let rect_drag_view = state.rect_drag;
+
     view! {
         <>
             <style>{include_str!("drag_reorder_black_box.css")}</style>
             <div
                 node_ref=stage_ref
                 class="ps-stage"
-                style:width=move || format!("{}px", stage_width(page_count.get()))
-                style:height=move || format!("{}px", stage_height(&boxes.get()))
+                style:width=move || format!("{}px", stage_width(page_count_view.get()))
+                style:height=move || format!("{}px", stage_height_view.get())
                 on:mouseleave=move |_| {
-                    drag.set(None);
-                    rect_drag.set(None);
+                    clear_drag_visuals(&store_leave, drag_view, rect_drag_view);
                 }
             >
                 <For
-                    each=move || current_page_ids.get()
+                    each=move || current_page_ids_view.get()
                     key=|pid| pid.clone()
                     children=move |pid| {
-                        let page_idx = current_page_ids
+                        let page_idx = current_page_ids_view
                             .get_untracked()
                             .iter()
                             .position(|p| p == &pid)
@@ -164,19 +165,22 @@ pub fn DragReorderBlackBox(
                                 style:left=format!("{}px", page_x(page_idx))
                                 style:top=format!("{}px", PAGE_TOP)
                                 style:width=format!("{}px", PAGE_W)
-                                style:height=move || format!("{}px", page_panel_height(stage_height(&boxes.get())))
+                                style:height=move || format!("{}px", page_panel_height(stage_height_view.get()))
                             >
                             </div>
                         }
                     }
                 />
                 <For
-                    each=move || boxes.get()
-                    key=|b| b.internal_id
-                    children=move |b: super::layout::Block| {
-                        let id = b.internal_id;
+                    each=move || ids_view.get()
+                    key=|id: &usize| *id
+                    children=move |id: usize| {
+                        let Some(handle) = store_for_children.get_handle(id) else {
+                            return ().into_any();
+                        };
                         let node_ref = NodeRef::<Div>::new();
                         let observer_for_mount = observer_stored;
+                        let drag_child = drag_view;
 
                         Effect::new(move |_| {
                             let Some(el) = node_ref.get() else { return; };
@@ -187,48 +191,53 @@ pub fn DragReorderBlackBox(
                             });
                         });
 
-                        let class_now = move || {
-                            let mut c = String::from("ps-box");
-                            if let Some(cur) = boxes.get().iter().find(|x| x.internal_id == id) {
-                                if cur.is_title { c.push_str(" ps-box-title"); }
-                                if cur.ghost { c.push_str(" ps-ghost"); }
-                                if !cur.measured { c.push_str(" ps-unmeasured"); }
+                        let class_now = {
+                            let handle_cls = handle.clone();
+                            move || {
+                                let mut c = String::from("ps-box");
+                                if handle_cls.is_title.get() { c.push_str(" ps-box-title"); }
+                                if handle_cls.ghost.get() { c.push_str(" ps-ghost"); }
+                                if !handle_cls.measured.get() { c.push_str(" ps-unmeasured"); }
+                                if handle_cls.dragging.get() { c.push_str(" ps-dragging"); }
+                                c
                             }
-                            if let Some(d) = drag.get() {
-                                if d.id == id { c.push_str(" ps-dragging"); }
-                            }
-                            c
                         };
 
-                        let left_now = move || {
-                            if let Some(d) = drag.get() {
-                                if d.id == id { return format!("{}px", d.current.0); }
-                            }
-                            let x = boxes.get().iter().find(|x| x.internal_id == id).map(|x| x.x).unwrap_or(0.0);
-                            format!("{}px", x)
+                        let left_now = {
+                            let handle_left = handle.clone();
+                            move || format!("{}px", handle_left.x.get())
                         };
 
-                        let top_now = move || {
-                            if let Some(d) = drag.get() {
-                                if d.id == id { return format!("{}px", d.current.1); }
-                            }
-                            let y = boxes.get().iter().find(|x| x.internal_id == id).map(|x| x.y).unwrap_or(0.0);
-                            format!("{}px", y)
+                        let top_now = {
+                            let handle_top = handle.clone();
+                            move || format!("{}px", handle_top.y.get())
                         };
 
-                        let handle_class = move || {
-                            let is_title = boxes.get().iter().find(|x| x.internal_id == id).map(|x| x.is_title).unwrap_or(false);
-                            if is_title { "ps-handle ps-handle-pinned" } else { "ps-handle" }
+                        let handle_class = {
+                            let handle_hc = handle.clone();
+                            move || {
+                                if handle_hc.is_title.get() {
+                                    "ps-handle ps-handle-pinned"
+                                } else {
+                                    "ps-handle"
+                                }
+                            }
+                        };
+
+                        let ghost_signal = {
+                            let handle_g = handle.clone();
+                            Signal::derive(move || handle_g.ghost.get())
                         };
 
                         let block_render_input = BlockRenderInput {
-                            block_id: b.block_id.to_string(),
-                            content: b.content.clone(),
-                            ghost: Signal::derive(move || {
-                                boxes.get().iter().find(|x| x.internal_id == id).map(|x| x.ghost).unwrap_or(false)
-                            }),
-                            is_title: b.is_title,
+                            block_id: handle.block_id.to_string(),
+                            content: handle.content.clone(),
+                            ghost: ghost_signal,
+                            is_title: handle.is_title.get_untracked(),
                         };
+                        let rendered = render_block.run(block_render_input);
+
+                        let state_handle = handle.clone();
 
                         view! {
                             <div
@@ -240,15 +249,19 @@ pub fn DragReorderBlackBox(
                                 data-id=id
                             >
                                 <div class=handle_class on:mousedown=move |e| {
-                                    if boxes.get_untracked().iter().find(|x| x.internal_id == id).map(|x| x.is_title).unwrap_or(false) {
+                                    if state_handle.is_title.get_untracked() {
                                         return;
                                     }
                                     if let Some(stage) = stage_ref.get() {
                                         let rect = stage.get_bounding_client_rect();
                                         let mx = e.client_x() as f32 - rect.left() as f32;
                                         let my = e.client_y() as f32 - rect.top() as f32;
-                                        let live = boxes.get_untracked().iter().find(|x| x.internal_id == id).map(|x| (x.x, x.y)).unwrap_or((0.0, 0.0));
-                                        drag.set(Some(DragState {
+                                        let live = (
+                                            state_handle.x.get_untracked(),
+                                            state_handle.y.get_untracked(),
+                                        );
+                                        state_handle.dragging.set(true);
+                                        drag_child.set(Some(DragState {
                                             id,
                                             offset: (mx - live.0, my - live.1),
                                             current: live,
@@ -258,20 +271,25 @@ pub fn DragReorderBlackBox(
                                         e.prevent_default();
                                     }
                                 }>"::"</div>
-                                {render_block.run(block_render_input)}
+                                {rendered}
                             </div>
                         }
+                        .into_any()
                     }
                 />
                 <div class="ps-vacuum" style:left="0" style:top="0" style:width=format!("{}px", VACUUM_W) style:height="100%"></div>
-                {move || stored.get().map(|s_id| {
-                    let content_val = boxes.get().iter().find(|b| b.internal_id == s_id).map(|b| b.content.get()).unwrap_or_default();
+                {let store_vacuum = store_view.clone();
+                move || {
+                    let s_id = stored_view.get()?;
+                    let handle = store_vacuum.get_handle(s_id)?;
+                    let content_val = handle.content.get();
                     let label: String = content_val.chars().take(10).collect();
-                    view! {
+                    let drag_rect = rect_drag_view;
+                    Some(view! {
                         <div
                             class="ps-vacuum-rect"
-                            style:left=move || format!("{}px", if let Some(r) = rect_drag.get() { r.current.0 } else { RECT_HOME.0 })
-                            style:top=move || format!("{}px", if let Some(r) = rect_drag.get() { r.current.1 } else { RECT_HOME.1 })
+                            style:left=move || format!("{}px", rect_drag_view.get().map(|r| r.current.0).unwrap_or(RECT_HOME.0))
+                            style:top=move || format!("{}px", rect_drag_view.get().map(|r| r.current.1).unwrap_or(RECT_HOME.1))
                             style:width=format!("{}px", RECT_W)
                             style:height=format!("{}px", RECT_H)
                             on:mousedown=move |e| {
@@ -279,7 +297,7 @@ pub fn DragReorderBlackBox(
                                     let rect = stage.get_bounding_client_rect();
                                     let mx = e.client_x() as f32 - rect.left() as f32;
                                     let my = e.client_y() as f32 - rect.top() as f32;
-                                    rect_drag.set(Some(RectDragState {
+                                    drag_rect.set(Some(RectDragState {
                                         offset: (mx - RECT_HOME.0, my - RECT_HOME.1),
                                         current: RECT_HOME,
                                         moved: false,
@@ -291,8 +309,8 @@ pub fn DragReorderBlackBox(
                         >
                             <span class="ps-box-label">{label}</span>
                         </div>
-                    }
-                })}
+                    })
+                }}
             </div>
         </>
     }

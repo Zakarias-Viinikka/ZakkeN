@@ -13,39 +13,52 @@ pub enum DiffResult {
 #[uniffi::export]
 pub fn get_diff(old_text: &str, new_text: &str) -> DiffResult {
     let first_deviation = find_first_deviation(old_text, new_text);
-    let last_deviation = find_last_deviation(old_text, new_text);
 
     if first_deviation.identical_strings {
         return DiffResult::NoDiff;
     }
 
-    // When the shared suffix overlaps the shared prefix (e.g. old "a\n\n"
-    // -> new "a\n\n\n"), last_deviation.position can land before
-    // first_deviation.position. The unchanged suffix is shorter than the
-    // reverse walk implies, not negative, so cap the last deviation.
-    let max_len = get_longest_str_len(old_text, new_text);
-    let min_len = old_text.chars().count().min(new_text.chars().count());
-    let capped_last = last_deviation
-        .position
-        .max(max_len - min_len + first_deviation.position);
-    let diff_amount = capped_last - first_deviation.position;
+    let old_len = old_text.chars().count();
+    let new_len = new_text.chars().count();
+    let prefix_len = first_deviation.position;
 
-    if old_text.chars().count() == new_text.chars().count() {
-        let old_middle = string_from_diff_result(old_text, first_deviation.position, diff_amount);
-        let new_middle = string_from_diff_result(new_text, first_deviation.position, diff_amount);
-        return DiffResult::Replace {
+    // How many characters the two strings share at the end. The reverse
+    // walk returns `max_len - suffix_len`, so `max_len - position` is the
+    // suffix length. Cap it at `min(old_len, new_len) - prefix_len`:
+    // without the cap, a shared suffix can reach backwards past the
+    // shared prefix and the two middles would come out negative. That
+    // happens when one string is prefix and suffix of the other, e.g.
+    // old "a\n\n" -> new "a\n\n\n", or old "XYXY" -> new "XY".
+    let last_deviation = find_last_deviation(old_text, new_text);
+    let max_len = get_longest_str_len(old_text, new_text);
+    let suffix_len_uncapped = if last_deviation.identical_strings {
+        0
+    } else {
+        max_len - last_deviation.position
+    };
+    let suffix_len = suffix_len_uncapped.min(
+        old_len.min(new_len).saturating_sub(prefix_len),
+    );
+
+    // The part that actually changed, on each side. Reading *both*
+    // matters: picking one side's middle by comparing the two strings'
+    // total lengths (as this function used to) drops the inserted text
+    // whenever the middle replacement is shorter than the selection it
+    // replaces, and drops the deleted text when it is longer.
+    let old_middle = string_from_diff_result(old_text, prefix_len, old_len - prefix_len - suffix_len);
+    let new_middle = string_from_diff_result(new_text, prefix_len, new_len - prefix_len - suffix_len);
+
+    match (old_middle.is_empty(), new_middle.is_empty()) {
+        // Unreachable: identical middles on both sides would have been
+        // caught by `find_first_deviation`.
+        (true, true) => DiffResult::NoDiff,
+        (true, false) => DiffResult::Insert(new_middle, prefix_len as u32),
+        (false, true) => DiffResult::Delete(old_middle, prefix_len as u32),
+        (false, false) => DiffResult::Replace {
             old_text: old_middle,
             new_text: new_middle,
-            position: first_deviation.position as u32,
-        };
-    }
-
-    if old_text.chars().count() < new_text.chars().count() {
-        let diff_text = string_from_diff_result(new_text, first_deviation.position, diff_amount);
-        DiffResult::Insert(diff_text, first_deviation.position as u32)
-    } else {
-        let diff_text = string_from_diff_result(old_text, first_deviation.position, diff_amount);
-        DiffResult::Delete(diff_text, first_deviation.position as u32)
+            position: prefix_len as u32,
+        },
     }
 }
 
@@ -214,5 +227,53 @@ mod tests {
             position: 0,
         };
         assert_eq!(result, expected_result);
+    }
+
+    // Audit bug #1. Select "il" in "Milk", type "X": old shorter by 1, so the
+    // old code took the Delete branch and emitted only Delete("il", 1). The "X"
+    // never reached yrs and a reload showed "Mk".
+    #[test]
+    fn replacing_a_selection_with_shorter_text_keeps_the_typed_text() {
+        assert_eq!(
+            get_diff("Milk", "MXk"),
+            DiffResult::Replace {
+                old_text: "il".to_string(),
+                new_text: "X".to_string(),
+                position: 1,
+            }
+        );
+    }
+
+    // The reverse: select "X", type "YY". Old new is longer, old code emitted
+    // only Insert("YY", 2) and never deleted the "X".
+    #[test]
+    fn replacing_a_selection_with_longer_text_deletes_the_selection() {
+        assert_eq!(
+            get_diff("abXcd", "abYYcd"),
+            DiffResult::Replace {
+                old_text: "X".to_string(),
+                new_text: "YY".to_string(),
+                position: 2,
+            }
+        );
+    }
+
+    // A pure insert in the middle stays an Insert, not a Replace.
+    #[test]
+    fn middle_insert_is_not_a_replace() {
+        assert_eq!(get_diff("abcd", "abXYcd"), DiffResult::Insert("XY".to_string(), 2));
+    }
+
+    // A pure delete in the middle stays a Delete, not a Replace.
+    #[test]
+    fn middle_delete_is_not_a_replace() {
+        assert_eq!(get_diff("abXYcd", "abcd"), DiffResult::Delete("XY".to_string(), 2));
+    }
+
+    // One string is both prefix and suffix of the other. The shared suffix
+    // must not eat into the shared prefix.
+    #[test]
+    fn shared_suffix_does_not_overlap_shared_prefix() {
+        assert_eq!(get_diff("a\n\n", "a\n\n\n"), DiffResult::Insert("\n".to_string(), 3));
     }
 }

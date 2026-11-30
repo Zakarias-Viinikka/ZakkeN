@@ -23,13 +23,16 @@ pub fn step(blocks: &mut [Block]) -> bool {
         }
     }
 
-    let snapshot: Vec<Block> = blocks.to_vec();
+    if !blocks.iter().any(|b| b.phase == Phase::Waiting) {
+        return did_work;
+    }
+
     let mut releases: Vec<(usize, f32)> = Vec::new();
-    for b in &snapshot {
+    for b in blocks.iter() {
         if b.phase != Phase::Waiting { continue; }
-        if should_release(b, &snapshot) {
+        if should_release(b, blocks) {
             did_work = true;
-            releases.push((b.internal_id, inherit_vel(b, &snapshot)));
+            releases.push((b.internal_id, inherit_vel(b, blocks)));
         }
     }
     for (id, vel) in releases {
@@ -43,12 +46,11 @@ pub fn step(blocks: &mut [Block]) -> bool {
 }
 
 pub fn release_pass(blocks: &mut [Block]) {
-    let snapshot: Vec<Block> = blocks.to_vec();
     let mut releases: Vec<(usize, f32)> = Vec::new();
-    for b in &snapshot {
+    for b in blocks.iter() {
         if b.phase != Phase::Waiting { continue; }
-        if should_release(b, &snapshot) {
-            releases.push((b.internal_id, inherit_vel(b, &snapshot)));
+        if should_release(b, blocks) {
+            releases.push((b.internal_id, inherit_vel(b, blocks)));
         }
     }
     for (id, vel) in releases {

@@ -9,7 +9,19 @@
 //! of every tracked input after a successful trunk build. Next run
 //! recomputes the hash and compares. Different → rebuild. Same →
 //! skip. No marker → rebuild.
+//!
+//! Tracked inputs include every path-dependency's source, walked
+//! transitively from `web_interface/Cargo.toml`. Before 2026-11-30 the
+//! walk stopped at `web_interface/src`, so editing a path-dep (yrs,
+//! text_diff, the viewer, the planner) left the marker "fresh" and the
+//! old wasm kept being served. Symptom: an app fix "didn't take effect"
+//! until `rm -rf dist`, or a test that failed on a bug already fixed
+//! in source. If you add a new path dep, no action needed — the walker
+//! picks it up from Cargo.toml. If you add one through
+//! `[workspace.dependencies]` / `{ workspace = true }` inheritance, the
+//! walker will miss it; add that folder here by hand in that case.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 pub fn main_for_building_the_web_app_build() -> Result<(), String> {
@@ -61,6 +73,7 @@ fn mark_build_fresh(web_app: &Path) -> Result<(), String> {
 fn source_fingerprint(web_app: &Path) -> Result<String, String> {
     let mut paths = tracked_inputs(web_app);
     paths.sort();
+    paths.dedup();
     let mut total: u64 = 0;
     for path in paths {
         if let Ok(bytes) = std::fs::read(&path) {
@@ -83,7 +96,112 @@ fn tracked_inputs(web_app: &Path) -> Vec<PathBuf> {
     for folder in ["src", "css"] {
         collect_files_recursive(&web_app.join(folder), &mut paths);
     }
+    let mut visited: HashSet<PathBuf> = HashSet::new();
+    collect_path_dependency_trees(web_app, &mut paths, &mut visited);
     paths
+}
+
+/// Recurse through `crate_dir`'s path dependencies, collecting each dep's
+/// `src/` folder, its `Cargo.toml` and its `build.rs` if it has one.
+/// Cycle-safe via `visited`.
+fn collect_path_dependency_trees(
+    crate_dir: &Path,
+    out: &mut Vec<PathBuf>,
+    visited: &mut HashSet<PathBuf>,
+) {
+    let Ok(canonical) = crate_dir.canonicalize() else {
+        return;
+    };
+    if !visited.insert(canonical) {
+        return;
+    }
+    let Ok(manifest) = std::fs::read_to_string(crate_dir.join("Cargo.toml")) else {
+        return;
+    };
+    for dep_path in path_dependencies_in(&manifest) {
+        let resolved = if Path::new(&dep_path).is_absolute() {
+            PathBuf::from(&dep_path)
+        } else {
+            crate_dir.join(&dep_path)
+        };
+        collect_files_recursive(&resolved.join("src"), out);
+        let dep_manifest = resolved.join("Cargo.toml");
+        if dep_manifest.exists() {
+            out.push(dep_manifest);
+        }
+        let build_rs = resolved.join("build.rs");
+        if build_rs.exists() {
+            out.push(build_rs);
+        }
+        collect_path_dependency_trees(&resolved, out, visited);
+    }
+}
+
+fn path_dependencies_in(manifest: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in manifest.lines() {
+        if let Some(p) = extract_path_value(line) {
+            out.push(p);
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Pull a path string out of one line of a `Cargo.toml`. Accepts the three
+/// shapes path dependencies take:
+///
+///     dep = { path = "../dep" }
+///     dep.path = "../dep"
+///     path = "../dep"        (inside [dependencies] etc.)
+///
+/// Rejects `[lib] path = "src/lib.rs"` and `[[bin]] path = "..."` by
+/// requiring the value to look like a path rather than a source file
+/// inside this crate: absolute, `./`, or `../`. That heuristic holds for
+/// every path dep this repo has today, and its one failure mode — a
+/// `[lib] path = "./src/lib.rs"` slipping through — causes spurious
+/// rebuilds, not silent skips.
+fn extract_path_value(line: &str) -> Option<String> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return None;
+    }
+    let needle = "path";
+    let mut rest = trimmed;
+    while let Some(idx) = rest.find(needle) {
+        let before_ok = idx == 0
+            || !(rest.as_bytes()[idx - 1].is_ascii_alphanumeric()
+                || rest.as_bytes()[idx - 1] == b'_');
+        let after = &rest[idx + needle.len()..];
+        let after_ok = after
+            .chars()
+            .next()
+            .map(|c| !c.is_alphanumeric() && c != '_')
+            .unwrap_or(false);
+        if before_ok && after_ok {
+            let after_trim = after.trim_start();
+            if let Some(eq_rest) = after_trim.strip_prefix('=') {
+                let value_part = eq_rest.trim_start();
+                if let Some(quote) = value_part.chars().next() {
+                    if quote == '"' || quote == '\'' {
+                        let body = &value_part[1..];
+                        if let Some(end) = body.find(quote) {
+                            let value = &body[..end];
+                            if value.starts_with('/')
+                                || value.starts_with("./")
+                                || value.starts_with("../")
+                            {
+                                return Some(value.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rest = &rest[idx + needle.len()..];
+    }
+    None
 }
 
 fn collect_files_recursive(folder: &Path, out: &mut Vec<PathBuf>) {

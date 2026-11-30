@@ -416,13 +416,27 @@ current shape is intentional for tests).
 
 `main_for_building_the_web_app_build.rs::tracked_inputs` only walked
 `web_interface/src` and `web_interface/css`, so edits to path-dep
-crates (viewer, planner, yrs, love_letter, z_db) left the marker
-"fresh" and the old wasm kept being served. Symptom: an app fix
+crates (viewer, planner, yrs, text_diff, love_letter, z_db) left the
+marker "fresh" and the old wasm kept being served. Symptom: an app fix
 didn't take effect even after a rebuild, and `rm -rf dist` was the
-only workaround. Fixed: `tracked_inputs` now walks the whole
-path-dep tree. If a new path dep is added to `web_interface`'s
-Cargo.toml, add its `src` folder to `repo_relative_dep_folders` /
-`z_db_relative_dep_folders` or the marker silently goes stale again.
+only workaround.
+
+An earlier version of this note said the fix was to maintain literal
+`repo_relative_dep_folders` / `z_db_relative_dep_folders` lists. Those
+lists do not exist in the file, and by 2026-11-30 the fingerprint walk
+had reverted to `web_interface/src` only. The 2026-11-30 fix walks path
+deps transitively from `web_interface/Cargo.toml` itself, so there is no
+list to maintain: `path_dependencies_in` parses each `Cargo.toml` for
+`path = "..."` values, `collect_path_dependency_trees` recurses, and
+cycle-safety is a `visited` set of canonicalised folders.
+
+Two caveats. `{ workspace = true }` dependency inheritance is invisible
+to the parser; if a path dep is ever declared through
+`[workspace.dependencies]`, add its folder here by hand. And the parser
+is line-based, not a TOML parse: any `path = "..."` value with an
+absolute or `./`/`../` value is taken as a path dep. Works for this
+repo; it would need real TOML if `web_interface/Cargo.toml` ever grows a
+path-shaped `[lib]` or `[[bin]]` entry.
 
 ### Speed config
 

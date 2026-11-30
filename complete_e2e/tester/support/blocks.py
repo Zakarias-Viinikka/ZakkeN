@@ -10,7 +10,7 @@ from playwright.sync_api import Locator, Page, expect
 
 from support.seconds import seconds
 
-BLOCKS = "textarea.ps-content"
+BLOCKS = "div.ps-content"
 
 
 def watch_js_errors(page: Page) -> list[str]:
@@ -68,7 +68,15 @@ def reload_and_wait_for_blocks(page: Page, block_count: int) -> None:
 
 
 def block_values(page: Page) -> list[str]:
-    return page.eval_on_selector_all(BLOCKS, "els => els.map(e => e.value)")
+    """Text of each block, read through the CodeMirror bridge. The wrapper
+    div carries data-markdown-editor-id; the bridge's `getText` needs that."""
+    return page.eval_on_selector_all(
+        BLOCKS,
+        "els => els.map(e => {"
+        "  const id = e.getAttribute('data-markdown-editor-id');"
+        "  return id ? window.cmBridge.getText(id) : null;"
+        "})",
+    )
 
 
 def block_with_value(page: Page, value: str) -> Locator:
@@ -92,13 +100,53 @@ def wait_for_value_in_blocks(page: Page, value: str, timeout_secs: float = None)
     return values
 
 
+def _editor_id(block: Locator) -> str:
+    eid = block.get_attribute("data-markdown-editor-id")
+    if not eid:
+        raise AssertionError(
+            "block wrapper has no data-markdown-editor-id attribute — "
+            "helpers can't talk to CodeMirror without it"
+        )
+    return eid
+
+
 def select_range(block: Locator, start: int, end: int) -> None:
-    block.evaluate(
-        "(el, r) => { el.focus(); el.setSelectionRange(r[0], r[1]); }", [start, end]
+    """Set the CodeMirror selection to [start, end) (UTF-16 offsets) and focus
+    without moving the caret. Uses the bridge directly so the browser's DOM
+    selection doesn't fight CodeMirror's own state."""
+    eid = _editor_id(block)
+    block.page.evaluate(
+        "([id, a, b]) => { window.cmBridge.setSelection(id, a, b); "
+        "window.cmBridge.focusKeepCaret(id); }",
+        [eid, start, end],
     )
 
 
 def caret_to_end(block: Locator) -> None:
-    block.evaluate(
-        "el => { el.focus(); const n = el.value.length; el.setSelectionRange(n, n); }"
+    eid = _editor_id(block)
+    block.page.evaluate(
+        "(id) => { const n = window.cmBridge.getText(id).length; "
+        "window.cmBridge.setSelection(id, n, n); "
+        "window.cmBridge.focusKeepCaret(id); }",
+        eid,
+    )
+
+
+def caret_position(block: Locator) -> int:
+    """Current head position (UTF-16 offset) in the block's editor."""
+    eid = _editor_id(block)
+    return int(
+        block.page.evaluate(
+            "(id) => window.cmBridge.getSelection(id)[1]", eid
+        )
+    )
+
+
+def caret_to(block: Locator, pos: int) -> None:
+    """Place the caret at `pos` (UTF-16 offset) and focus."""
+    eid = _editor_id(block)
+    block.page.evaluate(
+        "([id, n]) => { window.cmBridge.setSelection(id, n, n); "
+        "window.cmBridge.focusKeepCaret(id); }",
+        [eid, pos],
     )

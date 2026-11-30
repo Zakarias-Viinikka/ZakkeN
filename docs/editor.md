@@ -35,8 +35,58 @@ src/bbox_drag_reorder_container/:
   positioned boxes owned by rapier2d, not normal flow, and a
   ResizeObserver reports each box's height. The title block has no drag
   handle. Callers get a renderer-for-blocks prop so they never touch the
-  inside. Relevant files: drag_reorder_black_box.rs, rapier_world.rs,
-  layout.rs, mouse.rs, sync.rs (sync_from_props), heights.rs, cascade.rs,
+  inside.
+
+  State shape (checked against the code 2026-11-30): the physics truth is
+  a plain Vec<Block>, not a signal. box_store.rs owns it inside a
+  BoxStore (Arc<Mutex<Inner>>, the Arc/Mutex only so the store can be
+  captured by For's children closure and by the stage's mouseleave
+  handler; wasm is single-threaded, the mutex is uncontended). Inner
+  also holds the per-block handle registry and the block-id -> internal-id
+  map and next_id, both demoted from signals. black_box_state.rs bundles
+  the store with the remaining signals - ids (block internal ids in
+  truth-vec order, which the view iterates; each child looks its own
+  handle up through BoxStore::get_handle), stage_height, page_count,
+  current_page_ids, stored, drag, rect_drag - and the rapier world, and
+  is what sync, mouse, apply_move, heights, write_back and the interval
+  all take.
+
+  Per-box signals live in a BoxHandle (box_handle.rs): block_id,
+  content ArcRwSignal, and ArcRwSignals for x, y, ghost, measured,
+  is_title, dragging. Everything else (target_y, vel, phase, h, prev)
+  stays on the truth Block and is never rendered. Every field is
+  ArcRwSignal, not RwSignal, and that is load-bearing: `write_back`
+  creates handles inside the `sync_from_props` Effect, so a plain
+  RwSignal would be owned by that effect and disposed the next time it
+  re-runs (any add/remove/reorder). The next `handle.x.get_untracked()`
+  then panics with "reactive value ... has already been disposed."
+  ArcRwSignal is tied only to its Arc count, so it survives.
+
+  write_back.rs is the one function that writes truth into the signals:
+  it diffs per field, writes only what changed, skips x/y for the
+  currently-dragged block, and compares ids / stage_height before
+  setting them. Every caller - the interval after step, sync's finish,
+  apply_move, apply_heights, the vacuum path in mouse-up - goes through
+  it. clear_drag_visuals in the same file restores the dragged handle's
+  position from truth and nulls drag and rect_drag; it's called from
+  mouse-up, the stage's mouseleave, and finish_sync.
+
+  cascade::step and release_pass no longer clone a snapshot; reads and
+  writes are phased (collect releases, then apply), so iterating the
+  slice directly is the same. Constants, order of operations and
+  release/velocity semantics are unchanged. The interval borrows the
+  truth, runs step, releases the borrow, and calls write_back only if
+  step reported work, so an idle tick does nothing.
+
+  sync_from_props keeps its three-way split (fast_add / fast_delete /
+  full_rebuild) reading truth instead of a signal. Survivors keep their
+  internal id (from id_map), their Block wholesale (content ArcRwSignal
+  identity, h, measured, y, phase), and therefore their BoxHandle and
+  For key, so node_ref and focus survive a rebuild.
+
+  Relevant files: drag_reorder_black_box.rs, black_box_state.rs,
+  box_handle.rs, box_store.rs, write_back.rs, rapier_world.rs, layout.rs,
+  mouse.rs, sync.rs (sync_from_props), heights.rs, cascade.rs,
   drag_state.rs, apply_move.rs, rebuild.rs, types.rs and the CSS.
 
 BlockRenderInput { block_id, content: ArcRwSignal<String>, ghost,

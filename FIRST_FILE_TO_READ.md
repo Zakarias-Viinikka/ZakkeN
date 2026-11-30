@@ -26,6 +26,7 @@ The server: workspace layout, protocol, delivery, drift, reconcile, export | doc
 Sync, drift versions, gating, lonewolf, reconnect, reconcile flow | docs/sync_and_drift.md
 The web client: crate split, db layer, batcher, page load, server link | docs/web_client.md
 The block editor: drag container, CodeMirror, caret, keys, special menu, links | docs/editor.md
+Leptos signal, For and mutex traps | docs/leptos_traps.md
 Android | docs/android.md
 Build commands, cargo gotchas, committed artifacts | docs/build_and_environment.md
 Known bugs and gaps | docs/known_issues.md

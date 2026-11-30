@@ -79,7 +79,51 @@ Android: build_and_install.sh, then ../e2e_android_tests/run-ui-tests.sh.
 complete_e2e: needs a built web app and a server; the Rust orchestrator
 spawns pytest. Its web-app build check is content-based (a hash marker
 at dist/.source_fingerprint) rather than mtime-based, because mtime
-missed real changes and silently served stale wasm.
+missed real changes and silently served stale wasm. The hash covers
+web_interface/src, web_interface/css, the build config files at the top
+of web_interface, and every path-dependency's src/, Cargo.toml and
+build.rs, walked transitively from web_interface/Cargo.toml. Without
+that walk, an edit inside a path dep (yrs, text_diff, the viewer, the
+planner) leaves the marker "fresh" and the old wasm keeps being served.
+That is what `rm -rf dist` was once the workaround for.
+
+## RUSTFLAGS and wasm
+
+`RUSTFLAGS` exported in the shell overrides `[target.*.rustflags]` in
+`~/.cargo/config.toml` for every target, not only the one the config
+scopes it to. If the config sets mold on x86_64 but
+`RUSTFLAGS=-C link-arg=-fuse-ld=mold` is exported globally, wasm builds
+fail at link time with:
+
+    rust-lld: error: unknown argument: -fuse-ld=mold
+
+`trunk build` fails the same way. Fix: run the build with
+
+    env -u RUSTFLAGS cargo build ...
+
+(or `env -u RUSTFLAGS ./local_cargo.sh r ...`) rather than exporting
+the flag globally. The alternative is
+`CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS`, which applies only to
+wasm. Once you have run the e2e orchestrator with `env -u RUSTFLAGS`
+once, doing it every time becomes reflex; it is the cheapest thing to
+try first when a wasm or trunk build fails on a line about
+`-fuse-ld=mold`.
+
+## Two trunks, one dist
+
+`trunk build` and `trunk serve` writing into the same `dist/` race. One
+clears or moves the stage directory while the other is writing into it,
+and `trunk build` fails with:
+
+    error writing finalized HTML output
+    ...
+    error writing JS loader file to stage dir: No such file or directory
+
+The e2e orchestrator runs its own `trunk build` in web_interface, so it
+will hit this on every run if you have a `trunk serve` open in another
+terminal on the same `web_interface`. The symptom is a one-off "trunk
+build failed: exit status: 1" from the orchestrator, gone on retry, gone
+entirely once the other process exits. Stop one before the other.
 
 ## Things that no longer exist
 

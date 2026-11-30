@@ -77,12 +77,12 @@ def test_two_clients_after_wipe(two_browser_stage, pause):
     from support.timeouts import ms
     expect(edge).to_have_url(re.compile(r"/MainContent/"), timeout=ms())
     from support.timeouts import ms
-    edge.wait_for_selector("textarea.ps-content", timeout=ms())
+    edge.wait_for_selector("div.ps-content", timeout=ms())
     pause(2)
 
     popup(edge, f"counting blocks in {HARDCODED_TITLE}")
     pause(1)
-    block_count = edge.locator("textarea.ps-content").count()
+    block_count = edge.locator("div.ps-content").count()
     print(f"EDGE {HARDCODED_TITLE} block count: {block_count}")
     popup(edge, f"{HARDCODED_TITLE} has {block_count} blocks")
     assert block_count == HARDCODED_TITLE_BLOCK_COUNT, (

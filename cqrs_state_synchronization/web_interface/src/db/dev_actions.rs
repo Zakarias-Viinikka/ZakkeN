@@ -179,13 +179,10 @@ pub async fn enter_lone_wolf() -> Result<(), CqrsErr> {
     //bump drift version
     drift_version::plexset_make_new_drift_version().await?;
 
-    let c = plexget_conn_state_untracked();
-    match c {
-        ConnState::Connected => {
-            plexset_conn_state(ConnState::Lonewolf);
-        }
-        _ => plexset_conn_state(ConnState::LonewolfAndOffline),
-    };
+    let next = crate::owner_of_interacting_with_server::state_after_entering_lonewolf(
+        plexget_conn_state_untracked(),
+    );
+    plexset_conn_state(next);
 
     Ok(())
 }
