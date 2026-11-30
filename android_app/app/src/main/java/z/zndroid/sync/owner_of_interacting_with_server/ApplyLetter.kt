@@ -207,7 +207,7 @@ private suspend fun executePlan(plan: MergePlan) {
             )
             is ReconcileOp.UpdateContent -> updateBlockContent(op.blockId, op.newContent)
             is ReconcileOp.UpdateFrac -> updateBlockFrac(op.blockId, op.newFracPosition)
-            is ReconcileOp.Delete -> deleteEveryBlockRow(op.blockId)
+            is ReconcileOp.Delete -> deleteEveryBlockRow(op.blockId, plan.pageId)
         }
     }
 }

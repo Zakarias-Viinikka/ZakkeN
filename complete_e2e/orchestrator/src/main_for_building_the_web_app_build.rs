@@ -6,9 +6,11 @@
 //! that has actually changed.
 //!
 //! A marker file `web_interface/dist/.source_fingerprint` stores a hash
-//! of every tracked input after a successful trunk build. Next run
-//! recomputes the hash and compares. Different → rebuild. Same →
-//! skip. No marker → rebuild.
+//! of every tracked input, taken before trunk runs. Next run recomputes
+//! the hash and compares. Different → rebuild. Same → skip. No marker →
+//! rebuild. Taking it before the build is what makes a file edited
+//! mid-build cause a rebuild next run instead of being recorded as
+//! already built.
 //!
 //! Tracked inputs include every path-dependency's source, walked
 //! transitively from `web_interface/Cargo.toml`. Before 2026-11-30 the
@@ -27,7 +29,13 @@ use std::path::{Path, PathBuf};
 pub fn main_for_building_the_web_app_build() -> Result<(), String> {
     let web_app = web_interface_folder()?;
 
-    if the_existing_build_is_still_fresh(&web_app)? {
+    // Hashed before the build runs, not after. A tracked file edited while
+    // trunk is compiling is not in the wasm that build produced, so the
+    // marker must not claim it is. Hashing first leaves the next run
+    // comparing a different value and rebuilding, which is the direction
+    // to be wrong in.
+    let fingerprint = source_fingerprint(&web_app)?;
+    if the_existing_build_is_still_fresh(&web_app, &fingerprint)? {
         println!("[orchestrator] web_interface build is up to date");
         return Ok(());
     }
@@ -40,7 +48,7 @@ pub fn main_for_building_the_web_app_build() -> Result<(), String> {
     if !status.success() {
         return Err(format!("trunk build failed: {status}"));
     }
-    mark_build_fresh(&web_app)?;
+    write_marker(&web_app, fingerprint)?;
     Ok(())
 }
 
@@ -52,7 +60,7 @@ pub fn web_interface_folder() -> Result<PathBuf, String> {
         .ok_or_else(|| "orchestrator crate has no grandparent folder".to_string())
 }
 
-fn the_existing_build_is_still_fresh(web_app: &Path) -> Result<bool, String> {
+fn the_existing_build_is_still_fresh(web_app: &Path, current: &str) -> Result<bool, String> {
     if !web_app.join("dist/index.html").exists() {
         return Ok(false);
     }
@@ -60,14 +68,12 @@ fn the_existing_build_is_still_fresh(web_app: &Path) -> Result<bool, String> {
     let stored = std::fs::read_to_string(&marker)
         .ok()
         .map(|s| s.trim().to_string());
-    let current = source_fingerprint(web_app)?;
-    Ok(stored.as_deref() == Some(current.as_str()))
+    Ok(stored.as_deref() == Some(current))
 }
 
-fn mark_build_fresh(web_app: &Path) -> Result<(), String> {
+fn write_marker(web_app: &Path, fingerprint: String) -> Result<(), String> {
     let marker = web_app.join("dist/.source_fingerprint");
-    let current = source_fingerprint(web_app)?;
-    std::fs::write(&marker, current).map_err(|e| format!("could not write marker: {e}"))
+    std::fs::write(&marker, fingerprint).map_err(|e| format!("could not write marker: {e}"))
 }
 
 fn source_fingerprint(web_app: &Path) -> Result<String, String> {
@@ -92,8 +98,15 @@ fn tracked_inputs(web_app: &Path) -> Vec<PathBuf> {
         web_app.join("Trunk.toml"),
         web_app.join("trunk.toml"),
         web_app.join("rust-toolchain.toml"),
+        // The workspace lockfile sits one level up, outside web_app.
+        web_app.join("../Cargo.lock"),
     ];
-    for folder in ["src", "css"] {
+    // `markdown_web_output` and `zdb_web_output` are trunk `copy-dir` assets
+    // named in index.html. Both are produced outside cargo — by
+    // rebuild_markdown.sh and the z_db copy script — and live outside `src`,
+    // so a rebuilt bridge would otherwise leave the marker fresh while dist
+    // kept serving the copy trunk made last time.
+    for folder in ["src", "css", "markdown_web_output", "zdb_web_output"] {
         collect_files_recursive(&web_app.join(folder), &mut paths);
     }
     let mut visited: HashSet<PathBuf> = HashSet::new();
@@ -158,10 +171,15 @@ fn path_dependencies_in(manifest: &str) -> Vec<String> {
 ///
 /// Rejects `[lib] path = "src/lib.rs"` and `[[bin]] path = "..."` by
 /// requiring the value to look like a path rather than a source file
-/// inside this crate: absolute, `./`, or `../`. That heuristic holds for
-/// every path dep this repo has today, and its one failure mode — a
-/// `[lib] path = "./src/lib.rs"` slipping through — causes spurious
-/// rebuilds, not silent skips.
+/// inside this crate: absolute, `./`, or `../`.
+///
+/// Three failure modes, all toward stale rather than a spurious rebuild:
+/// a bare relative dep path (`path = "crates/foo"`, which is legal cargo)
+/// is dropped silently; a `{ workspace = true }` dependency is missed
+/// because the path is not on the line at all; and `path = "foo"` is
+/// dropped for the same reason as the first. Edits inside such a dep
+/// leave the marker fresh. Reading the manifest table by table would
+/// close all three; the line scan above does not.
 fn extract_path_value(line: &str) -> Option<String> {
     let trimmed = line.trim();
     if trimmed.is_empty() || trimmed.starts_with('#') {

@@ -38,10 +38,21 @@ pub fn combine_getdiff_results(list: Vec<diff_logic::DiffResult>) -> Vec<diff_lo
                         }
                         (
                             DiffResult::Delete(delete_1_text, delete_1_position),
-                            DiffResult::Delete(delete_2_text, _),
+                            DiffResult::Delete(delete_2_text, delete_2_position),
                         ) => {
-                            let new_text = format!("{delete_1_text}{delete_2_text}");
-                            item = DiffResult::Delete(new_text, delete_1_position);
+                            // Same index: the second delete took the character
+                            // that followed the first, so append. Lower index:
+                            // Backspace, it took the one before, so prepend.
+                            // The combined text is applied to the text as it
+                            // was before the run started, so it has to be in
+                            // original order and start at the lower index.
+                            let new_text = if delete_2_position == delete_1_position {
+                                format!("{delete_1_text}{delete_2_text}")
+                            } else {
+                                format!("{delete_2_text}{delete_1_text}")
+                            };
+                            let new_position = delete_1_position.min(delete_2_position);
+                            item = DiffResult::Delete(new_text, new_position);
                         }
                         _ => unreachable!(),
                     }
@@ -69,8 +80,20 @@ fn makes_sense_to_combine(a: &DiffResult, b: &DiffResult) -> bool {
             }
             a_pos + a_text.chars().count() as u32 == *b_pos //makes sure endposition of text a is startposition of text b
         }
-        (DiffResult::Delete(a_text, a_pos), DiffResult::Delete(_, b_pos)) => {
-            a_pos + a_text.chars().count() as u32 == *b_pos //makes sure endposition of text a is startposition of text b
+        (DiffResult::Delete(_, a_pos), DiffResult::Delete(b_text, b_pos)) => {
+            // Each result is relative to the text the ones before it left
+            // behind, so a delete's position is an index into the already
+            // shortened text, not into the original. A run is contiguous only
+            // when the next delete hits the same index (Delete key, or any
+            // forward remove) or the index just before the run (Backspace).
+            //
+            // Comparing the end of a against the start of b, which is the
+            // Insert rule above, is wrong here. After removing
+            // [a_pos, a_pos + a_len) the character that used to sit at
+            // a_pos + a_len now sits at a_pos + a_len - 1, so a b that starts
+            // where a ends is one character away from it in the original text.
+            let b_len = b_text.chars().count() as u32;
+            *b_pos == *a_pos || *b_pos + b_len == *a_pos
         }
         _ => false,
     }
@@ -114,11 +137,47 @@ mod tests {
         );
     }
 
+    // These positions are indexes into the text each delete left behind, so
+    // 0, 1, 2 on "abc" removes original characters 0, then 2, then 1 — not a
+    // run. Combining them as Delete("abc", 0) would remove characters 0, 1, 2
+    // and take the wrong text. It used to combine, on the Insert adjacency
+    // rule.
     #[test]
-    fn three_deletes_combine() {
+    fn deletes_at_ascending_positions_do_not_combine() {
         assert_eq!(
             combine_getdiff_results(vec![del("a", 0), del("b", 1), del("c", 2)]),
+            vec![del("a", 0), del("b", 1), del("c", 2)]
+        );
+    }
+
+    // Holding Backspace: each delete takes the character just before the
+    // previous one, so the combined text is in reverse arrival order and
+    // starts at the lowest position. "abc" -> "a" removing c at 2 then b at 1.
+    #[test]
+    fn backspace_run_combines_into_original_order() {
+        assert_eq!(
+            combine_getdiff_results(vec![del("c", 2), del("b", 1), del("a", 0)]),
             vec![del("abc", 0)]
+        );
+    }
+
+    // Holding Delete: every delete hits the same index, because removing the
+    // character there pulls the next one into it. "abc" -> "c".
+    #[test]
+    fn delete_key_run_combines_at_one_position() {
+        assert_eq!(
+            combine_getdiff_results(vec![del("a", 0), del("b", 0), del("c", 0)]),
+            vec![del("abc", 0)]
+        );
+    }
+
+    // Two deletes that are genuinely adjacent in the original text, removed
+    // left to right: "abcd" minus a at 0 leaves "bcd", b is now at 0.
+    #[test]
+    fn two_adjacent_left_to_right_deletes_combine() {
+        assert_eq!(
+            combine_getdiff_results(vec![del("a", 0), del("b", 0)]),
+            vec![del("ab", 0)]
         );
     }
 
@@ -177,8 +236,9 @@ mod tests {
 
     #[test]
     fn deletes_have_no_whitespace_rule() {
+        // Same index, so a genuine run: "ab c" minus a at 0 leaves "b c" at 0.
         assert_eq!(
-            combine_getdiff_results(vec![del("a", 0), del("b c", 1)]),
+            combine_getdiff_results(vec![del("a", 0), del("b c", 0)]),
             vec![del("ab c", 0)]
         );
     }

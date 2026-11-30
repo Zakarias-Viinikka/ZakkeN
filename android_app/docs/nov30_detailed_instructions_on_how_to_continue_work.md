@@ -138,6 +138,31 @@ area again:
   missed it.
 - `Recovery.kt` needed nothing: `CreateNewPage` still takes `snapshotOfEdit`.
 
+## Changes on 2026-11-30 that touch the Kotlin tree
+
+Two fixes landed in the Kotlin copies of the executor, mirroring the Rust
+ones. Both are in `executor/TableWrites.kt`, and both change a signature, so
+a stale `./update.sh` output plus an old caller will not compile — run
+`./update.sh` before building.
+
+- `deleteEveryBlockRow(blockId)` became
+  `deleteEveryBlockRow(blockId, pageId)`. Keying on the block id alone is
+  wrong because a cross-page move reuses the id: remove it from page A, add
+  it to page B, same id. If B's letter applies first, the delete for A then
+  matches both rows and the block disappears from the page it was moved to.
+  The two callers are `Operations.deleteBlockRequiresThreeDbActions` (passes
+  `ctx.pagesUpdate.pageId`) and `ApplyLetter`'s `ReconcileOp.Delete` arm
+  (passes `plan.pageId`).
+- `insertBlockRow` now reads the page's own row and mirrors its
+  `page_is_disabled` onto the block row it inserts, instead of always
+  writing `"false"`. A remote edit that lands after a disable letter used to
+  leave live rows among disabled ones, and `isPageDisabled` reads one row of
+  the page at random.
+
+Neither is covered by a test yet. The first needs a cross-page drag with the
+two letters forced out of order; the second needs an edit landing on a page
+that was disabled in the same session.
+
 ## What is left (do these in order)
 
 ### 1. `CONTRACT.md` and the command bus

@@ -6,10 +6,6 @@ use crate::leptos_components::small_components::popup::show_popup;
 use super::super::ConnState;
 use crate::{plexget_conn_state_untracked, plexset_conn_state};
 
-/// Sync is stopped because the client's drift version and the server's
-/// don't match. Flips the status immediately (gating takes effect at
-/// once), then reads the popup-once flag in the background and shows
-/// the reason (or a generic message) only if it's still true.
 /// The state to move to when a client deliberately enters lonewolf.
 ///
 /// `Connected`, `LoggingIn` and `Lonewolf` all mean "we have a socket
@@ -28,6 +24,10 @@ pub fn state_after_entering_lonewolf(current: ConnState) -> ConnState {
     }
 }
 
+/// Sync is stopped because the client's drift version and the server's
+/// don't match. Flips the status immediately (gating takes effect at
+/// once), then reads the popup-once flag in the background and shows
+/// the reason (or a generic message) only if it's still true.
 pub fn enter_lonewolf(reason: Option<String>) {
     let next = state_after_entering_lonewolf(plexget_conn_state_untracked());
     plexset_conn_state(next);

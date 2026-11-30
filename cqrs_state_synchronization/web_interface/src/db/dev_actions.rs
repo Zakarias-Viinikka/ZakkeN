@@ -173,7 +173,6 @@ pub async fn bump_local_drift_version_for_testing() -> Result<(), CqrsErr> {
     Ok(())
 }
 
-use crate::complex_state::conn_state::ConnState;
 use crate::complex_state::drift_version;
 pub async fn enter_lone_wolf() -> Result<(), CqrsErr> {
     //bump drift version

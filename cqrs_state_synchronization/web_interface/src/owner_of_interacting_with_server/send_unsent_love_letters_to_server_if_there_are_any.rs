@@ -6,7 +6,8 @@
 //! the row on Ok. Transport failures leave the row and stop the loop;
 //! the next kick (from a user action or reconnect) tries again. Server
 //! errors retry the same row on each kick, and after 3 consecutive
-//! failures on the same letter, popup once.
+//! failures on the same letter the client enters lonewolf: sync stops,
+//! the row stays in the queue, and reconcile is the way back.
 
 use std::sync::LazyLock;
 
@@ -31,6 +32,12 @@ use crate::leptos_components::small_components::popup::show_popup;
 
 pub static PENDING_COUNT: LazyLock<ArcRwSignal<usize>> = LazyLock::new(|| ArcRwSignal::new(0));
 
+/// How many times the same letter may be rejected before the client stops
+/// trying. Counting is per letter and resets on a success, so a single edit
+/// the server refuses is enough to trip it, while a run of unrelated
+/// rejections is not.
+const FAILURES_BEFORE_LONEWOLF: u32 = 3;
+
 pub fn spawn_sender(router: RouterHandle) {
     let (tx, rx) = unbounded();
     install_kick_sender(tx);
@@ -42,7 +49,7 @@ pub fn spawn_sender(router: RouterHandle) {
 async fn run_sender(router: RouterHandle, mut rx: UnboundedReceiver<()>) {
     let mut current_letter_id: Option<i64> = None;
     let mut consecutive_failures: u32 = 0;
-    let mut popped_this_streak: bool = false;
+    let mut retried_to_the_limit: bool = false;
 
     while rx.next().await.is_some() {
         loop {
@@ -61,7 +68,7 @@ async fn run_sender(router: RouterHandle, mut rx: UnboundedReceiver<()>) {
             if current_letter_id != Some(row.id) {
                 current_letter_id = Some(row.id);
                 consecutive_failures = 0;
-                popped_this_streak = false;
+                retried_to_the_limit = false;
             }
 
             if !crate::owner_of_interacting_with_server::sync_may_run() {
@@ -72,17 +79,33 @@ async fn run_sender(router: RouterHandle, mut rx: UnboundedReceiver<()>) {
                 SendResult::Ok => {
                     delete_row(row.id).await;
                     consecutive_failures = 0;
-                    popped_this_streak = false;
+                    retried_to_the_limit = false;
                     update_pending_count().await;
                 }
                 SendResult::Transport => break,
                 SendResult::ServerErr(e) => {
                     consecutive_failures += 1;
-                    if consecutive_failures >= 3 && !popped_this_streak {
-                        popped_this_streak = true;
+                    if consecutive_failures >= FAILURES_BEFORE_LONEWOLF && !retried_to_the_limit {
+                        retried_to_the_limit = true;
+                        // Stop trying rather than retry forever. The row stays in
+                        // the queue — nothing here deletes it — so the edit is
+                        // not lost, it just stops being pushed. Lonewolf is what
+                        // makes the loop stop: `sync_may_run` is false there, so
+                        // the next kick returns immediately instead of retrying
+                        // the same row on every keystroke.
+                        //
+                        // Reconcile is the way out. `wipe_local_and_pull_from_server`
+                        // wipes client_love_letter with the rest and drops the
+                        // stored drift version, so it clears the stuck row.
+                        crate::owner_of_interacting_with_server::enter_lonewolf(Some(format!(
+                            "the server rejected a queued change {} times in a row",
+                            FAILURES_BEFORE_LONEWOLF
+                        )));
                         show_popup(format!(
-                            "Server rejected a change (letter {}): {e:?}. Will keep retrying on the next edit or reconnect. If it doesn't clear, copy anything you're afraid of losing, then reload.",
-                            row.id
+                            "The server keeps rejecting a change, so syncing has stopped. Your \
+                             edit is still saved on this device and nothing else is being sent. \
+                             Open /reconcile to pull the server's version and clear the queue, or \
+                             reload if you'd rather keep working offline. The server said: {e:?}"
                         ));
                     }
                     break;

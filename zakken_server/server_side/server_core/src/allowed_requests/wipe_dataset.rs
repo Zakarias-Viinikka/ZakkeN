@@ -7,7 +7,7 @@ use protocol::serialization::Convert;
 use server_protocol::{LoginReply, WipeDatasetPayload};
 use std::sync::{Arc, Mutex};
 
-use super::core::err_bytes;
+use super::core::{err_bytes, lock_db};
 
 pub async fn wipe_dataset(
     msg_content: Vec<u8>,
@@ -25,7 +25,12 @@ pub async fn wipe_dataset(
     };
 
     let result: Result<LoginReply, ServErr> = {
-        let db_wrapper = state.lock().unwrap();
+        let db_wrapper = match lock_db(state) {
+            Ok(guard) => guard,
+            Err(e) => {
+                return err_bytes(e);
+            }
+        };
         let inner: Result<LoginReply, DbError> = (|| {
             operations_dataset::wipe_dataset_tables(&db_wrapper)?;
             let dv = db_actions_for_drift::enter_new_drift_version(

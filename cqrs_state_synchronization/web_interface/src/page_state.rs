@@ -57,6 +57,18 @@ impl OpenPages {
         None
     }
 
+    pub fn page_by_id(&self, page_id: &str) -> Option<Page> {
+        if self.page1.page_id.get_untracked() == page_id {
+            return Some(self.page1);
+        }
+        if let Some(p2) = self.page2.get_untracked() {
+            if p2.page_id.get_untracked() == page_id {
+                return Some(p2);
+            }
+        }
+        None
+    }
+
     pub fn page_for_block(&self, block_id: &str) -> Option<Page> {
         if self
             .page1

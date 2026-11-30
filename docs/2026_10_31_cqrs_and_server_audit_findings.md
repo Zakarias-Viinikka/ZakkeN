@@ -2,9 +2,75 @@
 
 Findings from a three-pass audit by a separate AI, run on 2026-10-31. First pass covered `web_interface/src/`. Second pass added the drag black box, `yrs`, `data_builder_for_operations_that_need_to_be_correct`, `executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db`, and `zakken_server`. Third pass added `text_diff`, `smart_frac_index`, `queue_executor.rs`, `love_letter`, `client_table_blueprints`, the server's remaining plumbing, and the `error_stuff` crates. Later passes supersede earlier ones where they overlap. First-pass output isn't reproduced here — this file is the second and third passes.
 
-**These findings are deliberately left unfixed.** They are the material for the e2e harness — a known list of what the harness is meant to catch. If the harness is good, it fails on the user-visible entries from this list once it's set up. If it doesn't, either the harness has a blind spot or the finding was wrong. Both are useful. Do not act on this file directly; write e2e tests for the visible entries and let them fail until the bugs are fixed on their own schedule.
+**These findings were deliberately left unfixed** while the e2e harness was being built: a known list of what the harness was meant to catch, so a passing run meant a blind spot and a failing one meant the harness worked. That job is done, so on 2026-11-30 the list became ordinary work and the entries are being fixed. See the status section below for which are closed.
+
+The findings themselves are kept as written. They describe the code as it was on 2026-10-31, so where code and finding disagree now, the code is right.
 
 Findings list, not a plan. No fixes proposed except where one clause points at the cause. First-person "I" below refers to the audit AI, not the human. Items marked "guess" are in code not shown to the audit.
+
+## Status, 2026-11-30
+
+Everything on the priority shortlist and most of the third pass is closed.
+The findings above are kept as written — they describe the code as it was
+on 2026-10-31. What closed them, and where the remaining detail lives:
+
+- `get_diff` losing text on a length-changing selection replace, and the
+  `Delete` combine rule. `text_diff/src/diff_logic.rs` and
+  `diff_batching/combine_list_of_getdiff_results.rs`, with unit tests
+  beside both.
+- Text offsets, including `Insert.position`.
+  `yrs/src/yrs_wrapper/text_edit.rs`, tests in `yrs/tests/unicode_edit_tests.rs`.
+  Android still has its own differ; see `docs/known_issues.md`.
+- The drag black box's per-frame cost, and `id_map` never being pruned.
+  `docs/editor.md` has the shape and the file map.
+- Drag never writing the new order to `page.blocks`.
+  `leptos_components/main_content/callbacks/on_move.rs`.
+- First-run server link, and `apply_blob` returning `changed = false` for
+  pages that are not open. Both were fixed before 2026-11-30; the
+  connection effect reads its signals tracked and `MENU_TICK` is bumped
+  after every applied letter.
+- A failed transaction commit leaving the transaction open.
+  `page_executor/transaction.rs`.
+- A rejected letter permanently blocking the send queue.
+  `send_unsent_love_letters_to_server_if_there_are_any.rs`: three
+  rejections of the same letter put the client in lonewolf, and reconcile
+  clears the queue.
+- `delete_every_block_row` and `ReconcileOp::Delete` keying on block id
+  only. Both the block id and the page id are required now, in Rust and in
+  the Kotlin copy.
+- Blocks added to an already-disabled page coming in enabled. The insert
+  mirrors the page's own row now, both sides.
+- Server mutex poisoning. `allowed_requests::lock_db` refuses the request
+  instead of panicking.
+- The server exiting 0 after a failed db setup. Missing tables and a failed
+  drift mint are fatal too, and `main` exits non-zero.
+- Entering lonewolf twice. `state_after_entering_lonewolf`.
+- `build_merge_blob` mutating the open boss. Handled by recovering on
+  failure rather than making the builder pure — see below.
+
+### The frac-order question, answered 2026-11-30
+
+Both frac assumptions in this file were open. `smart_frac_index/src/frac_core/main_for_verifying_that_hex_key_order_matches_fracindex_order.rs` now tests them.
+
+**Hex string order matches `Fracindex` order.** Checked over every generated key against every other, and over a 300-step run in one direction where the encoding grows. So `ORDER BY frac_position` and `(frac, id)` are sound. The derived `Ord` on `SmallVec<[u32; 4]>` plus big-endian `to_bytes` with trailing zeros dropped does preserve order.
+
+**The same-frac tie does not error, which is worse than this file guessed.** Two devices splitting the same gap get identical keys, as predicted. But `key_between` on those two identical keys does not fail — it returns a key equal to both. The interval collapses onto itself and keeps collapsing for every further insert between them. Ordering stays deterministic because yrs sorts ties by the id half of `(frac, id)`, but that id is random hex, so tied blocks are in arbitrary order and a block inserted between them can land anywhere among them.
+
+**Not being fixed. Decided 2026-11-30.** Two blocks sharing a frac are ordered among themselves by block id, which is arbitrary but stable and identical on every client, because the ids live in the document. Nothing breaks: inserting between the tied keys does not fail and does not exhaust the encoding, it just returns the same key again. A rebalance would rewrite every frac on the page, emit a letter per block, and need every client to agree, all to replace one arbitrary tiebreak with another.
+
+The only loose end is that the sqlite mirror sorts with `ORDER BY frac_position` and leaves ties to sqlite's own order, while yrs breaks them on block id. If those ever disagree, a tied pair would swap places across a reload — still only visual. Not checked, because it does not matter enough to check.
+
+**`build_merge_blob` mutating the open boss, handled 2026-11-30 without making it pure.** The finding stands: the builder merges into the doc before the executor runs, so a failed executor leaves the doc ahead of the db. Making it pure would mean cloning the doc on every incoming letter, which is a full serialization on the normal path.
+
+Instead the failure is recovered from. Editing is locked for the duration of the merge (`complex_state/editing_lock.rs`), and on failure the open page's doc is discarded so the next read rebuilds it from `pages.blobbed_page`. That is safe without touching the builder because `run_exclusive` flushes the batcher first, so the user's own typing is already in the db; the letter was never acked, so the server redelivers it; and for a page that is not open the merged doc was a throwaway that nobody kept. Detail in `docs/editor.md`.
+
+**`AtEnd` using array order, fixed 2026-11-30.** `get_new_frac_position` read `frac_position_at(array, len - 1)` for an append, but a block's array position and its frac can disagree — `Between` sets the frac from neighbours and never reorders the array, so a block moved to the bottom of a page sits last by frac while still being early in the array. The append then landed in the middle. The two ends now scan for the lowest and highest frac; the middle case still reads its neighbours directly. `yrs/tests/at_end_uses_the_highest_frac.rs` builds the disagreement and fails against the old code.
+
+Still open from this file: same-page `move_block` loading a fresh boss; the unflushed-typing window in `refresh_open_page_if_matches`; yrs' per-Doc random client id; no auth; the two-tabs gap; the dead fields (`pages.version`, `is_title` never reconciled, the unreachable exists branch); the naming drift; and the docs-vs-code list in the last section, which the doc pass on 2026-11-30 only partly addressed.
+
+Dropped, not fixed:
+
+- No keepalive on server sockets. The finding is real but nothing depends on it. A half-open socket means the server counts the client as reached when it isn't, and the client keeps showing `Connected` — but letters stay queued until acked, so nothing is lost, and the client's next send fails and flips it to `Offline` anyway. The window only exists while the client is both idle and silently disconnected. Revisit only if the connection indicator turns out to matter on its own.
 
 ## Corrections to the first pass
 

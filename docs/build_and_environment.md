@@ -80,12 +80,24 @@ complete_e2e: needs a built web app and a server; the Rust orchestrator
 spawns pytest. Its web-app build check is content-based (a hash marker
 at dist/.source_fingerprint) rather than mtime-based, because mtime
 missed real changes and silently served stale wasm. The hash covers
-web_interface/src, web_interface/css, the build config files at the top
-of web_interface, and every path-dependency's src/, Cargo.toml and
+web_interface/src, web_interface/css, the two trunk copy-dir asset
+folders (markdown_web_output and zdb_web_output), the workspace
+Cargo.lock one level up, the build config files at the top of
+web_interface, and every path-dependency's src/, Cargo.toml and
 build.rs, walked transitively from web_interface/Cargo.toml. Without
 that walk, an edit inside a path dep (yrs, text_diff, the viewer, the
 planner) leaves the marker "fresh" and the old wasm keeps being served.
 That is what `rm -rf dist` was once the workaround for.
+
+The hash is taken before trunk runs and written on success, not
+recomputed afterwards. Recomputing afterwards recorded a file edited
+during the build as already built, so the next run served wasm that
+never contained it.
+
+The same file exists in e2e_android_tests/orchestrator and had drifted
+much further: no path-dep walk, no asset folders, no lockfile, so
+editing a path dep there never rebuilt. The two are now identical
+except for the module doc. Keep them in step.
 
 ## RUSTFLAGS and wasm
 

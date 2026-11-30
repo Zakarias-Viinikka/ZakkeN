@@ -498,3 +498,56 @@ with it), register again, then assert three pages with flags sorted to
 What it does not cover: the seeded rows are built by the app, not written by
 a user on an older build, so "the migration works on real pre-existing data"
 is still untested. Tracked in `todo.md`.
+
+## Update - 2026-11-30 (build fingerprint holes, and the black box fixes)
+
+The build fingerprint (orchestrator's `main_for_building_the_web_app_build`)
+had three holes past the path-dep walk. All three failed toward stale,
+which is the direction that makes a test pass against code that was
+already wrong.
+
+Hashed after building. `mark_build_fresh` recomputed the fingerprint once
+`trunk build` returned, so any tracked file edited while trunk was
+compiling got recorded as built when it was not. The next run saw a
+matching marker and served stale wasm. The hash is now taken before
+trunk runs and that same value is written on success, so a mid-build edit
+leaves a mismatch and the next run rebuilds.
+
+`markdown_web_output` and `zdb_web_output` were not hashed. Both are
+`data-trunk rel="copy-dir"` in index.html and both are produced outside
+cargo: `./rebuild_markdown.sh` writes the first (that is `cm_bridge.js`,
+the bundle `support/blocks.py` drives), and the z_db copy script writes
+the second. Rebuilding either left the fingerprint unchanged, so dist
+kept the copy trunk made last time. Both folders and the workspace
+`Cargo.lock` at `cqrs_state_synchronization/` are tracked now.
+
+The `e2e_android_tests/orchestrator` copy of the same file had drifted
+much further — no path-dep walk, no asset folders, no lockfile — so a
+path-dep edit never rebuilt the web app there at all. It is now
+identical except for the module doc. Keep them in step.
+
+Separately, in the black box: `apply_the_text_edit` is unaffected by the
+`Replace` length question (remove-then-insert, so unequal halves are
+fine, and `get_diff`'s byte conversion is character-based). The other
+findings from that pass are recorded in `docs/editor.md` and
+`docs/build_and_environment.md`.
+
+### The audit list became ordinary work
+
+Until 2026-11-30 the audit findings were kept unfixed on purpose so a
+failing e2e run meant the harness worked. That question is answered, so
+the list is now normal work and the user-visible entries are being
+fixed. The status table is at the top of
+`docs/2026_10_31_cqrs_and_server_audit_findings.md`.
+
+What that means for new tests: a test that fails on an audit bug is now
+a regression, not calibration. Do not write `expected fail` for one.
+
+### Test helpers now fail instead of passing quietly
+
+`support/blocks.py` grew three checks, covered in `tester/TESTS.md`.
+The important one for future test work: `block_values` raises when a
+block has a `data-markdown-editor-id` but no mounted `.cm-editor`, and
+`report_js_errors_on_failure` now fails on a clean exit as well as on an
+`AssertionError`. A wasm panic after the last assertion used to be
+invisible.

@@ -99,9 +99,10 @@ pub async fn delete_block_requires_three_db_actions(
         block_id,
         client_love_letter,
     } = delete_block_ctx;
+    let page_id = pages_update.page_id.clone();
     run_in_transaction(|| async move {
         update_pages_blob(pages_update).await?;
-        delete_every_block_row(block_id).await?;
+        delete_every_block_row(block_id, page_id).await?;
         insert_into_client_love_letter(client_love_letter).await?;
         Ok(())
     })

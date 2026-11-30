@@ -102,20 +102,43 @@ async fn apply_blob(
 
     let pid_for_plan = page_id.clone();
     let pid_for_refresh = page_id.clone();
+    let pid_for_recovery = page_id.clone();
+    let boss_for_recovery = boss.clone();
     let changed_opt = batcher_handle::run_exclusive(move || async move {
         if !crate::owner_of_interacting_with_server::sync_may_run() {
             return Ok(None);
         }
-        let plan = build_merge_blob(
-            pid_for_plan,
-            snapshot_of_edit,
-            existing_blocks,
-            is_main_menu_page,
-            boss,
-        )?;
-        let final_out = plan.final_blocks.clone();
-        apply_merge_plan(plan).await?;
-        Ok(Some(refresh_open_page_if_matches(open, &pid_for_refresh, final_out)))
+        // Lock editing for the whole merge. `build_merge_blob` mutates the page's
+        // yrs doc in place, so a failure after it leaves the doc holding a merge
+        // the db never got. The recovery below throws that doc away and rebuilds
+        // from the db, and that cannot run under a keystroke: typing writes
+        // `page.blocks` synchronously, so a rebuild would drop the character and
+        // the queued diff would then apply to text it was not computed for.
+        crate::complex_state::editing_lock::plexset_editing_locked(true);
+        let result = async {
+            let plan = build_merge_blob(
+                pid_for_plan,
+                snapshot_of_edit,
+                existing_blocks,
+                is_main_menu_page,
+                boss,
+            )?;
+            let final_out = plan.final_blocks.clone();
+            apply_merge_plan(plan).await?;
+            Ok(Some(refresh_open_page_if_matches(open, &pid_for_refresh, final_out)))
+        }
+        .await;
+        crate::complex_state::editing_lock::plexset_editing_locked(false);
+        if result.is_err() {
+            // The merge may have landed in the open page's doc without reaching
+            // the db. Drop that doc and let it be rebuilt from `pages.blobbed_page`
+            // on the next read, so the page shows what is actually stored. The
+            // user's own work is already in the db: `run_exclusive` flushes the
+            // batcher before this runs. The letter is not acked either, so the
+            // server still has it and redelivers.
+            discard_the_open_pages_doc(&open, &pid_for_recovery, boss_for_recovery);
+        }
+        result
     })
     .await?;
 
@@ -258,4 +281,68 @@ pub(crate) async fn pick_boss_for_page(
     .await
     .map_err(CqrsErr::DbErrorContainer)?;
     Ok(Some(boss))
+}
+
+/// Throw away the open page's in-memory yrs doc after a failed merge, so the
+/// next read rebuilds it from `pages.blobbed_page`.
+///
+/// `build_merge_blob` merges into the doc before anything is written to the db.
+/// When the db write then fails, the doc is ahead of what is stored: it holds a
+/// merge that no other client has and that a reload would not show. Dropping the
+/// doc is enough to undo that, because every read path goes through
+/// `pick_boss_for_page`, which rebuilds from the db when `boss_of_yrs` is `None`.
+///
+/// Only the doc is dropped, not `page.blocks`. The rows on screen are rebuilt the
+/// next time something reads the page, and they describe the db's state, which is
+/// the correct one. Nothing else is touched, so a failure here leaves the page
+/// exactly as broken as it was rather than more so.
+///
+/// `expected` is the doc the merge ran against. If the open page is no longer
+/// holding that same doc, something already replaced it and there is nothing to
+/// discard.
+fn discard_the_open_pages_doc(
+    open: &OpenPages,
+    page_id: &str,
+    expected: Arc<BossOfYrs>,
+) {
+    static ALREADY_SHOWN: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
+    let Some(page) = open.page_by_id(page_id) else {
+        // Not the open page, so the doc that was merged into was a throwaway
+        // built from the letter and dropped when this function returned.
+        return;
+    };
+    let Some(current) = page.boss_of_yrs.get_untracked() else {
+        return;
+    };
+    if !Arc::ptr_eq(&current, &expected) {
+        return;
+    }
+    page.boss_of_yrs.set(None);
+
+    leptos::logging::error!(
+        "apply_letter (owner_of_interacting_with_server/main_for_applying_love_letter_from_server_to_app.rs): \
+         the merge into page {page_id} failed after it had already been applied to the open page's \
+         doc. The doc was discarded and will be rebuilt from the db."
+    );
+
+    let already_shown = ALREADY_SHOWN.swap(true, std::sync::atomic::Ordering::Relaxed);
+    if !already_shown {
+        crate::leptos_components::small_components::popup::show_popup_as(
+            crate::leptos_components::small_components::popup::PopupKind::Error,
+            "Something broke while applying an edit from another device, and it wasn't supposed to.\n\n\
+             Your own typing is saved. The edit that failed was dropped from this window and the \
+             page has been put back to what is stored, so you are not looking at anything that \
+             only existed here.\n\n\
+             The server still has that edit, so it will arrive again. If this keeps happening, \
+             reloading the page is the safe move and you will not lose anything by it.\n\n\
+             What to report\n\
+             - that you saw this popup\n\
+             - what was being edited on the other device\n\
+             - whether the page looked wrong before you reloaded\n\n\
+             The details are in the browser console."
+                .to_string(),
+        );
+    }
 }

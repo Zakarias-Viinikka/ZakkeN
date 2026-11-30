@@ -46,6 +46,21 @@ instead of merging a doc. `get_all_enabled_pages` already filtered
 text. `server_protocol::PageRow.page_status` and `server_link::PageSnapshot.page_status`
 are both `String`.
 
+## The per-block mirror follows the page row
+
+`every_block_in_existence.page_is_disabled` is a copy of the page's flag, and two
+things write it: `mark_all_blocks_for_page_disabled` when a page is disabled, and
+`insert_block_row` for each new block. The insert used to hardcode `"false"`, so a
+block added to an already-disabled page — a remote edit that lands after the disable
+letter — came in enabled, and `isPageDisabled` (which reads one row of the page, not
+the pages row) could answer either way depending on which row it hit.
+
+Fixed 2026-11-30 on both sides. The Rust executor reads the pages row in
+`page_disabled_in_pages_row` and mirrors it; the Kotlin copy in
+`executor/TableWrites.kt::insertBlockRow` calls `getPageIsDisabled(pageId)` and
+overwrites the column value before the insert. `insertBlockRowAndGetId` is unchanged:
+it only runs for a brand-new page, which cannot be disabled yet.
+
 ## Kotlin is stale
 
 The generated Kotlin bindings under `android_app/app/src/main/java/rustlib/` and

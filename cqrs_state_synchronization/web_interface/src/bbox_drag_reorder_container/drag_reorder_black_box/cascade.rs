@@ -3,8 +3,18 @@ use super::layout::{Block, Phase, GAP};
 pub const ACCEL: f32 = 1500.0;
 pub const MAX_V: f32 = 600.0;
 pub const DT: f32 = 0.016;
-pub const CONTACT: f32 = 3.0;
-pub const TRIGGER: f32 = GAP - CONTACT;
+/// How far the block above has to move away from its resting spacing before
+/// the block below joins the cascade, in pixels. Gives the stack its ripple.
+///
+/// A literal on purpose. It used to be `GAP - CONTACT`, tying it to the
+/// visual gap between blocks: GAP was 16, so the trigger was 13. Tightening
+/// the gap to 2 on 2026-10-27 made the trigger -1, and since
+/// `gap.abs() >= TRIGGER` can never be false for a finite gap, every waiting
+/// block released on the next tick and the ripple was gone. Nothing in this
+/// file changed, so nothing pointed at it. 13 is the value from when it
+/// rippled; `should_release` measures from the current resting spacing, so
+/// the trigger means the same at any GAP.
+pub const TRIGGER: f32 = 13.0;
 
 pub fn step(blocks: &mut [Block]) -> bool {
     let mut did_work = false;

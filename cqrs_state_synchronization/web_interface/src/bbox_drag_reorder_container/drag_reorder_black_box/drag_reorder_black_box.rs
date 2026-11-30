@@ -154,15 +154,23 @@ pub fn DragReorderBlackBox(
                     each=move || current_page_ids_view.get()
                     key=|pid| pid.clone()
                     children=move |pid| {
-                        let page_idx = current_page_ids_view
-                            .get_untracked()
-                            .iter()
-                            .position(|p| p == &pid)
-                            .unwrap_or(0);
+                        // Tracked, not `get_untracked`. The child is keyed by page
+                        // id, so it survives a reorder; a static `left` fixed at
+                        // mount left the panel in its old column while the blocks
+                        // and rapier regions moved to the new one.
+                        let pid_for_left = pid.clone();
+                        let left_now = move || {
+                            let page_idx = current_page_ids_view
+                                .get()
+                                .iter()
+                                .position(|p| p == &pid_for_left)
+                                .unwrap_or(0);
+                            format!("{}px", page_x(page_idx))
+                        };
                         view! {
                             <div
                                 class="ps-page-panel"
-                                style:left=format!("{}px", page_x(page_idx))
+                                style:left=left_now
                                 style:top=format!("{}px", PAGE_TOP)
                                 style:width=format!("{}px", PAGE_W)
                                 style:height=move || format!("{}px", page_panel_height(stage_height_view.get()))

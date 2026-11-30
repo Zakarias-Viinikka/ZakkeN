@@ -73,16 +73,61 @@ src/bbox_drag_reorder_container/:
 
   cascade::step and release_pass no longer clone a snapshot; reads and
   writes are phased (collect releases, then apply), so iterating the
-  slice directly is the same. Constants, order of operations and
-  release/velocity semantics are unchanged. The interval borrows the
+  slice directly is the same. Order of operations and release/velocity
+  semantics are unchanged.
+
+  TRIGGER is a literal 13.0, not `GAP - CONTACT`. Deriving it from the
+  block gap meant it moved whenever the gap did: GAP was 16, so the
+  trigger was 13; tightening the gap to 2 on 2026-10-27 made it -1, and
+  `gap.abs() >= TRIGGER` can never be false for a finite gap, so every
+  waiting block released on the next tick. The ripple was gone from that
+  date until 2026-11-30 and nothing in cascade.rs had changed to show it.
+  A distance in pixels must not be derived from a different distance in
+  pixels. The interval borrows the
   truth, runs step, releases the borrow, and calls write_back only if
   step reported work, so an idle tick does nothing.
 
   sync_from_props keeps its three-way split (fast_add / fast_delete /
   full_rebuild) reading truth instead of a signal. Survivors keep their
-  internal id (from id_map), their Block wholesale (content ArcRwSignal
-  identity, h, measured, y, phase), and therefore their BoxHandle and
-  For key, so node_ref and focus survive a rebuild.
+  internal id (from id_map), their content ArcRwSignal identity, h and
+  measured, and therefore their BoxHandle and For key, so node_ref and
+  focus survive a rebuild. They do NOT keep y, vel or phase wholesale:
+  commit is called with every surviving internal id as a snap id, so a
+  full_rebuild snaps all of them to their new target and Idle. Only
+  fast_add and fast_delete animate.
+
+  fast_add and full_rebuild insert into id_map; fast_delete removes the
+  entry along with the block. It did not before 2026-11-30, and the hole
+  was real: a block deleted and re-added in one flush kept its old
+  internal id, so `ids` was unchanged, the mounted child held the handle
+  write_back had just pruned plus its old content signal, and the editor
+  went dead.
+
+  Each page's collider in rapier is one fixed body spanning that page's
+  column, and `page_order` counts a block as on the page only if the
+  block's top edge falls inside it. Its height used to be a flat 20000
+  in rebuild.rs, which silently lost every block below y around 20024,
+  roughly 350 blocks. Lost blocks drop out of `page_order`, so
+  `current_arrangement` comes back short, every props update looks
+  structural, every keystroke forces a full_rebuild (which also calls
+  clear_drag_visuals), and `commit` in apply_heights and apply_move
+  never sees them. The height is now derived from `stage_height`, so the
+  band always covers the content. Fixed bodies, nothing simulated, so a
+  taller collider costs nothing.
+
+  Two conditions are treated as impossible and reported rather than
+  handled: a `page_order` id with no block in the store, and a fast_add
+  for a block id the store already holds. The first substitutes an empty
+  string, which still reads as a difference and forces the rebuild; the
+  second falls back to full_rebuild. Both log to the console every time
+  and raise one error popup per page load, because sync_from_props runs
+  on every keystroke and the failure is otherwise invisible: the page
+  looks fine, a drag just stops working.
+
+  Page panels are positioned by `style:left`, which reads
+  `current_page_ids` tracked. It used to read it untracked inside the
+  keyed `For` child, so the string was fixed at mount and a panel stayed
+  in its old column while the blocks and rapier regions moved.
 
   Relevant files: drag_reorder_black_box.rs, black_box_state.rs,
   box_handle.rs, box_store.rs, write_back.rs, rapier_world.rs, layout.rs,
@@ -172,6 +217,45 @@ cursor_pos }). callbacks/on_block_input.rs does
 text_diff::diff_logic::get_diff, batcher_handle::push_edit and updates
 page.blocks. The blocks signal flows back down through sync_from_props
 into the content signals and the editor follows.
+
+## Editing is locked while an incoming letter is merged
+
+`complex_state/editing_lock.rs` is one global bool. Every
+MarkdownConversion reads it and calls `cm::set_editable` when it changes;
+the merge path in
+`owner_of_interacting_with_server/main_for_applying_love_letter_from_server_to_app.rs`
+sets it true around its work and false afterwards, error path included.
+
+Why it exists. `build_merge_blob` merges the incoming snapshot into the
+open page's yrs doc *in place*, before anything is written to the db. If
+the db write then fails, the doc holds a merge the db does not have. The
+recovery is to drop that doc (set `boss_of_yrs` to `None`) so the next
+read rebuilds it from `pages.blobbed_page`, which is the state that is
+actually stored. That rebuild replaces `page.blocks`, and it cannot run
+under a keystroke: typing writes `page.blocks` synchronously, so a
+rebuild would drop the character, and the diff already queued for it
+would then apply to text it was not computed for.
+
+The db write lock does not cover this and is not a substitute. Typing
+never takes it; only the flush to the db does. So the write lock says
+nothing about whether the UI is mid-edit.
+
+What the lock does not stop: navigating, dragging, and the special menu.
+Only typing. The rebuild touches `page.blocks` and the doc, and none of
+those actions write to either one mid-merge.
+
+The ghost rule and the lock are one condition, not two. A block being
+dragged away is a ghost and must not take input; a locked page must not
+either. Both live in a single Effect in `markdown_conversion.rs`, because
+two Effects would each call `set_editable` and the last to run would win
+regardless of the other.
+
+On failure the page's rows are deliberately left alone. They describe the
+db, which is the correct state, and the doc is rebuilt the next time
+anything reads the page. The user sees a one-shot error popup saying the
+edit was dropped from this window and the server still has it. Their own
+typing is safe without any extra step, because the batcher is flushed
+before the merge runs.
 
 ## Keys
 

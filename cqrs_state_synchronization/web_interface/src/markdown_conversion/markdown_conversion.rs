@@ -159,14 +159,21 @@ pub fn MarkdownConversion(
         });
     }
 
-    if let Some(g) = ghost {
+    {
+        // One rule, two reasons. A ghost block is a block being dragged away and
+        // must not take input; an editing lock is set while an incoming letter is
+        // being merged into the open page. Two separate Effects would each write
+        // `set_editable` and the last one to run would win regardless of the
+        // other, so the condition lives here in a single place.
         let id = editor_id.clone();
+        let ghost_for_editability = ghost;
         Effect::new(move |_| {
-            let is_ghost = g.get();
+            let is_ghost = ghost_for_editability.map(|g| g.get()).unwrap_or(false);
+            let locked = crate::complex_state::editing_lock::plexget_editing_locked();
             if !ready.get() {
                 return;
             }
-            cm::set_editable(&id, !is_ghost);
+            cm::set_editable(&id, !is_ghost && !locked);
         });
     }
 

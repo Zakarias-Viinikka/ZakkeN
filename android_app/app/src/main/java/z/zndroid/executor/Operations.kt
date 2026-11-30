@@ -98,7 +98,7 @@ suspend fun moveBlockRequiresThreeDbActions(ctx: EverythingForMoveBlock): Result
 suspend fun deleteBlockRequiresThreeDbActions(ctx: EverythingForDeleteBlock): Result<Unit> {
     return runCatching {
         updatePagesBlob(ctx.pagesUpdate.pageId, ctx.pagesUpdate.yrsBlob)
-        deleteEveryBlockRow(ctx.blockId)
+        deleteEveryBlockRow(ctx.blockId, ctx.pagesUpdate.pageId)
         insertClientLoveLetter(
             snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
             loveLetterSketch = ctx.clientLoveLetter.loveLetterSketch,

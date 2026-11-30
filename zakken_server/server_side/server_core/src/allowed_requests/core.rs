@@ -20,6 +20,31 @@ pub fn err_bytes(e: ServErr) -> Vec<u8> {
     wrapped.to_payload()
 }
 
+/// Take the db lock, or refuse the request if it is poisoned.
+///
+/// `state.lock().unwrap()` panics on a poisoned mutex, and a mutex is poisoned
+/// by any panic that happens while a guard is held. So one panic anywhere in a
+/// handler that held the lock turned every later request into a panic on the
+/// same line — the server stayed up answering nothing, which reads as the
+/// client's problem. The panic is already logged by the task that took it; what
+/// happens afterwards has to be a refusal the client can see.
+///
+/// Poisoning is not recovered from. A guard is still obtainable with
+/// `into_inner`, but the panic may have left the connection mid-transaction, and
+/// handing that to the next request is how a bad state gets written to disk.
+pub fn lock_db(state: &Arc<Mutex<LiveForever>>) -> Result<std::sync::MutexGuard<'_, LiveForever>, ServErr> {
+    state.lock().map_err(|poisoned| {
+        ServErr::ServerError(ErrorDetails {
+            err_msg: format!(
+                "the db mutex is poisoned, so the server has stopped serving requests: {poisoned}"
+            ),
+            file: file!().to_string(),
+            method: "allowed_requests::lock_db".to_string(),
+            probable_cause: "a previous request panicked while holding the db lock".to_string(),
+        })
+    })
+}
+
 /// Read every letter still rowed for `user_name`, oldest id first. Used
 /// by both the login notify (the socket then pulls) and the
 /// GetMyUnsentLetters pull.
@@ -72,7 +97,10 @@ fn refuse_if_the_client_is_on_a_stale_drift_version(
         return Some(ServErr::DriftVersionMismatch);
     };
     let current = {
-        let db_wrapper = state.lock().unwrap();
+        let db_wrapper = match lock_db(state) {
+            Ok(guard) => guard,
+            Err(e) => return Some(e),
+        };
         match db_actions_for_drift::get_current(&db_wrapper) {
             Ok(Some(dv)) => dv.version,
             Ok(None) => {
@@ -119,19 +147,31 @@ pub async fn do_request(
 
     match msg_request {
         Request::Register => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             register::register_user(msg_content, &db_wrapper)
         }
         Request::GetAllYrsPages => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             get_all_yrs_pages::send_all_pages(msg_content, &db_wrapper)
         }
         Request::Ack => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             ack::acknowledge_letter(msg_content, &db_wrapper, sender)
         }
         Request::GetMyUnsentLetters => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             get_my_unsent_letters::send_unsent_letters(msg_content, &db_wrapper, sender)
         }
         Request::Login => login::log_in(msg_content, state, telephone, socket_id).await,
@@ -143,26 +183,41 @@ pub async fn do_request(
             wipe_dataset::wipe_dataset(msg_content, state, telephone, socket_id).await
         }
         Request::GetCurrentDrift => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             get_current_drift::get_current_drift(msg_content, &db_wrapper)
         }
         Request::GetPageFingerprints => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             get_page_fingerprints::get_page_fingerprints(msg_content, &db_wrapper)
         }
         Request::GetPagesByIds => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             get_pages_by_ids::get_pages_by_ids(msg_content, &db_wrapper)
         }
         Request::ReconcileLetters => {
             reconcile_letters::reconcile_letters(msg_content, state, telephone, sender).await
         }
         Request::GetReconcileVersion => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             get_reconcile_version::get_reconcile_version(msg_content, &db_wrapper)
         }
         Request::Export => {
-            let db_wrapper = state.lock().unwrap();
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
             exp_and_import::export_all_pages(&db_wrapper)
         }
         Request::ImportPages => import_pages::import_pages(msg_content),

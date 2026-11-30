@@ -23,6 +23,19 @@ before trusting any earlier `fail` in git history:
   `main_for_building_the_web_app_build.rs` now walks path deps from
   `web_interface/Cargo.toml` transitively.
 
+Two more holes in the same check, closed 2026-11-30. The hash was taken
+after `trunk build` returned, so a file edited while trunk was compiling
+got recorded as already built and the next run served wasm that never
+contained it; it is now taken before the build and written on success.
+And it did not cover the two `copy-dir` asset folders named in
+index.html — `markdown_web_output` and `zdb_web_output` — which are
+produced outside cargo by `./rebuild_markdown.sh` and the z_db copy
+script, so rebuilding `cm_bridge.js` left the marker fresh and dist kept
+the old bridge that `blocks.py` talks to. Both folders and the workspace
+`Cargo.lock` one level up are tracked now. The
+`e2e_android_tests/orchestrator` copy of the file had drifted much
+further (no path-dep walk at all) and is now identical.
+
 ## Single-client harness
 
 - `test_000_register_if_necessary.py::test_register_if_necessary` — if on `/setup`, registers a random name and asserts the row in `registered_users`. Skips if already past setup. `pass`.
@@ -65,6 +78,8 @@ All in `test_009_block_editing.py`. These exercise the markdown editor and the d
 ## Helpers, by what you want to do
 
 - Type into a block, read a block's text, place the caret, read the caret — `support/blocks.py`. `BLOCKS` is `div.ps-content`; text and selection go through `window.cmBridge` with the `data-markdown-editor-id` attribute on that div.
+
+  Three things in there fail loudly instead of passing quietly. `block_values` raises if a block has no editor id, or has one but no mounted `.cm-editor` behind it — the bridge answers `""` for an id it does not know, so `"" in values` used to pass for a block that was not there. `select_range`, `caret_to` and `caret_to_end` read the selection back and fail if it did not land where asked, because `setSelection` silently clamps and `focusKeepCaret` silently no-ops. And `report_js_errors_on_failure` fails on a clean exit too, not only when the body already raised, so a panic after the last assertion is caught.
 - Open a page from the menu and count blocks — `support/blocks.py::open_page_from_menu`.
 - Wait for the server to hold a new love letter — `support/fresh_world.py::wait_for_new_letter`, `wait_until_letters_settle`, `count_letters`.
 - Two-client clean world — `support/fresh_world.py::fresh_world_with_three_pages`.

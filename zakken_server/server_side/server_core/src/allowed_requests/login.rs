@@ -8,7 +8,7 @@ use protocol::serialization::Convert;
 use server_protocol::{LoginPayload, LoginReply};
 use std::sync::{Arc, Mutex};
 
-use super::core::err_bytes;
+use super::core::{err_bytes, lock_db};
 
 pub async fn log_in(
     msg_content: Vec<u8>,
@@ -26,7 +26,10 @@ pub async fn log_in(
     };
 
     let drift = {
-        let db_wrapper = state.lock().unwrap();
+        let db_wrapper = match lock_db(state) {
+            Ok(guard) => guard,
+            Err(e) => return err_bytes(e),
+        };
         match user_registration::user_exists(&db_wrapper, &payload.user_name) {
             Ok(false) => {
                 return err_bytes(ServErr::DbErrorContainer(DbError::IllegalInput(format!(

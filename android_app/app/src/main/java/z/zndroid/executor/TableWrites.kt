@@ -3,6 +3,7 @@ package z.zndroid.executor
 import rustlib.client_table_blueprints.*
 import uniffi.protocol.*
 import z.zndroid.DbManager
+import z.zndroid.db.reads.getPageIsDisabled
 import z.zndroid.db.schema.ClientLoveLetterTableSchema
 import z.zndroid.db.schema.EveryBlockInExistenceTableSchema
 import z.zndroid.db.schema.PagesTableSchema
@@ -60,7 +61,14 @@ internal suspend fun insertBlockRow(
     pageId: String,
     fracPosition: String
 ) {
-    val row = newEveryBlockInExistenceRow(
+    // newEveryBlockInExistenceRow writes page_is_disabled = "false", which is
+    // right for a live page and the common case. A block added to an
+    // already-disabled page — a remote edit landing after the disable letter —
+    // used to come in enabled, so the page held live rows among disabled ones
+    // and isPageDisabled (which reads one row of the page) could answer either
+    // way. Mirror the page's own row instead.
+    val pageIsDisabled = getPageIsDisabled(pageId).getOrElse { false }
+    var row = newEveryBlockInExistenceRow(
         isTitle = isTitle,
         isPartOfMainMenuPage = isPartOfMainMenuPage,
         content = content,
@@ -68,6 +76,13 @@ internal suspend fun insertBlockRow(
         idOfPageIBelongTo = pageId,
         fracPosition = fracPosition
     )
+    row = row.map { value ->
+        if (value.columnName == EveryBlockInExistenceTableSchema.pageIsDisabled.name) {
+            Col.Text(pageIsDisabled.toString())
+        } else {
+            value
+        }
+    }
     DbManager.insertData(InsertDataIn(EveryBlockInExistenceTableSchema.TABLE_NAME, row)).getOrThrow()
 }
 
@@ -95,12 +110,24 @@ internal suspend fun insertBlockRowAndGetId(
     return (out.value as Col.Integer).v1
 }
 
-internal suspend fun deleteEveryBlockRow(blockId: String) {
+// Both the block id and the page id, not just the block id.
+//
+// A cross-page move reuses the block id: the pair of letters is "remove it from
+// page A, add it to page B, same id". If B's letter lands first, a delete keyed
+// on the block id alone matches the row on B as well and the block disappears
+// from the page it was just moved to.
+internal suspend fun deleteEveryBlockRow(blockId: String, pageId: String) {
     DbManager.deleteRowWhere(DeleteRowWhereIn(
         tableName = EveryBlockInExistenceTableSchema.TABLE_NAME,
-        arguments = SelectArguments.Single(SelectArgument.XEqualY(
-            EveryBlockInExistenceTableSchema.myIdAsGivenByYrs.name, blockId
-        ))
+        arguments = SelectArguments.Two(
+            SelectArgument.XEqualY(
+                EveryBlockInExistenceTableSchema.myIdAsGivenByYrs.name, blockId
+            ),
+            JoinType.And,
+            SelectArgument.XEqualY(
+                EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name, pageId
+            )
+        )
     )).getOrThrow()
 }
 

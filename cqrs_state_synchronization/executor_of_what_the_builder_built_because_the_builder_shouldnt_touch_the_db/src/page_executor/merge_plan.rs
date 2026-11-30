@@ -95,7 +95,7 @@ async fn apply_reconcile_op(
             update_block_frac_position(block_id, new_frac_position).await?;
         }
         ReconcileOp::Delete { block_id } => {
-            delete_every_block_row(block_id).await?;
+            delete_every_block_row(block_id, page_id.to_string()).await?;
         }
     }
     Ok(())

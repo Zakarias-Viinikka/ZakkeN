@@ -47,7 +47,23 @@ async fn run_job(job: Job, state: &Arc<Mutex<LiveForever>>, telephone: &Telephon
 }
 
 fn write_log(entry: ServerLogEntry, state: &Arc<Mutex<LiveForever>>) {
-    let db_wrapper = state.lock().unwrap();
+    let db_wrapper = match state.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => {
+            // This is the one caller that writes logs, so a poisoned lock has
+            // nowhere to be recorded except stdout. It is not recovered from:
+            // the panic that poisoned the mutex may have left the connection
+            // mid-transaction, and handing that to the next request is how a
+            // bad state reaches disk. Every request refuses instead, and this
+            // line is the only signal in the server's log.
+            println!(
+                "[{}] server: ERROR in queue_executor::write_log: the db mutex is poisoned, \
+                 dropping this log row: {poisoned}",
+                crate::logging::timestamp()
+            );
+            return;
+        }
+    };
     if let Err(e) = db_core::db::operations_logs::insert_log(
         &db_wrapper,
         entry.timestamp,

@@ -4,7 +4,8 @@ A list of open items. Each entry is one or two sentences and a path to the doc t
 
 ## open
 
-- **Most of the audit findings are deliberately unfixed.** They are the material the e2e harness catches. Two are closed: #1 (`get_diff` losing text on a length-changing selection replace) and #2 (the drag black box per-frame cost); see done. Priority and full list in `docs/2026_10_31_cqrs_and_server_audit_findings.md`, short version in `docs/known_issues.md`.
+- **Audit leftovers.** The priority shortlist is closed. Still open from that file: same-page `move_block` loads a fresh boss so the open page's doc never learns about the move, and the unflushed-typing window in `refresh_open_page_if_matches`. `docs/2026_10_31_cqrs_and_server_audit_findings.md`.
+
 - **Server drops edits for already-deleted blocks.** Plan is to hold them and later ask the user "want to look?". `docs/todo_details.md`.
 - **Server has no schema migrations.** A server db created before the page_status -> page_is_disabled change still holds yrs blobs in that column. Recreate the db or write the migration. `docs/known_issues.md`.
 - **Automated e2e from the template.** The template's state x action grid should become tests driven from the app. `docs/todo_details.md`.
@@ -28,6 +29,7 @@ A list of open items. Each entry is one or two sentences and a path to the doc t
 - **Migration tests need real rows.** Current tests only exercise empty tables.
 - **Template: bring it to the current vision.** Including dropping its connection-status enum. Not started.
 - **Py tester in `rust_practice/`.** Move `zakken_spikes/py_lab` there. Both paths are stale.
+- **headless pytests broken (i think that's the right word? the one where i cant see the tests being ran)
 
 ## done
 
@@ -36,6 +38,6 @@ A list of open items. Each entry is one or two sentences and a path to the doc t
 - **Android build is green.** Drift check, debug compile and release compile all pass.
 - **Android special menu.** Keyword search, link-to-existing, insert at cursor.
 - **Android on the PC emulator.** `android_app/docs/TESTING_ON_PC.md`.
-- **Audit #1: get_diff loses text on a length-changing selection replace.** `text_diff/src/diff_logic.rs::get_diff` now emits `Replace` whenever both middles are non-empty. 2026-11-30. `docs/known_issues.md`.
-- **Audit #2: the drag black box per-frame cost.** One signal per box; `cascade::step` clones nothing; `write_back.rs` is the only writer. 2026-11-30. `docs/editor.md`.
-- **Entering lonewolf twice flipped to `LonewolfAndOffline`.** `db/dev_actions.rs::enter_lone_wolf` had its own copy of the state rule missing the `Lonewolf` and `LoggingIn` arms. Extracted to `state_after_entering_lonewolf` in `owner_of_interacting_with_server/drift/enter_lonewolf.rs`. 2026-11-30. `docs/known_issues.md`.
+- **The audit findings.** Everything on the priority shortlist closed on 2026-11-30, plus most of the third pass: `get_diff` and the `Delete` combine rule, text offsets, the black box per-frame cost, drag writing `page.blocks`, first-run server link, `apply_blob`/`MENU_TICK`, the open transaction after a failed commit, a rejected letter blocking the send queue, delete keying on block id only, blocks on a disabled page, server mutex poisoning, the server exit code, and entering lonewolf twice. What is left is listed under `open`. `docs/2026_10_31_cqrs_and_server_audit_findings.md`.
+- **A failed merge is recovered from.** Editing is locked during the merge and the open page's doc is discarded on failure so it rebuilds from the db. `docs/editor.md`.
+- **The frac-order question.** Hex key order matches Fracindex order, and two blocks sharing a frac is harmless. Tests in `smart_frac_index/src/frac_core/main_for_verifying_that_hex_key_order_matches_fracindex_order.rs`, reasoning in `docs/known_issues.md`.

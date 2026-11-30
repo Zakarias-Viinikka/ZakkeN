@@ -4,7 +4,10 @@
 //! This file is the meeting place for the truth. Who touches it, by file:
 //!
 //! - `sync.rs` replaces the vec in `fast_add` / `fast_delete` / `full_rebuild`,
-//!   and refreshes `id_map` in `finish_sync`.
+//!   inserts into `id_map` in `fast_add` and `full_rebuild`, and removes from
+//!   it in `fast_delete`. The removal matters: without it a block deleted and
+//!   re-added would keep its old internal id, and write_back would have pruned
+//!   the handle that id's mounted child still holds.
 //! - `apply_move.rs` installs a committed reorder (mutates the vec).
 //! - `heights.rs` writes `h` and `measured` from ResizeObserver reports.
 //! - `mouse.rs` writes `ghost` for the vacuum path.

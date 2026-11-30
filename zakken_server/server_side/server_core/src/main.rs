@@ -33,7 +33,10 @@ async fn main() {
 
     //state just holds the db handle as of writing this comment
     let Some(state) = setup::setup_db() else {
-        return;
+        // A failed db setup has to be a non-zero exit. The e2e orchestrator
+        // decides the server started by its exit status when it dies, and a
+        // server that returns 0 here looks like a clean shutdown.
+        std::process::exit(1);
     };
 
     //the logs are saved in a table and the queue executor "owns" doing

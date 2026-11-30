@@ -10,8 +10,12 @@ use db_core::{
 use std::sync::{Arc, Mutex};
 
 /// Open the db and create every table the server needs, if missing.
-/// Returns None (after logging) if the db can't be opened, which is the
-/// only failure the caller should refuse to start on.
+///
+/// Returns None (after logging) if the db can't be opened or any table can't be
+/// created. Both are fatal: a server missing a table starts, answers requests,
+/// and fails the first one that touches the missing table, which looks like a
+/// client bug rather than a failed start. `main` exits non-zero on None so the
+/// e2e orchestrator sees a failed start instead of a clean shutdown.
 pub fn setup_db() -> Option<Arc<Mutex<LiveForever>>> {
     let liver = match personal_db_wrapper::new_liver() {
         Ok(l) => l,
@@ -25,30 +29,36 @@ pub fn setup_db() -> Option<Arc<Mutex<LiveForever>>> {
             "server",
             format!("failed to create registered_users: {e:?}"),
         );
+        return None;
     }
     if let Err(e) = operations_love_letters::create_tables_if_not_exist(&liver) {
         log(
             "server",
             format!("failed to create love letter tables: {e:?}"),
         );
+        return None;
     }
     if let Err(e) = operations_pages::create_table_if_not_exist(&liver) {
         log("server", format!("failed to create pages: {e:?}"));
+        return None;
     }
     if let Err(e) = operations_logs::create_table_if_not_exist(&liver) {
         log("server", format!("failed to create logs: {e:?}"));
+        return None;
     }
     if let Err(e) = operations_key_value::create_table_if_not_exist(&liver) {
         log(
             "server",
             format!("failed to create key_value_storage: {e:?}"),
         );
+        return None;
     }
     if let Err(e) = db_core::db::db_actions_for_drift::create_table_if_not_exist(&liver) {
         log(
             "server",
             format!("failed to create drift_version: {e:?}"),
         );
+        return None;
     }
     match db_core::db::db_actions_for_drift::ensure_minted(&liver) {
         Ok(dv) => {
@@ -56,6 +66,7 @@ pub fn setup_db() -> Option<Arc<Mutex<LiveForever>>> {
         }
         Err(e) => {
             log("server", format!("couldn't mint drift_version: {e:?}"));
+            return None;
         }
     }
 

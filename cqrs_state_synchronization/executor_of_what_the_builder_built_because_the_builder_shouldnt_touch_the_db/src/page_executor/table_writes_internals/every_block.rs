@@ -1,14 +1,17 @@
 use client_table_blueprints::tbl_every_block_in_existence::{
     self, new_every_block_in_existence_row,
 };
+use client_table_blueprints::tbl_pages;
 use data_builder_for_operations_that_need_to_be_correct::{
     BlocksToInsertCtx, EveryBlockInExistenceInsertCtx, EveryBlockInExistenceUpdateCtx,
 };
 use error_stuff::CqrsErr;
 use protocol::error::DbError;
 use protocol::payload::{
-    DeleteRowWhereIn, InsertDataAndGetColIn, InsertDataIn, SelectArgument, SelectArguments,
+    DeleteRowWhereIn, GetSingleColIn, InsertDataAndGetColIn, InsertDataIn, JoinType,
+    SelectArgument, SelectArguments,
 };
+use protocol::schema_helper::DestructDbReturnCol;
 use protocol::row_col::Col;
 use web_internal_db::db_helper;
 
@@ -56,15 +59,33 @@ pub async fn insert_into_every_block_in_existence(
     Ok(title_db_id)
 }
 
-pub async fn delete_every_block_row(block_id: String) -> Result<(), CqrsErr> {
+/// Both the block id and the page id, not just the block id.
+///
+/// A cross-page move reuses the block id: the pair of letters is "remove it from
+/// page A, add it to page B, same id". If B's letter lands first, a delete keyed
+/// on the block id alone matches the row on B as well and the block disappears
+/// from the page it was just moved to.
+pub async fn delete_every_block_row(
+    block_id: String,
+    page_id: String,
+) -> Result<(), CqrsErr> {
     db_helper::delete_row_where(DeleteRowWhereIn {
         table_name: tbl_every_block_in_existence::TABLE_NAME.to_string(),
-        arguments: SelectArguments::Single(SelectArgument::XEqualY {
-            x: tbl_every_block_in_existence::MY_ID_AS_GIVEN_BY_YRS
-                .name
-                .to_string(),
-            y: block_id,
-        }),
+        arguments: SelectArguments::Two {
+            first: SelectArgument::XEqualY {
+                x: tbl_every_block_in_existence::MY_ID_AS_GIVEN_BY_YRS
+                    .name
+                    .to_string(),
+                y: block_id,
+            },
+            join: JoinType::And,
+            second: SelectArgument::XEqualY {
+                x: tbl_every_block_in_existence::ID_OF_PAGE_I_BELONG_TO
+                    .name
+                    .to_string(),
+                y: page_id,
+            },
+        },
     })
     .await?;
     Ok(())
@@ -116,7 +137,8 @@ pub async fn insert_block_row(
     frac_position: String,
     is_part_of_main_menu_page: bool,
 ) -> Result<(), CqrsErr> {
-    let values = new_every_block_in_existence_row(
+    let page_is_disabled = page_disabled_in_pages_row(&id_of_page_i_belong_to).await?;
+    let mut values = new_every_block_in_existence_row(
         is_title,
         is_part_of_main_menu_page,
         content,
@@ -124,12 +146,51 @@ pub async fn insert_block_row(
         id_of_page_i_belong_to,
         frac_position,
     )?;
+    // `new_every_block_in_existence_row` writes "false" here because that is
+    // right for a block on a live page, which is the common case. A block added
+    // to an already-disabled page — a remote edit that lands after the disable
+    // letter — used to come in enabled, so the page had live rows among disabled
+    // ones and `get_page_is_disabled` (which reads one row of the page at
+    // random) could answer either way.
+    for value in values.iter_mut() {
+        if value.column_name == tbl_every_block_in_existence::PAGE_IS_DISABLED.name {
+            value.value = Col::Text(page_is_disabled.to_string());
+        }
+    }
     db_helper::insert_data(InsertDataIn {
         table_name: tbl_every_block_in_existence::TABLE_NAME.into(),
         values,
     })
     .await?;
     Ok(())
+}
+
+/// Whether the page's own row says it is disabled.
+///
+/// The pages row is the record of the disable; the per-block column is a mirror
+/// of it, and this is the read used to write that mirror. A page whose row is
+/// missing reads as enabled, which is what an insert for an unknown page should
+/// do rather than fail the whole letter.
+async fn page_disabled_in_pages_row(page_id: &str) -> Result<bool, CqrsErr> {
+    let out = db_helper::get_single_col(GetSingleColIn {
+        table_name: tbl_pages::TABLE_NAME.into(),
+        arguments: SelectArguments::Single(SelectArgument::XEqualY {
+            x: tbl_pages::PAGE_ID.name.to_string(),
+            y: page_id.to_string(),
+        }),
+        column_to_read: tbl_pages::PAGE_STATUS.name.to_string(),
+    })
+    .await?;
+    let status = match tbl_pages::PAGE_STATUS.try_destruct_db_col(out.value) {
+        Ok(Some(status)) => status,
+        Ok(None) => return Ok(false),
+        Err(e) => {
+            return Err(CqrsErr::DbErrorContainer(DbError::IllegalInput(format!(
+                "page_is_disabled for page {page_id} could not be read as text: {e}"
+            ))));
+        }
+    };
+    Ok(status == "true")
 }
 
 async fn insert_block_row_and_get_db_id(
