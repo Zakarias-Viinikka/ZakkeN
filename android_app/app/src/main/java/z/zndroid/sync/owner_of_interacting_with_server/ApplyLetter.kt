@@ -179,8 +179,15 @@ private suspend fun refreshOpenPage(pageId: String) {
     }
 }
 
-/** Kotlin side of web's apply_merge_plan. Must run inside inWriteTx. */
-private suspend fun executePlan(plan: MergePlan) {
+/**
+ * Kotlin side of web's apply_merge_plan. Must run inside inWriteTx.
+ *
+ * `internal` (not `private`) because import needs it: import builds fresh
+ * pages via `buildMergeNewPage` — same builder the bootstrap path uses —
+ * and writes them out here. Import must NOT go through [applyLetter], which
+ * would refuse to run because [syncMayRun] is false during an import.
+ */
+internal suspend fun executePlan(plan: MergePlan) {
     val newPage = plan.isNewPage
     val blob = plan.newBlob
     if (newPage != null) {

@@ -97,7 +97,7 @@ Editor:
 
 Editor rules:
 - Multi-block selection: ViewPage wraps the cascade blocks in `SelectionContainer`, allowing cross-block text selection and multi-block copy via standard Android selection handles.
-- Input: CM6 sends `CmEvent.Changes` in OLD-document coordinates. `EditableBlock` runs `markdown_conversion/edit.kt::applyChanges` against `row.textFieldValue.text`, then calls `PageSession.onInput` with a fresh `TextFieldValue(newText, selection = TextRange(head))`, which computes `computeDiff(old, new)` (a Unicode code-point prefix/suffix differ that emits `DiffResult.Replace` for unequal-length replacements; it was written to avoid `text_diff.getDiff`'s Insert/Delete bug, which is fixed in Rust as of 2026-11-30, so `computeDiff` is now removable and the swap has an entry in todo.md), `pushEdit`, update the state optimistically.
+- Input: CM6 sends `CmEvent.Changes` in OLD-document coordinates. `EditableBlock` runs `markdown_conversion/edit.kt::applyChanges` against `row.textFieldValue.text`, then calls `PageSession.onInput` with a fresh `TextFieldValue(newText, selection = TextRange(head))`, which computes `text_diff.getDiff(old, new)`, `pushEdit`, update the state optimistically. (2026-11-30: `PageSession.computeDiff`, the hand-rolled fallback written while `getDiff` emitted `Insert`/`Delete` where `Replace` was correct, is gone; a `getDiff` bug is fixed in `text_diff`, not worked around here. See MISSING_AND_STALE.md "computeDiff removed".)
 - Enter and multi-line input: hardware `Key.Enter` splits at the cursor when `selection.collapsed` (Shift+Enter is consumed and does nothing; non-collapsed falls through to `BasicTextField`). Text changes containing `\n` or `\r` (soft-keyboard Enter or multi-line paste) go to `PageSession.onMultiLineInput`, which normalizes `\r\n`/`\r`, splits lines into the current block plus new blocks below, preserves prefix/suffix text, and places `pendingFocus` at the mapped cursor line and offset.
 - Backspace at position 0 with collapsed selection:
   - Title: consume, do nothing.
@@ -165,7 +165,8 @@ Kotlin files under `z/zndroid/sync/owner_of_interacting_with_server/`:
 - `SeenLetters.kt` — in-memory set + `seen_server_letters` persistence, dedupes pushed letters.
 - `SpontaneousInbox.kt` — Channels that carry Rust-callback-thread pushes to the coroutine loops.
 - `KeyValue.kt`, `ConnState.kt`, `SyncListener.kt` — support.
-- `MainPages/RecoveryPage.kt` — the recovery screen, reached from `NavPage`'s lonewolf banner.
+- `NeedsReconcile.kt` — persisted "do not sync" flag, separate from `ConnState`. `syncMayRun()` reads it. Set by import; cleared by the two recovery paths that end in a fresh server pull. Loaded by `MainApplication.onCreate` before `connectToSocket`.
+- `MainPages/RecoveryPage.kt` — the recovery screen, reached from `NavPage`'s lonewolf banner (or from the same banner when `needsReconcile` is true while connected).
 - `editor/OpenPageRegistry.kt` — tracks which pages have a live `ViewPage` open. A letter for an open page merges into the live doc; otherwise it's deferred.
 
 Storage keys (all in `key_value_storage`):
@@ -173,6 +174,7 @@ Storage keys (all in `key_value_storage`):
 - `server_user_name` — the name registered/logged in with.
 - `client_drift_version` — the drift version the client is on. Mismatch → lonewolf.
 - `should_i_drift_popup` — flag so the lonewolf popup shows once.
+- `needs_reconcile` — "true" when the local dataset must not sync (currently only set by import). Loaded at startup; see `NeedsReconcile.kt`.
 
 Manifest:
 - Main: `INTERNET` permission.
@@ -221,7 +223,7 @@ E2E commands:
 - `./gradlew test` runs the tests listed in `RegisterTests` (`app/src/main/java/z/zndroid/Tests/RegisterTests.kt`). Tests that need the native libs (anything touching `client_table_blueprints`) skip on the host JVM.
 
 Editor rules (CM6, 2026-11-25):
-- The "Input" and "Enter and multi-line input" bullets above describe the pre-CM6 `BasicTextField` path. Their rules still hold; their entry points moved. CM6 in a per-block WebView emits `CmEvent.Changes` in old-document coordinates; `EditableBlock` runs `markdown_conversion/edit.kt::applyChanges` against `row.textFieldValue.text` and calls `PageSession.onInput` with `TextFieldValue(newText, selection = TextRange(head))`, which still runs `computeDiff` + `pushEdit` + optimistic shadow update. `PageSession.onMultiLineInput` is not reachable from the CM6 path; only headless ops can call it.
+- The "Input" and "Enter and multi-line input" bullets above describe the pre-CM6 `BasicTextField` path. Their rules still hold; their entry points moved. CM6 in a per-block WebView emits `CmEvent.Changes` in old-document coordinates; `EditableBlock` runs `markdown_conversion/edit.kt::applyChanges` against `row.textFieldValue.text` and calls `PageSession.onInput` with `TextFieldValue(newText, selection = TextRange(head))`, which runs `text_diff.getDiff` + `pushEdit` + optimistic shadow update. `PageSession.onMultiLineInput` is not reachable from the CM6 path; only headless ops can call it.
 - Enter: `markdown_conversion/keys.kt::decide("Enter", anchor, head, docLen, ranges, isTitle, text)` returns `Intent.EnterWithoutSplit` (title, or docLen == 0, or text.isBlank()) without consuming, so CM6 inserts the newline into the same block; or `Intent.Split { before, after }` (non-title, non-empty, single range), consumed, dispatched to `PageSession.onEnter(idx, minOf(anchor, head))`. There is no `BasicTextField` fall-through and no `Key.Enter` preview handler any more.
 - Arrow keys: `decide` returns `Intent.NavUp` only when `empty && head == 0`, and `Intent.NavDown` only when `empty && head == docLen`; dispatched to `PageSession.onArrow`. Shift, or a non-collapsed selection, is not consumed (CM handles it).
 - Focus: the `pendingFocus` effect calls `Cm.setSelection(blockId, offset, offset)` + `Cm.focusKeepCaret(blockId)` instead of `row.focusRequester.requestFocus()`. `BlockRow.focusRequester` and the `requestFocus()` calls left inside `PageSession.onBackspaceAtStart` and `onDeleteBlock` are now no-ops (wrapped in `runCatching`); removing them is cleanup, not a behaviour change. Section 1 does not do that cleanup.

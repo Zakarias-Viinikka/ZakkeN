@@ -18,7 +18,7 @@ A list of open items. Each entry is one or two sentences and a path to the doc t
 - **Undo disabling a page.** Hidden pages have no way back.
 - **Pages inside pages.** Special-menu option is a stub on both clients.
 - **Double space opens the special menu on Android.** Not started.
-- **Android's own diff.** `PageSession.computeDiff` was a workaround for the now-fixed `get_diff`. Can be replaced with `text_diff.getDiff` and the workaround deleted. The two should agree — both are code-point diffs returning the same `DiffResult` — but the swap was never run on Android and no Android test covers it. Run the Android suite after the swap. `android_app/docs/SHARED_MEMORY.md`, `docs/known_issues.md`.
+- **Android's own diff.** Done 2026-11-30: `PageSession.computeDiff` removed, `PageSession` calls `text_diff.getDiff` directly. Not re-verified on device yet. `android_app/docs/MISSING_AND_STALE.md` (2026-11-30).
 - **Server test mode.** Hold one transaction open, roll back at teardown. `docs/todo_details.md`.
 - **DB needs one owner.** Owner+handle pattern from `docs/coding_style.md`.
 - **Wipe then reset gives "name already taken".** Small bug, not started.

@@ -217,13 +217,17 @@ fun EditableBlock(
     LaunchedEffect(session.pendingFocus.value) {
         val req = session.pendingFocus.value ?: return@LaunchedEffect
         if (req.blockId != row.blockId) return@LaunchedEffect
-        // Android's View focus is separate from CM's DOM focus. Without
-        // requestFocus the IME and visual caret stay with whichever block
-        // last held them, even though CM's selection has moved.
-        webView.requestFocus()
-        webView.requestFocusFromTouch()
+        // Order matters here. `webView.requestFocus()` on a WebView does its
+        // own caret placement as part of gaining Android focus; if it runs
+        // before Cm.setSelection the caret jumps to that internal position
+        // for one frame ("caret twitch after split", 2026-11-25 device bug).
+        // By setting CM's selection and DOM focus first, the WebView gaining
+        // Android focus afterwards finds CM already focused and leaves the
+        // caret where we put it.
         Cm.setSelection(row.blockId, req.offset, req.offset)
         Cm.focusKeepCaret(row.blockId)
+        webView.requestFocus()
+        webView.requestFocusFromTouch()
         session.clearPendingFocus()
         withFrameNanos { }
         withFrameNanos { }

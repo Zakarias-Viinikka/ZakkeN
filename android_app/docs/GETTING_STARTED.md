@@ -9,7 +9,7 @@ Android app for note-taking over yrs CRDT pages. Rust crates behind uniffi (SQLi
 ## Read in this order
 
 1. `AI_READ_THIS.md` — reference for the whole codebase. Skim. Come back to it as a lookup.
-2. `MISSING_AND_STALE.md` — known gaps. Especially before touching migrations or sync. The "2026-11-25 CM6 editor: bugs found on device" section is not fixed yet.
+2. `MISSING_AND_STALE.md` — known gaps. Especially before touching migrations or sync. The two 2026-11-25 CM6 editor bugs are fixed (2026-11-30); the entry is kept for the shape of the failure.
 3. `INVENTED_ON_ANDROID.md` — every place Android intentionally differs from web. You will hit one of these and try to "fix" it otherwise.
 
 ## Task → relevant files
@@ -22,7 +22,7 @@ Entry: `editor/PageSession.kt`, `MainPages/ViewPage/EditableBlock.kt`, `markdown
 
 Touch: `markdown_conversion/keys.kt` (editing rules), `markdown_conversion/edit.kt` (`applyChanges`), `MainPages/ViewPage/EditableBlock.kt` (dispatch and `handleKeyIntent`).
 
-Careful: `markdown_conversion/cm.kt` talks to JS. Only relevant if you're changing the bridge. `editor/PageBatcher.kt` is below everything; read it before touching a flush path. The device-found bugs about fast split/merge and caret twitch are in `MISSING_AND_STALE.md` under 2026-11-25.
+Careful: `markdown_conversion/cm.kt` talks to JS. Only relevant if you're changing the bridge. `editor/PageBatcher.kt` is below everything; read it before touching a flush path. Diffs are produced by `text_diff.getDiff` directly (2026-11-30); a `getDiff` bug gets fixed in `text_diff`, not worked around here.
 
 ### Editor: markdown rendering, wikilinks, decorations
 
@@ -118,10 +118,14 @@ Entry: `lab/`, `android_labs/` (outside this repo). Not mounted in the app. See 
 - Actions take `WriteLock` then one `DbManager.withTransaction`, nothing else.
 - Read the file before editing. Verify what is there — do not guess at anchors.
 
-## Known open bugs (2026-11-25)
+## Editor: state as of 2026-11-30
 
-Two device-only bugs on the CM6 editor, no web equivalent, documented with reproduction and investigation steps in `MISSING_AND_STALE.md`:
-- "save failed couldn't remove 3 items from an array" during fast split or merge.
-- Caret jumps to the wrong location for a split second after a split.
+The two device bugs found on 2026-11-25 are fixed:
+- "save failed couldn't remove 3 items from an array" during a merge. Cause was `PageSession.onBackspaceAtStart` computing the diff after mutating the row's shadow text (`computeDiff(combined, combined)` = `NoDiff`), not `combineGetdiffResults`.
+- Caret flash after a split. Cause was `webView.requestFocus()` before `Cm.setSelection`; reordered.
 
-Neither is fixed. Do not assume the editor is stable on a phone.
+Both fixes are compile-verified and app-launch healthy on the emulator. Editor actions not re-verified end-to-end since: typing, splitting, backspace merge, multi-line paste, renaming a page, and the removed `computeDiff` self-check. First device run of the editor after 2026-11-30 should walk those six.
+
+New in this session: pen button + Rename dialog on nav rows, Import/Export page, `NeedsReconcile` gate alongside `ConnState`, `launch_emulator.sh`.
+
+Not built: drag-reorder (web's `bbox_drag_reorder_container` has no Android equivalent; the cascade engine handles auto-flow but ignores touch).

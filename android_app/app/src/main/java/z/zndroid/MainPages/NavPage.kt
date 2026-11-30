@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import z.zndroid.DbManager
 import z.zndroid.actions.createNewPage
 import z.zndroid.actions.disablePage
+import z.zndroid.actions.renamePage
 import z.zndroid.components.GlobalPopupManager
 import z.zndroid.db.reads.MenuPageRow
 import z.zndroid.db.reads.getMenuPages
@@ -32,12 +33,16 @@ fun NavPage(
     var hasLoadedOnce by remember { mutableStateOf(false) }
     var showNewPagePopup by remember { mutableStateOf(false) }
     var newPageError by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<MenuPageRow?>(null) }
+    var renameError by remember { mutableStateOf<String?>(null) }
+    var renameInFlight by remember { mutableStateOf(false) }
     var scrollToNewest by remember { mutableStateOf(false) }
     var actionInFlight by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val conn by connState.collectAsState()
     val syncTick by menuTick.collectAsState()
+    val needsReconcile by z.zndroid.sync.owner_of_interacting_with_server.needsReconcile.collectAsState()
 
     fun refreshPages(onRefreshed: (() -> Unit)? = null) {
         coroutineScope.launch {
@@ -86,7 +91,7 @@ fun NavPage(
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (conn == ConnState.Lonewolf || conn == ConnState.LonewolfAndOffline) {
+            if (conn == ConnState.Lonewolf || conn == ConnState.LonewolfAndOffline || needsReconcile) {
                 Card(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                     Row(
                         modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
@@ -114,6 +119,10 @@ fun NavPage(
                             info = info,
                             showDivider = index < pages.lastIndex,
                             onOpen = { onOpenPage(info.pageId) },
+                            onEditTitle = {
+                                renameError = null
+                                renameTarget = info
+                            },
                             // Eye = hide (disablePage; data stays). Runs after the drop
                             // animation. true = row can go, false = row springs back.
                             onHide = {
@@ -207,4 +216,96 @@ fun NavPage(
             }
         )
     }
+
+    renameTarget?.let { target ->
+        RenameDialog(
+            initialTitle = target.title,
+            isSubmitting = renameInFlight,
+            errorMessage = renameError,
+            onClearError = { renameError = null },
+            onDismiss = {
+                if (!renameInFlight) {
+                    renameError = null
+                    renameTarget = null
+                }
+            },
+            onConfirm = { newTitle ->
+                if (!renameInFlight) {
+                    renameError = null
+                    renameInFlight = true
+                    coroutineScope.launch {
+                        try {
+                            DbManager.awaitReady()
+                            renamePage(target.pageId, newTitle)
+                                .onSuccess {
+                                    renameTarget = null
+                                    refreshPages()
+                                }
+                                .onFailure { error ->
+                                    val msg = "Rename failed: ${error.message}"
+                                    renameError = msg
+                                    GlobalPopupManager.showError(msg)
+                                }
+                        } catch (e: Exception) {
+                            val msg = "Rename failed: ${e.message}"
+                            renameError = msg
+                            GlobalPopupManager.showError(msg)
+                        } finally {
+                            renameInFlight = false
+                        }
+                    }
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Prefilled title + confirm. Matches NewPagePopup's in-dialog error pattern:
+ * failure shows inline in the dialog AND as a global popup (logcat), so the
+ * e2e suite fails a run on rename errors the same way it does on create.
+ */
+@Composable
+private fun RenameDialog(
+    initialTitle: String,
+    isSubmitting: Boolean,
+    errorMessage: String?,
+    onClearError: () -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(initialTitle) }
+    AlertDialog(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        title = { Text("Rename page") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it; if (errorMessage != null) onClearError() },
+                    singleLine = true,
+                    enabled = !isSubmitting,
+                    label = { Text("Title") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (errorMessage != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !isSubmitting && text.trim().isNotEmpty(),
+                onClick = { onConfirm(text.trim()) }
+            ) { Text(if (isSubmitting) "Renaming…" else "Rename") }
+        },
+        dismissButton = {
+            TextButton(enabled = !isSubmitting, onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }

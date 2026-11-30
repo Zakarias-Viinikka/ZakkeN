@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import z.zndroid.Storage.SessionManager
 import z.zndroid.sync.owner_of_interacting_with_server.connectToSocket
+import z.zndroid.sync.owner_of_interacting_with_server.loadNeedsReconcile
 
 class MainApplication : Application() {
     override fun onCreate() {
@@ -34,6 +35,10 @@ class MainApplication : Application() {
                 DbManager.init(this@MainApplication)
                 DbManager.awaitReady()
                 SessionManager.initialize()
+                // Load the NeedsReconcile gate BEFORE connectToSocket: the socket
+                // comes up ready to run, and syncMayRun() must already be false
+                // when the first letter or login reply arrives. See NeedsReconcile.kt.
+                loadNeedsReconcile()
                 connectToSocket()
             } catch (e: Throwable) {
                 Log.e("MainApplication", "DB init failed; app is running without a database", e)

@@ -22,5 +22,13 @@ internal fun setConnState(next: ConnState) {
     connStateFlow.value = next
 }
 
-/** True only when sync is allowed to run. Reads the state, nothing else. */
-fun syncMayRun(): Boolean = connStateFlow.value == ConnState.Connected
+/**
+ * True only when sync is allowed to run.
+ *
+ * Was "state == Connected". Now also requires the import/reconcile flag to
+ * be clear: an import rebuilt every page in a new yrs lineage, and a letter
+ * from the old lineage must not merge into the fresh one (see
+ * docs/sync_and_drift.md "Lineage"). Same predicate web's sync_may_run uses.
+ */
+fun syncMayRun(): Boolean =
+    connStateFlow.value == ConnState.Connected && !needsReconcile.value

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -59,6 +60,7 @@ fun NavRow(
     info: MenuPageRow,
     showDivider: Boolean,
     onOpen: () -> Unit,
+    onEditTitle: () -> Unit,
     onHide: suspend () -> Boolean,
 ) {
     val reduced = LocalReducedMotion.current
@@ -134,6 +136,10 @@ fun NavRow(
                     }
                 )
             }
+            PenButton(
+                description = "Rename ${info.title}",
+                onClick = { if (!pressed) onEditTitle() },
+            )
             EyeButton(
                 closed = pressed,
                 description = "Hide ${info.title}",
@@ -186,6 +192,49 @@ private fun EyeButton(
                 radius = 2.4.dp.toPx(),
                 center = Offset(cx, cy),
             )
+        }
+    }
+}
+
+/**
+ * Canvas pen icon: slim shaft, pointed tip, tilted -45° so it heads up-right.
+ * Same line weight and colour as [EyeButton] so the two sit beside each other
+ * without a style break. Role.Button + content-desc "Rename <title>" so the
+ * e2e harness and a screen reader can find it.
+ */
+@Composable
+private fun PenButton(
+    description: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalFeelColors.current
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(role = Role.Button) { onClick() }
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(24.dp)) {
+            val stroke = 1.6f * density
+            rotate(-45f) {
+                val cx = size.width / 2f
+                val w = size.width * 0.22f
+                val h = size.height * 0.7f
+                val top = size.height / 2f - h / 2f
+                val bottom = size.height / 2f + h / 2f
+                val tipHeight = h * 0.22f
+                drawLine(colors.fgDim, Offset(cx - w / 2f, top), Offset(cx - w / 2f, bottom - tipHeight), stroke)
+                drawLine(colors.fgDim, Offset(cx + w / 2f, top), Offset(cx + w / 2f, bottom - tipHeight), stroke)
+                drawLine(colors.fgDim, Offset(cx - w / 2f, top), Offset(cx + w / 2f, top), stroke)
+                val tip = Path().apply {
+                    moveTo(cx - w / 2f, bottom - tipHeight)
+                    lineTo(cx, bottom)
+                    lineTo(cx + w / 2f, bottom - tipHeight)
+                    close()
+                }
+                drawPath(tip, color = colors.fgDim, style = Stroke(width = stroke))
+            }
         }
     }
 }

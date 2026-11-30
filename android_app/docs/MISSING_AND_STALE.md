@@ -28,7 +28,7 @@ Built (compiles; steps 3-7 NOT run on a device, e2e NOT run since step 2). See A
 - Settings page only has the Developer section. The lab's SettingsModalLab (appearance, editor, privacy sections) is a mock and was deliberately not ported.
 - Stale below: entries about `NavPage` "X"/Delete dialog, `GlobalPopup` Snackbar behaviour, ViewPage `LazyColumn`/`animateScrollToItem`, and the `Theme.kt` dynamic colour entry describe the pre-2026-11-20 code.
 
-## 2026-11-25 CM6 markdown editor port: in progress
+## 2026-11-25 CM6 markdown editor port: shipped, defects listed here are fixed or superseded
 Section 1 of the "recent web features on Android" task. `markdown_conversion/` added (`cm.kt`, `edit.kt`, `keys.kt`, and `main_for_on_link_click/` with one file per command). `EditableBlock` is now a per-block `WebView` hosting CM6 instead of `BasicTextField`. `MainActivity` wires `onOpenPage` through `ViewPage` to `EditableBlock` for `[[PageNav|<id>]]` navigation. Inventions are in `INVENTED_ON_ANDROID.md`.
 
 What's done (2026-11-25):
@@ -36,8 +36,8 @@ What's done (2026-11-25):
 - Backlinks CRDT table removal followed from web commit `8ae8ab9b`: `SchemaVersion.LATEST` is now `V5`, `V4.updateOnce` drops the physical `backlinks` table, drift detector's registry entry deleted, `V5_FROZEN_TABLES` derived from `Version4.tables` with `backlinks` filtered out. No new `Version5.kt` file.
 
 What's not done:
-- **Nothing run on a device yet.** Compilation is not a smoke test. Typing, Enter split, Backspace merge, arrow nav, block height and wikilink click are all unverified.
-- Sections 2-5 (special menu, import/export, edit-title pen button, docs for those) are not started.
+- **Nothing run on a device yet.** Compilation is not a smoke test. Typing, Enter split, Backspace merge, arrow nav, block height and wikilink click are all unverified. (Situational as of 2026-11-25 only; kept for the shape. Device runs since then found and 2026-11-30 fixed the two bugs in the "bugs found on device" section.)
+- Sections 2-5: all shipped since. Special menu 2026-11-25, edit-title pen button and import/export 2026-11-30. See the later sections in this file.
 - Backlinks view is out of scope for the task; not added.
 
 Editor-related entries elsewhere in this file (and in `AI_READ_THIS.md`) that describe the pre-CM6 code:
@@ -116,7 +116,7 @@ Historical record from 2026-11-13. Many entries below were fixed on 2026-11-15 (
 - Under the e2e external transaction (`externalTransactionActive`), `withTransaction` never enters the log-buffer path and the routing element's `logBuffer` is never used. Logs written during a test go straight to the DB and are rolled back with the rest at teardown.
 - The `logs` table is nearly empty in practice (11-13 grep of `app/src`). The only callers of `Logger.i` / `Logger.e` are in `ViewPageLogs`, and `ViewPage` calls three of its five helpers (`logPageInit`, `logPageLoadSuccess`, `logPageLoadError`), so each page open writes two rows. `logBossInstanceError` and `logDocEventError` have no caller, and `Logger.w` has none. Save failures, migrations, actions and the batcher log nothing (they use popups). Either log from those paths or stop describing the table as a record of failures.
 - `Storage/StorageAccess.getUserId` returns `""` when the key is missing, with no error and no log. An empty user id would be written into every yrs doc created afterwards. `StorageInitializer` normally prevents it.
-- FIXED 2026-11-19: `EditableBlock.kt` & `PageSession.kt`: `onValueChange` routes any text containing `\n` or `\r` to `PageSession.onMultiLineInput`, which splits normalized lines into blocks while preserving prefix/suffix text and cursor offset; `PageSession.computeDiff` uses a sound code-point prefix/suffix differ; `onPreviewKeyEvent` consumes `Shift+Enter` and guards `Enter`/`Backspace`/`DirectionUp`/`DirectionDown` on `selection.collapsed`.
+- FIXED 2026-11-19: `EditableBlock.kt` & `PageSession.kt`: `onValueChange` routes any text containing `\n` or `\r` to `PageSession.onMultiLineInput`, which splits normalized lines into blocks while preserving prefix/suffix text and cursor offset; `onPreviewKeyEvent` consumes `Shift+Enter` and guards `Enter`/`Backspace`/`DirectionUp`/`DirectionDown` on `selection.collapsed`.
 - `executor/Operations.kt::insertPageRequiresThreeDbInserts` does four inserts (page row, title block, body block, love letter). The name is stale.
 - FIXED 2026-11-19: `EditableBlock.kt::BlockActionMenu` now sets `canMoveDown = !isTitle && index < session.rows.size - 1`, so the title's Down button is disabled.
 - Focus and scroll: the scroll to a focused row is `listState.animateScrollToItem(index)` inside each block's own `LaunchedEffect`; `ViewPage` has no page-level effect (older docs said it did). The effect only exists for a composed block, so a new row that lands below the visible area may not be composed, and then neither the scroll nor the focus happens until the user scrolls.
@@ -308,7 +308,7 @@ Cosmetic leftovers, not fixed:
 
 FIXED 2026-11-25: Android now mirrors web's `search.rs` directly. Queries with words ≥ 3 chars use `DbManager.searchFts5` backed by `fts5_every_block_in_existence` (created and maintained via `StorageInitializer`), and shorter queries use the substring fallback.
 
-## 2026-11-25 CM6 editor: bugs found on device, not fixed
+## 2026-11-25 CM6 editor: bugs found on device (FIXED 2026-11-30, see the section below)
 
 Two device-run bugs after the CM6 port. Documented here, not chased. Both are new (no web equivalent), so they're not imported web bugs.
 
@@ -341,3 +341,49 @@ Not chased. Fix likely means calling `Cm.setSelection` first, then `requestFocus
 - `./gradlew :app:compileReleaseKotlin` has not been run since the release `ServerUrlOverride.kt` stub was added (`build_and_install.sh` builds debug only).
 - `e2e_android_tests/run-ui-tests.sh` still refuses emulators in three places and demands exactly one device. The cross-client suite will not use it; see `ZakkeN/nov30_handoff_current.md`.
 - Without a URL override, an emulator launch dials `BuildConfig.SERVER_URL_DEFAULT` (LAN IP, port 3000) and can register a test user on a running dev server.
+
+## 2026-11-30 CM6 editor: both device bugs fixed
+
+Both 2026-11-25 entries above are resolved.
+
+### "save failed couldn't remove 3 items from an array" — FIXED
+
+Root cause was not `combineGetdiffResults`. It was `PageSession.onBackspaceAtStart`'s merge branch:
+
+```kotlin
+above.textFieldValue = above.textFieldValue.copy(text = combined, ...)
+batcher.pushEdit(above.blockId, computeDiff(above.textFieldValue.text, combined))
+```
+
+The row's text was mutated to `combined` before the diff was computed, so `computeDiff(combined, combined)` returned `NoDiff` and the merged text never reached the boss. Subsequent edits to the merged block emitted diffs against text the boss didn't have; yrs refused the removal with "couldn't remove N items from an array". The "fast" qualifier was coincidence: a merge typed normally and then edited again later triggers the same throw.
+
+Fixed by computing the diff against the pre-mutation `aboveOld` before assigning. `PageSession.kt` has an inline comment pointing back here.
+
+The old guess (combineGetdiffResults deleting what it hasn't inserted) was wrong. Do not look there again unless a fresh reproducer shows a divergent compose result.
+
+### Caret jumps to wrong location for a split second after a split — FIXED
+
+Cause was the ordering in `EditableBlock`'s `LaunchedEffect(session.pendingFocus.value)`: `webView.requestFocus()` ran before `Cm.setSelection`. Android's WebView places its own caret on focus gain, then our `Cm.setSelection` landed a frame later — the flash was between the two.
+
+Fixed by reordering: `Cm.setSelection` + `Cm.focusKeepCaret` first, then `webView.requestFocus()` / `requestFocusFromTouch()`. The WebView landing after CM has focus doesn't override anything.
+
+Both fixes are compile-checked. Not yet verified on device in this session.
+
+## 2026-11-30 computeDiff removed
+
+`PageSession.computeDiff` was a hand-rolled code-point prefix/suffix differ with a self-check fallback: it called `text_diff.getDiff`, applied the result back to the old text, and only built its own diff if the check failed. It existed because `getDiff` used to emit `Insert`/`Delete` where `Replace` was correct on unequal-length replacements (fixed in Rust on 2026-11-30, tests `replacing_a_selection_with_shorter_text_keeps_the_typed_text` and `replacing_a_selection_with_longer_text_deletes_the_selection` in `text_diff/src/diff_logic.rs`).
+
+Removed 2026-11-30. `PageSession` now calls `getDiff` directly in all four call sites (`onInput`, `onEnter`, `onMultiLineInput`, `onBackspaceAtStart`). Rule: a `getDiff` bug is fixed in `text_diff`, not worked around on a client.
+
+Not verified on device since the swap; compile-only. Editor actions to check after next device run: typing, splitting, backspace merge, multi-line paste, renaming a page.
+
+## 2026-11-30 unresolved
+
+- **`buildImportPage` is not in Android's UniFFI bindings.** Rust has it (`cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/src/import_page.rs`), but the Kotlin generated bindings under `rustlib/` do not include it. `Importer.kt` reconstructs the same plan from `freezeDoc` + `boss.snapshot()` + `buildMergeNewPage` — the two produce identical plans in Rust, so the result is the same. If a future `update.sh` picks up the binding, the import path can drop the reconstruction.
+- **`ImportExportPage` is debug-only.** `MainActivity` gates the `import_export` route behind `BuildConfig.DEBUG` and `SettingsPage` hard-codes the row in the Developer section. Shipping to release needs both moved.
+- **Import on device is untested.** Compile and app launch are verified; the SAF picker flow, JSON round-trip, and the post-import `needsReconcile` banner all run through code that has no test coverage. First device run of Import / Export should:
+  1. Create a page, put text in it, Export to a known file path.
+  2. Verify the file exists and parses (`json_pp` or `python3 -m json.tool` on the PC).
+  3. Import the same file back: expect "Imported N page(s)", the "out of sync" banner, and the page's text to match.
+  4. Open Settings > Recovery, tap Wipe this device and adopt server, confirm the banner clears and sync resumes.
+- **`loadNeedsReconcile` in `MainApplication` swallow-behaviour.** It logs and returns on a `DbManager.executeNative` failure, so a broken DB leaves the flag at `false` and the client would sync against a fresh lineage. On a healthy install this cannot fire (`awaitReady()` succeeded just above). If a future change breaks that ordering, this becomes the first place to look.

@@ -43,4 +43,7 @@ object OpenPageRegistry {
     }
 
     fun get(pageId: String): PageSession? = sessions[pageId]
+
+    /** Snapshot of the page ids currently open, for checks like "any ViewPage open?". */
+    fun openPageIds(): Set<String> = sessions.keys.toSet()
 }

@@ -78,7 +78,7 @@ internal suspend fun insertBlockRow(
     )
     row = row.map { value ->
         if (value.columnName == EveryBlockInExistenceTableSchema.pageIsDisabled.name) {
-            Col.Text(pageIsDisabled.toString())
+            value.copy(value = Col.Text(pageIsDisabled.toString()))
         } else {
             value
         }
@@ -123,7 +123,7 @@ internal suspend fun deleteEveryBlockRow(blockId: String, pageId: String) {
             SelectArgument.XEqualY(
                 EveryBlockInExistenceTableSchema.myIdAsGivenByYrs.name, blockId
             ),
-            JoinType.And,
+            JoinType.AND,
             SelectArgument.XEqualY(
                 EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name, pageId
             )

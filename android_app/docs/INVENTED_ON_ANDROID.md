@@ -319,3 +319,41 @@ Web: identical logic in `cqrs_state_synchronization/web_interface/src/db/reads_w
 ### Dual ABI native build (arm64-v8a + x86_64) and emulator auto-targeting
 Android: Rust crates build both `arm64-v8a` (for physical phones) and `x86_64` (for PC Android emulators) via `cargo ndk -t arm64-v8a -t x86_64`. `update.sh` stages both into `app/src/main/jniLibs/`. `build_and_install.sh` defaults to physical devices when connected, but automatically detects and targets connected `emulator-*` instances when no physical phone is present without requiring an explicit `export ANDROID_SERIAL`.
 Reference location: `android_app/build_and_install.sh`, `android_app/update.sh`, `build_all_android.sh`.
+
+## 2026-11-30 Edit-title pen button on nav rows
+
+Web's rename lives behind an ellipsis menu on the nav list; Android's nav rows have no menu at all (the 2026-11-20 lab port removed the ellipsis, the Rename button, and the Delete dialog). The pen button restores a direct path:
+
+- `NavRow.kt`: new `PenButton` composable (canvas-drawn pen, one path, no library icon), placed between the title and the eye. Content-desc `"Rename <title>"` mirrors the eye's `"Hide <title>"` convention for the e2e harness.
+- `NavPage.kt`: `RenameDialog` composable, prefilled with the current title. Confirm calls `actions/PageActions.renamePage`. Same in-dialog-error pattern as `NewPagePopup`: shows inline AND calls `GlobalPopupManager.showError`, so an e2e step still fails on a rename error.
+- The pen is disabled while a hide is in flight (`pressed == true`) so two actions can't race on one row.
+
+The web side has no equivalent because it still has the ellipsis menu. If web ever drops it, this becomes the reference.
+
+## 2026-11-30 local export/import + NeedsReconcile gate
+
+Web's export/import is a server-driven zip flow: the client sends Request::Export, the *server* walks its own pages into `export_temp/`, zips them into `~/Downloads`, and import pulls the zip back in cursor batches. Android does the same job entirely on-device, no server contact at either end, via SAF. Feature name is the same so the pairing is obvious; the mechanism is different enough to warrant this entry.
+
+Files:
+- `importexport/ExportFormat.kt` — JSON shape, `format_version: 1`, `{page_id, title, is_main_menu_page, blocks: [{block_id, content, meta}]}`. Fixes the two web-export bugs the plan doc calls out: disabled pages are skipped, `is_main_menu_page` is written.
+- `importexport/Exporter.kt` — reads each non-disabled page's blob through `docFromSnapshot`, uses `freeze_doc_builder` to get the blocks, writes the file. No batcher flush is done: the export is a pure read, and a mid-write race only means one of two adjacent mirror blobs, each internally consistent.
+- `importexport/Importer.kt` — parses, wipes every page-bearing table (`incoming_love_letters`, `every_block_in_existence`, `client_love_letter`, `seen_server_letters`, `pages`) inside one transaction, rebuilds each page with `freeze_doc` + `snapshot()` + the existing `buildMergeNewPage` builder, and writes via the existing `executePlan`. Writes zero love letters.
+- `MainPages/ImportExportPage.kt` — debug-only route `import_export`, reached from Settings > Developer > Import / Export. Export is `CreateDocument("application/json")`, import is `OpenDocument`, no custom file extension (Android SAF does not expose one to the picker).
+
+Refuses to import when any `ViewPage` is open (`OpenPageRegistry.openPageIds()`), because a page's in-memory session would have queued edits aligned to the old lineage; the flush-then-rebuild sequence would trip the same yrs array-length bug that was fixed today.
+
+### NeedsReconcile
+
+Web has `SyncMode::NeedsReconcile` as a first-class state (`drift_guard_and_ops`). Android has only `ConnState`, which is the socket's opinion of itself, not the dataset's. Import needs the latter: the rebuilt pages are a **new yrs lineage**, and updates from the old one must never merge into them (docs/sync_and_drift.md "Lineage"). So:
+
+- `sync/owner_of_interacting_with_server/NeedsReconcile.kt` — `needsReconcile: StateFlow<Boolean>`, persisted in `key_value_storage.needs_reconcile`. Loaded in `MainApplication.onCreate` before `connectToSocket()`, so a gated restart stays gated through the first login reply.
+- `syncMayRun()` widened from `connState == Connected` to `connState == Connected && !needsReconcile`. That is the gate predicate web's `sync_may_run()` uses.
+- The nav banner condition in `NavPage` now reads `Lonewolf || LonewolfAndOffline || needsReconcile`, so the "Fix" button reaches Recovery from the import case without the drifter having to be with the socket down.
+- `Recovery.kt` clears the flag at the end of `wipeLocalAndAdoptServer()` and `wipeServerAndPushMine()`, the two paths that end in a fresh server pull and therefore in a fresh lineage agreement.
+- `Importer` sets the flag inside its own transaction via `persistNeedsReconcile(true)` and flips the in-memory value only after the transaction commits.
+
+This is Android-only. Web has the same concept but as a separate crate; Android keeps the state in `key_value_storage` and reads it synchronously.
+
+### launch_emulator.sh
+
+`android_app/launch_emulator.sh` boots the e2e AVD (`emulator-5554`), waits for `sys.boot_completed`, verifies ABI, sets 720x1600 @ 280 dpi. Idempotent: if `emulator-5554` is already up, only the resize check runs. Same style as `install_on_emulator.sh` (checks the emulator serial, no prompt, clear failure text). The boot command inside it copies the one-liner from `docs/emulator_setup_guide.md` verbatim; change it there, then here.

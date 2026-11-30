@@ -55,6 +55,7 @@ internal suspend fun wipeLocalAndAdoptServer() {
     SeenLetters.clearMemory()
     resetStartOverFresh()
     menuTickFlow.update { it + 1 }
+    clearNeedsReconcile()
     restartLogin()
 }
 
@@ -84,6 +85,7 @@ internal suspend fun wipeServerAndPushMine(link: ServerLink) {
     writeKeyValue(CLIENT_DRIFT_KEY, info.driftVersion)
     setConnState(ConnState.LoggingIn)
     afterLogin(info)
+    clearNeedsReconcile()
 }
 
 private suspend fun sendBatchOrThrow(link: ServerLink, ready: ReconcileReady, letters: List<LoveLetter>) {
