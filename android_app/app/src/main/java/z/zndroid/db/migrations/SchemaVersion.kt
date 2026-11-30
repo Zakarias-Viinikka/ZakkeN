@@ -1,6 +1,7 @@
 package z.zndroid.db.migrations
 
 import com.z_db.android_mascot.LiveForever
+import rustlib.my_yrs_lib.YrsActivePages
 import uniffi.protocol.*
 import z.zndroid.db.migrations.schemas.FrozenTable
 import z.zndroid.db.migrations.schemas.Version0
@@ -9,6 +10,7 @@ import z.zndroid.db.migrations.schemas.Version2
 import z.zndroid.db.migrations.schemas.Version3
 import z.zndroid.db.migrations.schemas.Version4
 import z.zndroid.db.migrations.schemas.Version5
+import z.zndroid.db.migrations.schemas.Version6
 import z.zndroid.protocol.SafeRowMapper
 
 /**
@@ -19,6 +21,21 @@ import z.zndroid.protocol.SafeRowMapper
  */
 private val V5_FROZEN_TABLES: List<FrozenTable> =
     Version4.tables.filter { it.name != "backlinks" }
+
+/**
+ * The old pages.page_status blob held a yrs YrsActivePages document; the new
+ * column stores the inverted answer as text. An empty blob means the page was
+ * never disabled.
+ */
+private fun pageIsDisabledText(blob: ByteArray, pageId: String): String {
+    if (blob.isEmpty()) return "false"
+    val active = YrsActivePages(blob)
+    return try {
+        if (active.isPageActive(pageId)) "false" else "true"
+    } finally {
+        active.destroy()
+    }
+}
 
 enum class SchemaVersion(val version: Int) {
     V0(0) {
@@ -145,6 +162,74 @@ enum class SchemaVersion(val version: Int) {
             createSnapshotTables(db, Version5.tables)
         }
         override val snapshotTables: List<FrozenTable> get() = Version5.tables
+
+        /**
+         * V5 -> V6: pages.page_status (BLOB, a yrs YrsActivePages doc) becomes
+         * pages.page_is_disabled (TEXT). Mirrors web's
+         * web_migrations/schemas/version3.rs, which did the same swap the other
+         * way: work out every value first, write the text into the old column
+         * (sqlite does not enforce its declared Blob type), then rename the
+         * column in place so the rows survive and it keeps index 3.
+         */
+        override fun updateOnce(db: LiveForever): SchemaVersion {
+            val columns = listOf("page_id", "page_status")
+            val old = db.getData(GetDataIn(
+                "pages",
+                SelectArguments.Single(SelectArgument.All),
+                columns
+            ))
+
+            val converted = ArrayList<Pair<String, String>>()
+            for (row in old.rows) {
+                val pageId = (row.cols.getOrNull(0) as? Col.Text)?.v1
+                    ?: throw IllegalStateException(
+                        "V5->V6: a pages row has no readable page_id"
+                    )
+                when (val status = row.cols.getOrNull(1)) {
+                    null -> throw IllegalStateException(
+                        "V5->V6: page $pageId has no page_status column"
+                    )
+                    // Already text: an earlier pass converted this row.
+                    is Col.Text -> Unit
+                    is Col.Blob -> converted.add(pageId to pageIsDisabledText(status.v1, pageId))
+                    else -> throw IllegalStateException(
+                        "V5->V6: page $pageId has an unreadable page_status column: $status"
+                    )
+                }
+            }
+
+            for ((pageId, text) in converted) {
+                db.editColInRowWhere(EditColInRowWhereIn(
+                    tableName = "pages",
+                    whereClause = SelectArguments.Single(
+                        SelectArgument.XEqualY("page_id", pageId)
+                    ),
+                    column = "page_status",
+                    newValue = Col.Text(text)
+                ))
+            }
+
+            val newColumn = Version6.tables
+                .firstOrNull { it.name == "pages" }
+                ?.columns
+                ?.firstOrNull { it.name == "page_is_disabled" }
+                ?: throw IllegalStateException(
+                    "V5->V6: Version6.tables has no pages.page_is_disabled column"
+                )
+            db.fundamentallyEditExistingCol(FundamentallyEditExistingColIn(
+                tableName = "pages",
+                columnName = "page_status",
+                newColumn = newColumn,
+                source = ColumnSource.SameName
+            ))
+            return V6
+        }
+    },
+    V6(6) {
+        override fun bootstrap(db: LiveForever) {
+            createSnapshotTables(db, Version6.tables)
+        }
+        override val snapshotTables: List<FrozenTable> get() = Version6.tables
         override fun updateOnce(db: LiveForever): SchemaVersion = this
     };
 
@@ -159,7 +244,7 @@ enum class SchemaVersion(val version: Int) {
     open val snapshotTables: List<FrozenTable>? get() = null
 
     companion object {
-        val LATEST = V5
+        val LATEST = V6
 
         fun fromInt(version: Int): SchemaVersion {
             return values().find { it.version == version }

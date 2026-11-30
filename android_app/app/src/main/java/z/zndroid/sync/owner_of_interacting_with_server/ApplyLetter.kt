@@ -20,7 +20,6 @@ import uniffi.protocol.SelectArguments
 import z.zndroid.DbManager
 import z.zndroid.Storage.StorageAccess
 import z.zndroid.WriteLock
-import z.zndroid.db.reads.getActivePagesBlob
 import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.db.reads.getPageBlob
 import z.zndroid.db.reads.isMainMenuPage
@@ -29,10 +28,10 @@ import z.zndroid.executor.deleteEveryBlockRow
 import z.zndroid.executor.insertBlockRow
 import z.zndroid.executor.insertPageRow
 import z.zndroid.executor.markAllBlocksForPageDisabled
+import z.zndroid.executor.setPageIsDisabled
 import z.zndroid.executor.updateBlockContent
 import z.zndroid.executor.updateBlockFrac
 import z.zndroid.executor.updatePagesBlob
-import z.zndroid.executor.updatePagesStatus
 
 internal sealed class ApplyResult {
     object Applied : ApplyResult()
@@ -56,7 +55,7 @@ internal suspend fun applyLetter(letter: LoveLetter): ApplyResult {
         is LoveLetter.CreateNewBlockWithId -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.MoveBlock -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.RemoveBlock -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
-        is LoveLetter.DisablePage -> applyDisable(letter.pageId, letter.snapshotOfEdit)
+        is LoveLetter.DisablePage -> applyDisable(letter.pageId)
     }
 }
 
@@ -106,15 +105,14 @@ private suspend fun createNewPageLocked(
     }
 }
 
-private suspend fun applyDisable(pageId: String, snapshot: ByteArray): ApplyResult =
+private suspend fun applyDisable(pageId: String): ApplyResult =
     inWriteTx<ApplyResult> {
         if (!syncMayRun()) {
             ApplyResult.Gated
         } else if (!pageExists(pageId)) {
             ApplyResult.UnknownPage(pageId)
         } else {
-            val status = getActivePagesBlob(pageId).getOrThrow()
-            val plan = buildMergeDisable(pageId, snapshot, status)
+            val plan = buildMergeDisable(pageId)
             executePlan(plan)
             if (OpenPageRegistry.get(pageId) != null) {
                 GlobalPopupManager.showError(
@@ -192,10 +190,10 @@ private suspend fun executePlan(plan: MergePlan) {
         updatePagesBlob(plan.pageId, blob)
     }
 
-    val status = plan.newStatus
-    if (status != null) updatePagesStatus(plan.pageId, status)
-
-    if (plan.setPageDisabled) markAllBlocksForPageDisabled(plan.pageId)
+    if (plan.setPageDisabled) {
+        setPageIsDisabled(plan.pageId, true)
+        markAllBlocksForPageDisabled(plan.pageId)
+    }
 
     for (op in plan.reconcile) {
         when (op) {

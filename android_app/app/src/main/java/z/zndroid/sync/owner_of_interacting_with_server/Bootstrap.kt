@@ -2,7 +2,6 @@ package z.zndroid.sync.owner_of_interacting_with_server
 
 import kotlinx.coroutines.flow.update
 import rustlib.love_letter.LoveLetter
-import rustlib.my_yrs_lib.YrsActivePages
 import rustlib.server_link.PageSnapshot
 import rustlib.server_link.ServerLink
 import uniffi.protocol.GetDataIn
@@ -61,26 +60,10 @@ internal suspend fun applyBootstrapPage(page: PageSnapshot) {
     if (created is ApplyResult.Gated) {
         throw IllegalStateException("bootstrap: gated while applying page ${page.pageId}")
     }
-    if (!pageIsActive(page)) {
-        val disabled = applyLetter(
-            LoveLetter.DisablePage(
-                pageId = page.pageId,
-                snapshotOfEdit = page.pageStatus
-            )
-        )
+    if (page.pageStatus == "true") {
+        val disabled = applyLetter(LoveLetter.DisablePage(pageId = page.pageId))
         if (disabled is ApplyResult.Gated) {
             throw IllegalStateException("bootstrap: gated while disabling page ${page.pageId}")
         }
-    }
-}
-
-/** An empty status blob means the page was never disabled. */
-private fun pageIsActive(page: PageSnapshot): Boolean {
-    if (page.pageStatus.isEmpty()) return true
-    val active = YrsActivePages(page.pageStatus)
-    try {
-        return active.isPageActive(page.pageId)
-    } finally {
-        active.destroy()
     }
 }

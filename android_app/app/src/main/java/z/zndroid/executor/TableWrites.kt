@@ -32,13 +32,13 @@ internal suspend fun updatePagesBlob(pageId: String, blob: ByteArray) {
     )
 }
 
-internal suspend fun updatePagesStatus(pageId: String, blob: ByteArray) {
+internal suspend fun setPageIsDisabled(pageId: String, disabled: Boolean) {
     setColumnWhere(
         table = PagesTableSchema.TABLE_NAME,
         keyCol = PagesTableSchema.pageId.name,
         keyValue = pageId,
-        column = PagesTableSchema.pageStatus.name,
-        newValue = Col.Blob(blob)
+        column = PagesTableSchema.pageIsDisabled.name,
+        newValue = Col.Text(if (disabled) "true" else "false")
     )
 }
 

@@ -55,15 +55,15 @@ suspend fun isMainMenuPage(pageId: String): Boolean {
     }.getOrThrow()
 }
 
-suspend fun getActivePagesBlob(pageId: String): Result<ByteArray> {
-    val columns = listOf(PagesTableSchema.pageStatus.name)
+suspend fun getPageIsDisabled(pageId: String): Result<Boolean> {
+    val columns = listOf(PagesTableSchema.pageIsDisabled.name)
     return DbManager.getData(GetDataIn(
         PagesTableSchema.TABLE_NAME,
         SelectArguments.Single(SelectArgument.XEqualY(PagesTableSchema.pageId.name, pageId)),
         columns
     )).mapCatching { data ->
         val row = data.rows.firstOrNull() ?: throw Exception("Page not found: $pageId")
-        colOf(row, columns, PagesTableSchema.pageStatus)
+        colOf(row, columns, PagesTableSchema.pageIsDisabled) == "true"
     }
 }
 

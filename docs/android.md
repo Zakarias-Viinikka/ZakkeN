@@ -27,6 +27,11 @@ verified 2026-11-15. Not verified end to end: the send path,
 two-client visibility, drift/reconcile, and wipe. The recovery screen is
 reachable only while Lonewolf or LonewolfAndOffline.
 
+The cross-client e2e suite has since verified connect, login, receiving
+pushed pages, receiving pages created after the client connected, and
+surviving a server wipe with a reset and re-register. The send path is
+still unverified.
+
 The UI was ported from the lab project on 2026-11-20: always-dark theme,
 toast popups, the NewPagePopup, the Settings cog, NavRow with an eye and
 a drop animation, the indent animation, delete ghosts, and the invisible
@@ -59,13 +64,13 @@ SchemaVersion.V5; V5 dropped the physical backlinks table, because
 backlinks became a computed query rather than a CRDT table. Frozen
 snapshot files exist for each version.
 
-V5 is stale as of 2026-11-30: tbl_pages now declares page_is_disabled
-(TEXT, default "false") instead of page_status (BLOB), matching web
-schema version 3. Every frozen snapshot still has the BLOB column, so
-the drift detector fails at preBuild until a V6 is added. The V6
-migration has to convert existing rows the way version3.rs does: decode
-each page's own blob with YrsActivePages, write the inverse of
-is_page_active as "true" or "false".
+V6 landed 2026-12-01: tbl_pages now declares page_is_disabled (TEXT)
+instead of page_status (BLOB), matching web schema version 3. The V6
+migration reads each page's own blob with YrsActivePages and writes
+"true" or "false" into the same column, then renames it in place. The
+schema drift detector, :app:compileDebugKotlin and
+:app:compileReleaseKotlin all pass. Detail in
+android_app/docs/V6_page_is_disabled_fix.md.
 
 A host-side schema drift detector at android_app/schema_drift_detector/
 compares the Rust blueprints against the Kotlin descriptors. It runs as
@@ -101,11 +106,14 @@ build_and_install.sh runs :app:assembleDebug, insists on exactly one
 physical device unless ANDROID_SERIAL names an emulator, installs with
 adb install -r, and fails if the debug test receiver did not register.
 
-The e2e harness is ../e2e_android_tests/, driven from the PC over adb.
-Its tests run inside one long external transaction that teardown rolls
-back, so a test cannot leave user data modified. Do not edit anything
-under e2e_android_tests/ unless the task is about the harness itself; a
-test that is wrong gets reported, not fixed.
+Two e2e harnesses live in ../e2e_android_tests/. manual_tests/ is the
+old Appium suite, still runnable via ../run-ui-tests.sh. tester/ is the
+new cross-client suite: a Rust orchestrator starts the real server and
+serves the web app, the web client runs in Playwright, Android is driven
+by adb only (no Appium), and the two clients share one server. Run it
+with cd ../e2e_android_tests && ./local_cargo.sh run. Do not edit
+anything under e2e_android_tests/ unless the task is about the harness
+itself; a test that is wrong gets reported, not fixed.
 
 The Dev Tools page (debug builds only) runs a list of checks and logs a
 pass/fail summary the harness reads. It is reached from the cog, then

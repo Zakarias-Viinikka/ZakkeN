@@ -2,16 +2,15 @@ package z.zndroid.actions
 
 import rustlib.data_builder_for_operations_that_need_to_be_correct.*
 import rustlib.my_yrs_lib.docFromSnapshot
-import rustlib.my_yrs_lib.YrsActivePages
 import rustlib.text_diff.DiffResult
 import rustlib.text_diff.getDiff
 import z.zndroid.DbManager
 import z.zndroid.Storage.SessionManager
 import z.zndroid.Storage.StorageAccess
 import z.zndroid.WriteLock
-import z.zndroid.db.reads.getActivePagesBlob
 import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.db.reads.getPageBlob
+import z.zndroid.db.reads.getPageIsDisabled
 import z.zndroid.db.reads.isPageDisabled
 import z.zndroid.executor.*
 
@@ -89,10 +88,8 @@ suspend fun disablePage(pageId: String): Result<Unit> {
             DbManager.withTransaction {
                 if (isPageDisabled(pageId)) return@withTransaction false
                 val sessionId = SessionManager.currentSessionId
-                val activeBlob = getActivePagesBlob(pageId).getOrThrow()
-                val active = YrsActivePages(activeBlob)
-                if (!active.isPageActive(pageId)) return@withTransaction false
-                val ctx = disablePage(pageId, sessionId, activeBlob)
+                if (getPageIsDisabled(pageId).getOrThrow()) return@withTransaction false
+                val ctx = disablePage(pageId, sessionId)
                 disabledPageRequiresThreeDbActions(ctx).getOrThrow()
                 true
             }.getOrThrow()

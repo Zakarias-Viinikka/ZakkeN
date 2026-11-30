@@ -22,6 +22,15 @@
                 <action android:name="z.zndroid.debug.NOTIFY_TEST_DONE" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".TestLonewolfReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="z.zndroid.debug.ENTER_LONEWOLF" />
+                <action android:name="z.zndroid.debug.READ_CONN_STATE" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

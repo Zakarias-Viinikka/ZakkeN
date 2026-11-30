@@ -105,7 +105,7 @@ if [ -d "$SCRIPT_DIR/.venv" ]; then source "$SCRIPT_DIR/.venv/bin/activate"; fi
 
 export RUN_DIR APP_PACKAGE APP_ACTIVITY APPIUM_URL DEVICE_SERIAL="$SERIAL"
 
-cd "$SCRIPT_DIR"
+cd "$SCRIPT_DIR/manual_tests"
 echo "${C_DIM}appium log: $RUN_DIR/appium.log${C_RESET}"
 echo "${C_DIM}running test suite...${C_RESET}"
 

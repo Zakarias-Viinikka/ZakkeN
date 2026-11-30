@@ -51,8 +51,8 @@ suspend fun editBlockRequiresThreeDbInserts(ctx: EverythingForEditBlock): Result
 
 suspend fun disabledPageRequiresThreeDbActions(ctx: EverythingForDisablePage): Result<Unit> {
     return runCatching {
-        updatePagesStatus(ctx.pagesUpdate.pageId, ctx.pagesUpdate.yrsBlob)
-        markAllBlocksForPageDisabled(ctx.pagesUpdate.pageId)
+        setPageIsDisabled(ctx.pageId, true)
+        markAllBlocksForPageDisabled(ctx.pageId)
         insertClientLoveLetter(
             snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
             loveLetterSketch = ctx.clientLoveLetter.loveLetterSketch,

@@ -146,3 +146,22 @@ table was removed on 2026-11-25.
 
 The Android AI Lab is not mounted, and the Android send path,
 two-client visibility, drift/reconcile and wipe are unverified.
+
+## Cross-client Android e2e harness, state as of 2026-12-01
+
+The new suite in e2e_android_tests/tester/ passes its first five tests:
+orchestrator plumbing, the app lifecycle, receiving three seeded pages,
+picking up pages created after it connected, and surviving a wipe with a
+reset and re-register. The rest are written against a debug command bus
+that does not exist in the app yet, so they skip with a clear reason.
+Detail and the contract they need is in
+android_app/docs/nov30_detailed_instructions_on_how_to_continue_work.md.
+
+Two things the suite already established:
+
+Pushing pages to an Android client that is already connected and empty
+works. The "start over fresh" bug todo.md lists did not reproduce.
+
+The app cannot reach the harness without a debug-only broadcast receiver:
+there is one lonewolf receiver, logcat only, and no way to read the
+connection state back out.

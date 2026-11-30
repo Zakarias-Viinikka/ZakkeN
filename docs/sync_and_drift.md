@@ -202,6 +202,12 @@ Not built: adopt, the automatic wipe on
 drift_solution = WipeSelfAndAdoptServer at login, and the picker for
 drift_solution = None.
 
+On Android, entering lonewolf has no user-facing path at all yet. There
+is a debug-only broadcast receiver (`z.zndroid.debug.ENTER_LONEWOLF`)
+that flips the state and nothing else, built for the cross-client e2e
+harness. It deliberately does not bump the drift version: a bumped
+version outlives a restart and Android has no reconcile to get out of it.
+
 ## freeze_doc
 
 yrs grew two functions for the import / adopt / reconcile work.

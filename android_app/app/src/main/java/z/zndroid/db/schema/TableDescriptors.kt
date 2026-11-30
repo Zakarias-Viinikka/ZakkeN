@@ -13,10 +13,10 @@ object PagesTableSchema {
     val id = ColumnDescriptor("id", "INTEGER") { (it as Col.Integer).v1 }
     val pageId = ColumnDescriptor("page_id", "TEXT") { (it as Col.Text).v1 }
     val blobbedPage = ColumnDescriptor("blobbed_page", "BLOB") { (it as Col.Blob).v1 }
-    val pageStatus = ColumnDescriptor("page_status", "BLOB") { (it as Col.Blob).v1 }
+    val pageIsDisabled = ColumnDescriptor("page_is_disabled", "TEXT") { (it as Col.Text).v1 }
     val version = ColumnDescriptor("version", "BLOB") { (it as Col.Blob).v1 }
     val isMainMenuPage = ColumnDescriptor("is_main_menu_page", "TEXT") { (it as Col.Text).v1 }
-    val allColumns = listOf(id, pageId, blobbedPage, pageStatus, version, isMainMenuPage)
+    val allColumns = listOf(id, pageId, blobbedPage, pageIsDisabled, version, isMainMenuPage)
 }
 
 object EveryBlockInExistenceTableSchema {

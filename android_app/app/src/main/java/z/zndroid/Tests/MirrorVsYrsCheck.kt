@@ -1,13 +1,12 @@
 package z.zndroid.Tests
 
 import android.util.Log
-import rustlib.my_yrs_lib.YrsActivePages
 import rustlib.my_yrs_lib.docFromSnapshot
 import z.zndroid.DbManager
 import z.zndroid.Storage.StorageAccess
-import z.zndroid.db.reads.getActivePagesBlob
 import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.db.reads.getPageBlob
+import z.zndroid.db.reads.getPageIsDisabled
 import z.zndroid.db.reads.isPageDisabled
 
 object MirrorVsYrsCheck {
@@ -43,9 +42,7 @@ object MirrorVsYrsCheck {
                 val yrsIds = yrsBlocks.map { it.idInYrs }
                 val mirrorIds = mirror.map { it.blockId }
                 val titleRows = mirror.filter { it.isTitle }
-                val activeBlob = getActivePagesBlob(pageId).getOrThrow()
-                val active = YrsActivePages(activeBlob)
-                val activeFlag = active.isPageActive(pageId)
+                val activeFlag = !getPageIsDisabled(pageId).getOrThrow()
                 val mirrorDisabled = isPageDisabled(pageId)
                 Log.i(
                     TAG,
