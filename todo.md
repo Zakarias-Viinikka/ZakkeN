@@ -147,6 +147,10 @@ equivalent built from Appium + adb, not a port of Playwright itself.
 
 Build scripts (`smart_frac_index`, `yrs`, `love_letter`, `text_diff`, `client_table_blueprints`, `data_builder_for_operations_that_need_to_be_correct`, `server_link`, `z_db`, and `rapier2d_wrapper`) updated to build both `arm64-v8a` and `x86_64` via `cargo ndk`. `update.sh` copies both ABIs to `jniLibs/`. `build_and_install.sh` automatically targets a connected emulator if no physical phone is present. Detail in `TESTING_ON_PC.md` in the Android docs.
 
+Status (2026-11-30): the emulator now exists and the app runs on it. AVD `e2e_x86` (`android-34;google_apis;x86_64`, serial `emulator-5554`, KVM works; the GTX 1070 driver is too old for Vulkan so rendering may be slow). The x86_64 libs load, with no UnsatisfiedLinkError, and the emulator completed register, login, get-all-pages and get-unsent-letters against a live server. `android_app/install_on_emulator.sh [--launch]` installs on the emulator only. Boot command and the rules for using it are in `TESTING_ON_PC.md`. Always pass `-s emulator-5554` to adb; the human's wireless phone may be attached and must not be touched. Still unverified on Android: `./gradlew :app:compileReleaseKotlin` (for the new release stub below), the JVM unit-test path, and anything beyond the connect/login/pull path.
+
+A debug-only server URL override now exists so the emulator can reach a test server: `src/debug/.../sync/owner_of_interacting_with_server/ServerUrlOverride.kt` reads `/data/data/z.zndroid/files/server_url_override` (throws if it is not `ws://...`), `src/release/` has a stub returning null, and `Core.kt` uses `serverUrlOverride() ?: stored ?: mintServerUrl()`. Without it the app dials `BuildConfig.SERVER_URL_DEFAULT` (the PC's LAN IP from `local.properties`, port 3000), and the emulator once registered a user on the real dev server.
+
 ## clean up web_interface
 
 Messy folder structure and bad organisation. Needs a pass.
@@ -247,8 +251,15 @@ The goal isn't to fix every bug or to achieve coverage. It's to widen the catego
 
 Not started. Filter (relevance to my architecture) is the hard part, and the answer to "what's relevant" is a function of how well I understand my own code.
 
-## E2E android alternative — preplan handed off, nothing built yet
+## E2E android alternative — design settled, harness not built yet
 
 A second end-to-end suite mirroring `complete_e2e`, but with the client pair being web + android (android in a PC emulator) instead of web + web. Same scenarios, same assertions; `complete_e2e` is the reference for structure, `e2e_android_tests` for driving the app. Assumes the android build gets updated separately to support the emulator's ABI.
 
-Status (2026-11-15): preplan written and handed off to an AI session. No design discussion has happened yet, no files created, no code written. The handoff's first step is for the AI to propose a design and confirm fork-vs-flag and driver-coexistence questions with the human before anything else.
+Status (2026-11-30): the preplan had no separate file; this section was the whole handoff. Full state, run commands and next steps live in `nov30_handoff_current.md`. Summary:
+
+- Emulator done (see "android: run on the PC"). URL override implemented. No harness code written yet.
+- Fork vs flag: recommended in-tree and opt-in, not a new directory. `complete_e2e/tester/support` and `e2e_android_tests/support` are both top-level packages named `support`, so they cannot be imported together, and the orchestrator runs one server per run and hard-codes `tester/`. Plan: `complete_e2e/tester/tests/test_008_android/` plus `support/android/` (a small copy of the Appium/adb pieces), with fixtures that skip when `ANDROID_SERIAL` is unset. Run with `ANDROID_SERIAL=emulator-5554 c r -- -k android`. The human has not explicitly confirmed this.
+- Drivers: one pytest process and one thread. Playwright and Appium are both blocking, so steps run sequentially.
+- Per-test Android lifecycle: wipe the server via the web client first (a live Android client that sees a wipe goes Lonewolf), then `pm clear`, write the override, `adb reverse` the test port, launch. Teardown deletes the override, removes the reverse and force-stops the app. The old external-transaction approach does not fit a shared wiped server.
+- Test #1: web inserts three pages, Android launches clean, assert a new `registered_users` row, the three titles in the nav, no lonewolf banner, no GlobalPopup log lines. Test #2 (Android connected and empty, web pushes pages) targets the "start over fresh" bug listed under the server items above.
+- Risks: silent fallback to the real dev server if the override fails, block text probably not in the accessibility tree (CM6 WebViews, so assert block content through the DB), and the Android send path, drift/reconcile and wipe are unverified.

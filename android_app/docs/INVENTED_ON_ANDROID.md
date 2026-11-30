@@ -311,8 +311,11 @@ Production special menu scope: keyword picker + "link to existing page" → titl
 To verify: not run on a device yet (2026-11-25). The double-tap pointerInput listens at `PointerEventPass.Initial` on the ViewPage container, ahead of the WebView's own gestures. If it ever fails to fire inside a block, the pointerInput needs to move up.
 
 ---
-### Search fallback instead of FTS5
-Android: `db/reads/Reads.kt::searchPageTitles` is the fallback path only — reads every `is_title = "true" AND page_is_disabled = "false"` row through the mirror, then filters in Kotlin with "every whitespace-separated query word is a substring of the lowercase title". No `is_part_of_main_menu_page` filter (matches web, so disabled-but-not-main-menu pages are also searchable).
-Web: `db/reads_wrapper/search.rs` uses FTS5 trigram MATCH when every query word is ≥3 chars, and the same fallback otherwise. Same result set, different cost.
-Reference location: `android_app/app/src/main/java/z/zndroid/db/reads/Reads.kt`; `cqrs_state_synchronization/web_interface/src/db/reads_wrapper/search.rs`.
-To verify: search a title fragment ≥3 chars. Result set must equal what web returns on the same DB. Cost is the only difference (Android full scan, web indexed).
+### Search parity with web (FTS5 + fallback)
+Android: `db/reads/Reads.kt::searchPageTitles` mirrors web's `search.rs` directly. Queries with all words ≥ 3 chars run via `DbManager.searchFts5` on `every_block_in_existence` (matching against `fts5_every_block_in_existence`, initialized via `StorageInitializer`), then filters matching row IDs by `is_title = "true" AND page_is_disabled = "false"`. Shorter queries use the in-memory substring fallback.
+Web: identical logic in `cqrs_state_synchronization/web_interface/src/db/reads_wrapper/search.rs`.
+
+---
+### Dual ABI native build (arm64-v8a + x86_64) and emulator auto-targeting
+Android: Rust crates build both `arm64-v8a` (for physical phones) and `x86_64` (for PC Android emulators) via `cargo ndk -t arm64-v8a -t x86_64`. `update.sh` stages both into `app/src/main/jniLibs/`. `build_and_install.sh` defaults to physical devices when connected, but automatically detects and targets connected `emulator-*` instances when no physical phone is present without requiring an explicit `export ANDROID_SERIAL`.
+Reference location: `android_app/build_and_install.sh`, `android_app/update.sh`, `build_all_android.sh`.

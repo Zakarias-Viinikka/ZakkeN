@@ -40,12 +40,23 @@ if [ -n "${ANDROID_SERIAL:-}" ]; then
   [ -z "$SERIAL" ] && fail "ANDROID_SERIAL=$ANDROID_SERIAL not connected (have: ${DEVICES[*]})"
 else
   phys=()
+  emuls=()
   for d in "${DEVICES[@]}"; do
-    [[ "$d" == emulator-* ]] || phys+=("$d")
+    if [[ "$d" == emulator-* ]]; then
+      emuls+=("$d")
+    else
+      phys+=("$d")
+    fi
   done
-  [ "${#phys[@]}" -eq 0 ] && fail "only emulator(s) connected; refusing. Connect a physical phone."
-  [ "${#phys[@]}" -gt 1 ] && fail "multiple physical devices; export ANDROID_SERIAL=<one of: ${phys[*]}>"
-  SERIAL="${phys[0]}"
+  if [ "${#phys[@]}" -gt 0 ]; then
+    [ "${#phys[@]}" -gt 1 ] && fail "multiple physical devices; export ANDROID_SERIAL=<one of: ${phys[*]}>"
+    SERIAL="${phys[0]}"
+  elif [ "${#emuls[@]}" -gt 0 ]; then
+    [ "${#emuls[@]}" -gt 1 ] && fail "multiple emulators; export ANDROID_SERIAL=<one of: ${emuls[*]}>"
+    SERIAL="${emuls[0]}"
+  else
+    fail "no connected physical device or emulator found"
+  fi
 fi
 export ANDROID_SERIAL="$SERIAL"
 log "target: $SERIAL"

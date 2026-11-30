@@ -269,6 +269,15 @@ object DbManager {
     suspend fun deleteRowWhere(input: DeleteRowWhereIn): Result<Unit> =
         executeNative { it.deleteRowWhere(input) }
 
+    suspend fun createFts5Table(input: CreateFts5TableIn): Result<Unit> =
+        executeNative { it.createFts5Table(input) }
+
+    suspend fun rebuildFts5Index(input: RebuildFts5In): Result<Unit> =
+        executeNative { it.rebuildFts5Index(input) }
+
+    suspend fun searchFts5(input: SearchFts5In): Result<GetDataOut> =
+        executeNative { it.searchFts5(input) }
+
     /**
      * Specific helper to fetch all pages.
      */

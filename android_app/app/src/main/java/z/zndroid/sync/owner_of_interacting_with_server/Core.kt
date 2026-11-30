@@ -47,7 +47,7 @@ suspend fun connectToSocket() {
         Log.e(TAG, "connectToSocket: reading $SERVER_URL_KEY failed", e)
         return
     }
-    val url = stored ?: mintServerUrl()
+    val url = serverUrlOverride() ?: stored ?: mintServerUrl()
     if (!linkStarted.compareAndSet(false, true)) return
 
     val started = try {

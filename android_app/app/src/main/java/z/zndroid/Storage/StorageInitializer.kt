@@ -3,8 +3,10 @@ package z.zndroid.Storage
 import com.z_db.android_mascot.LiveForever
 import rustlib.client_table_blueprints.newTableKeyValueStorage
 import rustlib.client_table_blueprints.newKeyValueItem
+import uniffi.protocol.CreateFts5TableIn
 import uniffi.protocol.GetDataIn
 import uniffi.protocol.InsertDataIn
+import uniffi.protocol.RebuildFts5In
 import uniffi.protocol.SelectArgument
 import uniffi.protocol.SelectArguments
 import z.zndroid.protocol.SafeRowMapper
@@ -22,12 +24,26 @@ object StorageInitializer {
         db.beginAllOrNothing()
         try {
             ensureUserIdExists(db)
+            ensureFts5TableExists(db)
             db.everythingWentPerfectly()
         } catch (e: Exception) {
             try {
                 db.regretEverything()
             } catch (_: Exception) {}
             throw e
+        }
+    }
+
+    private fun ensureFts5TableExists(db: LiveForever) {
+        val tables = db.listTables().tableNames
+        if ("fts5_every_block_in_existence" !in tables) {
+            db.createFts5Table(CreateFts5TableIn(
+                sourceTableName = "every_block_in_existence",
+                columns = listOf("content")
+            ))
+            db.rebuildFts5Index(RebuildFts5In(
+                tableName = "every_block_in_existence"
+            ))
         }
     }
 

@@ -176,8 +176,8 @@ Context from `app/build.gradle.kts`: the release build type has no `signingConfi
 - `app/src/main/jniLibs/arm64-v8a/libwasm_streams-37aa923dbea26273.so`: `update.sh` neither copies nor removes it (its hashed-lib handling is `libmy_yrs_lib-*.so` only, deleted and then re-copied from the `client_table_blueprints` output), so it survives every update. It looks like a stray; check with `readelf -d` on the other `.so` files for a NEEDED entry before deleting. `libmy_yrs_lib-fb54020e9d9e412d.so` is expected (copied from the `client_table_blueprints` output).
 - `update.sh` runs `rm -rf` on every binding folder (and the hashed `libmy_yrs_lib-*.so`) before it checks that any source file exists. With `set -e`, a missing build output exits after the delete and leaves the tree without bindings. The bindings are tracked in git (see the Git entry), so `git checkout -- app/src/main/jniLibs app/src/main/java` restores them, provided the last commit contains the working set. Check all sources first, then delete. Its "a change was made" report also does not hash the `libmy_yrs_lib-*.so` files.
 - `build_and_install.sh` ends with `adb ... shell dumpsys package ... | grep -q ...` under `set -o pipefail`. `grep -q` exits at the first match; if `adb` is then killed by SIGPIPE the pipeline reports failure, and the script prints "BEGIN_TEST_TX is NOT registered" and exits 4 although the receiver is there. Intermittent and dependent on output size; from reading, not run. Capture the output into a variable first, then grep it.
-- `../build_all_android.sh` (read 11-13) builds five crates (yrs, love_letter, text_diff, client_table_blueprints, the data builder) and then runs `update.sh`. It does not build z_db's `protocol` and `db_wrapper`; those come from `z_db/build_web_and_android.sh` in another repo, and `update.sh` copies whatever is already there. A z_db change therefore needs a manual build first. `update.sh` hard-codes `/home/zakke/ProgStuff/ZakkeN` and `.../z_db`. There is no `android_app/build_all_android.sh`.
-- Native libs are arm64-v8a only and `minSdk` is 31, so the app does not run on x86 emulators. `build_and_install.sh` refuses emulators only when `ANDROID_SERIAL` is unset; with it set to an emulator it installs there. `app/build.gradle.kts` confirms `minSdk` 31, `compileSdk` and `targetSdk` 37, `buildConfig` on, Java 11. It sets no `ndk.abiFilters` and the APK still carries JNA's native libraries for every ABI, so nothing stops it installing on an x86 phone or emulator; it would then die in `MainApplication.onCreate` when the uniffi bindings fail to load (from reading, not run).
+- FIXED 2026-11-25: `../build_all_android.sh` builds all ZakkeN crates, `z_db` (if present at `/home/zakke/ProgStuff/z_db`), and `rapier2d_wrapper`, compiling both `arm64-v8a` and `x86_64`, then triggers `update.sh`.
+- FIXED 2026-11-25: Native libs now compile for both `arm64-v8a` and `x86_64` via `cargo ndk -t arm64-v8a -t x86_64`, and `update.sh` copies both architectures to `app/src/main/jniLibs/`. `build_and_install.sh` automatically selects a connected emulator when no physical phone is connected.
 
 ## Cleanups and naming
 
@@ -302,9 +302,9 @@ Cosmetic leftovers, not fixed:
 - `DbManager.hardDeletePage` docstring still mentions "backlinks in both directions". Stale comment only.
 - `Tests/MigrationTest.kt:98` still has `"backlinks"` in a list-of-tables assertion. Needs verification: if the assertion is about V0's end state, it belongs. If it's about V5's, it needs the entry removed. Not resolved.
 
-## 2026-11-25 special menu: no FTS5 search fallback
+## 2026-11-25 special menu: FTS5 parity with web
 
-Web's `search_page_titles` uses FTS5 for queries ≥ 3 chars/word and a plain-read + Kotlin filter otherwise. Android only ships the fallback (`z.zndroid.db.reads.searchPageTitles`). Task constraint, 2026-11-25: "Do not use FTS5." Short queries behave identically. Longer queries are a full scan on Android vs an index lookup on web; identical results, different cost.
+FIXED 2026-11-25: Android now mirrors web's `search.rs` directly. Queries with words ≥ 3 chars use `DbManager.searchFts5` backed by `fts5_every_block_in_existence` (created and maintained via `StorageInitializer`), and shorter queries use the substring fallback.
 
 ## 2026-11-25 CM6 editor: bugs found on device, not fixed
 
@@ -332,3 +332,10 @@ Reproducer: press Enter in the middle of a block, watch the caret. It lands at t
 Likely cause, from reading: `pendingFocus` sets the selection on Main via `Cm.setSelection` + `Cm.focusKeepCaret`. `EditableBlock` also calls `webView.requestFocus()` (added 2026-11-25, in the `LaunchedEffect(session.pendingFocus.value)`). `requestFocus()` on a WebView does its own caret placement (usually position 0 or last-known), which briefly overrides the CM selection until `Cm.setSelection` lands. The one-frame flash is between the two.
 
 Not chased. Fix likely means calling `Cm.setSelection` first, then `requestFocus`, or skipping `requestFocus` when CM already has DOM focus (`cm.isReady` + a JS-side "is focused" check).
+
+## 2026-11-30 emulator and cross-client e2e
+
+- The emulator exists and the app launches on it. Verified only: process alive, no UnsatisfiedLinkError, connect/login/get-pages/get-unsent-letters reached a live server. Not verified on the emulator: the rest of the sync paths, drift/reconcile, wipe, and `./gradlew test`.
+- `./gradlew :app:compileReleaseKotlin` has not been run since the release `ServerUrlOverride.kt` stub was added (`build_and_install.sh` builds debug only).
+- `e2e_android_tests/run-ui-tests.sh` still refuses emulators in three places and demands exactly one device. The cross-client suite will not use it; see `ZakkeN/nov30_handoff_current.md`.
+- Without a URL override, an emulator launch dials `BuildConfig.SERVER_URL_DEFAULT` (LAN IP, port 3000) and can register a test user on a running dev server.

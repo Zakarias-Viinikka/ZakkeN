@@ -58,18 +58,11 @@ inside `MainApplication.onCreate`. That never runs on a JVM test.
 
 ## To get the app running on the emulator
 
-1. Build every Rust crate for `x86_64-linux-android` via the NDK.
-2. `update.sh` copies the resulting `.so` into `app/src/main/jniLibs/x86_64/`.
-3. Confirm `app/build.gradle.kts` does not strip the extra ABI (no
-   `ndk.abiFilters` set as of 2026-11-25; nothing to do if it stays that way,
-   but check before relying on it).
-4. `librapier2d_wrapper.so` (cascade engine, copied by hand from
-   `zakken_spikes/android_labs/special_menu/app/src/main/jniLibs/`) is arm64 only. The
-   emulator would crash on first page open without an x86_64 build of
-   `android_app/rapier2d_wrapper`. This is likely the harder half; needs its
-   own `build_android.sh` variant.
-5. `build_and_install.sh` already accepts an emulator when `ANDROID_SERIAL`
-   names one, so no change on that side once the libs are in place.
+1. Built every Rust crate for `x86_64-linux-android` additively via `cargo ndk -t arm64-v8a -t x86_64`.
+2. `update.sh` copies the resulting `.so` into `app/src/main/jniLibs/x86_64/` (alongside `arm64-v8a/`).
+3. Confirmed `app/build.gradle.kts` does not strip the extra ABI (no `ndk.abiFilters` set).
+4. `rapier2d_wrapper` has its own `build_android.sh` compiling for both ABIs.
+5. `build_and_install.sh` accepts emulators automatically when no physical device is connected.
 
 ## Non-goals
 
@@ -84,3 +77,15 @@ inside `MainApplication.onCreate`. That never runs on a JVM test.
 - `./build_and_install.sh` against an emulator installs and the app opens;
   settings, nav, and opening a page all work.
 - A physical arm64 phone still installs and runs as before.
+
+## Emulator for the cross-client e2e (2026-11-30)
+
+An x86_64 AVD exists: `e2e_x86` (`android-34;google_apis;x86_64`, Pixel 6, serial `emulator-5554`, KVM works). Use google_apis, NOT Play Store (Play images block `run-as`). The host NVIDIA driver is below the emulator's Vulkan requirement, so rendering may be slow.
+
+Boot (human's tested command):
+
+    (/home/zakke/Android/Sdk/emulator/emulator -avd e2e_x86 -port 5554 -no-snapshot -gpu host > "$HOME/.android/e2e_x86.log" 2>&1 </dev/null &) && adb -s emulator-5554 wait-for-device && until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done && adb -s emulator-5554 shell wm size 720x1600 && adb -s emulator-5554 shell wm density 280 && echo "Emulator ready: GPU host, 720x1600, density 280"
+
+Install: `ANDROID_SERIAL=emulator-5554 ./build_and_install.sh` (a physical phone, if attached, wins without ANDROID_SERIAL). Always pass `-s emulator-5554` to adb. The wireless phone may be attached; never touch it. `e2e_android_tests/run-ui-tests.sh` still refuses emulators; do not use it for the emulator. The cross-client plan is in `ZakkeN/nov30progress.md`.
+
+`android_app/install_on_emulator.sh [--launch]` is the safe way to install on the emulator. It checks that `emulator-5554` is online, booted and x86_64, then runs `build_and_install.sh` with `ANDROID_SERIAL=emulator-5554`. `--launch` starts the app afterwards. It never targets a physical phone.

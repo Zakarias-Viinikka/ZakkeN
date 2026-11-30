@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -67,9 +68,10 @@ fun ViewPage(
     var focusedBlockId by remember(pageId) { mutableStateOf<String?>(null) }
     var showSpecialMenu by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(showSpecialMenu) {
         if (showSpecialMenu) {
-            androidx.compose.ui.platform.LocalSoftwareKeyboardController.current?.hide()
+            keyboardController?.hide()
         }
     }
     val scrollState = rememberScrollState()
