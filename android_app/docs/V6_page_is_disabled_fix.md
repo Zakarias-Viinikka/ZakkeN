@@ -5,6 +5,10 @@ symbol below exists as described. Your job is to land this so that
 `./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin` passes and the
 schema drift check at preBuild passes.
 
+> Historical plan, kept for the reasoning. V6 shipped 2026-12-01 and
+> `SchemaVersion.LATEST` is V6. The steps below describe how it was done,
+> not work still to do.
+
 ## Why
 
 Rust `client_table_blueprints` changed the `pages` table: column

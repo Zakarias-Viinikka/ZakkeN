@@ -1,6 +1,8 @@
 # Build and environment
 
-Written 2026-11-29. Some of this changes with the machine, so recheck
+Written 2026-11-29, updated 2026-12-01 (the CM6 bundle is now copied by
+`android_app/update.sh`, and the live Android e2e suite is the
+cross-client one). Some of this changes with the machine, so recheck
 before trusting the surprising parts.
 
 ## Nothing at the root is a workspace
@@ -32,9 +34,13 @@ worker_wrapper.js, which holds a hardcoded connection name, and that
 name must be changed back to cqrs after every copy. Two projects sharing
 a name share the same OPFS database.
 
-The same applies to update.sh for Android: it copies .so files and
-generated UniFFI Kotlin into android_app and recreates those folders
-each run. Never hand-edit the generated Kotlin.
+The same applies to update.sh for Android: it copies .so files,
+generated UniFFI Kotlin, and the built CM6 bundle
+(`markdown_web_output/cm_bridge.js`) into android_app, and recreates the
+Kotlin folders each run. Never hand-edit the generated Kotlin, and never
+hand-edit the copy of `cm_bridge.js` under
+`android_app/app/src/main/assets/`; edit `markdown_js/src/`, run
+`rebuild_markdown.sh`, then `update.sh`.
 
 ## Known cargo annoyances
 
@@ -65,7 +71,9 @@ rebuild. This is the most common way a morning starts badly.
 Web client: trunk serve from
 cqrs_state_synchronization/web_interface. The markdown JS has to be
 rebuilt with ./rebuild_markdown.sh after any change under markdown_js/,
-or nothing changes.
+or nothing changes. Then run `android_app/update.sh` so Android's copy of
+the bundle is current too; otherwise the two clients run different
+editor code.
 
 Server: zakken_server, listening on /ws on port 3000. For Android
 development, adb reverse tcp:3000 tcp:3000 then the default
@@ -74,7 +82,11 @@ ws://127.0.0.1:3000/ws works.
 diff viewer: c r at the web_diff_viewer workspace root serves the demo;
 c t runs the native tests.
 
-Android: build_and_install.sh, then ../e2e_android_tests/run-ui-tests.sh.
+Android: build_and_install.sh for a device, or install_on_emulator.sh
+for the emulator. The live e2e suite is `cd ../e2e_android_tests &&
+./local_cargo.sh run` (a Rust orchestrator starts the real server and
+serves the web app); `run-ui-tests.sh` only runs the old Appium suite
+under `manual_tests/`.
 
 complete_e2e: needs a built web app and a server; the Rust orchestrator
 spawns pytest. Its web-app build check is content-based (a hash marker

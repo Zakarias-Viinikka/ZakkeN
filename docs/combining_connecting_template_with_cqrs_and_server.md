@@ -1,7 +1,9 @@
 # What is left of the sync-recovery port
 
 Written 2026-11-04 as a twelve-step plan, cut down 2026-11-29 to the
-steps that are still unbuilt. The rest is in the code.
+steps that are still unbuilt. The rest is in the code. Re-read 2026-12-01:
+the web side of this is unchanged, and Android's position is at the bottom
+under "Android today".
 
 The domain reasoning this plan used to carry - dataset, blobs, lineage,
 sync mode, gating, lonewolf, the verbs - is in sync_and_drift.md. The
@@ -120,3 +122,22 @@ the two-tab lock stops two tabs in one profile.
 If a page's edits stop arriving after any of these, suspect lineage
 first: look for a path that merged one doc into another of a different
 lineage.
+
+## Android today
+
+Android mirrors web's `owner_of_interacting_with_server/` file by file, so
+the unbuilt items above apply to it equally. Where Android differs:
+
+- The gate is `syncMayRun()` = `ConnState.Connected && !needsReconcile`,
+  with `needsReconcile` in `key_value_storage` and loaded at startup
+  before the socket connects. It is set by import and cleared by the two
+  recovery paths that end in a fresh server pull.
+- The recovery screen (`MainPages/RecoveryPage.kt`) offers server-wins
+  reconcile and wipe-self-and-adopt-server. A debug build adds wipe-server.
+  It is reachable from the nav banner while Lonewolf / LonewolfAndOffline,
+  and from the same banner when `needsReconcile` is true while connected.
+- `enter_lonewolf` exists only as a debug command for the e2e harness; a
+  user cannot reach it.
+- None of the end-to-end checks above have been run against Android. The
+  cross-client suite covers connect, login, receive and reset only. The
+  send path (Android edit → server → web) is unverified.

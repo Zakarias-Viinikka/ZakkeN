@@ -12056,6 +12056,9 @@
       Keymaps.set(bindings, map = buildKeymap(bindings.reduce((a, b) => a.concat(b), [])));
     return map;
   }
+  function runScopeHandlers(view, event, scope) {
+    return runHandlers(getKeymap(view.state), event, view, scope);
+  }
   var storedPrefix = null;
   var PrefixTimeout = 4e3;
   function buildKeymap(bindings, platform = currentPlatform) {
@@ -26552,11 +26555,15 @@
       editors.set(id2, { view, editableCompartment, placeholderCompartment });
     },
     // Replace the document with newText using ONE minimal change, so CM keeps the caret.
+    // TEMPORARY (echorace hunt): returns what it did so the Kotlin side can log
+    // the document and selection before/after. Drop the return once the race is
+    // fixed and understood.
     setText(id2, newText) {
       const rec = editors.get(id2);
-      if (!rec) return;
+      if (!rec) return "no-editor";
       const oldText = rec.view.state.doc.toString();
-      if (oldText === newText) return;
+      if (oldText === newText) return "same";
+      const selBefore = rec.view.state.selection.main;
       rec.view.dispatch({
         changes: minimalDiff(oldText, newText),
         annotations: [
@@ -26564,6 +26571,13 @@
           Transaction.remote.of(true),
           Transaction.addToHistory.of(false)
         ]
+      });
+      const selAfter = rec.view.state.selection.main;
+      return JSON.stringify({
+        from: oldText,
+        to: newText,
+        selBefore: [selBefore.anchor, selBefore.head],
+        selAfter: [selAfter.anchor, selAfter.head]
       });
     },
     getText(id2) {
@@ -26622,6 +26636,57 @@
       rec.view.dispatch({
         effects: setTitlesEffect.of(titlesJson ? JSON.parse(titlesJson) : {})
       });
+    },
+    // ---- test-driving hooks ----------------------------------------------
+    // Used by the Android debug action runner (e2e_android_tests). Every one of
+    // these produces an ordinary CM transaction WITHOUT the fromRust annotation,
+    // so the updateListener above emits "changes" exactly as real typing does.
+    userType(id2, text) {
+      const rec = editors.get(id2);
+      if (!rec) return 0;
+      const view = rec.view;
+      let count2 = 0;
+      for (const ch of Array.from(String(text == null ? "" : text))) {
+        const sel = view.state.selection.main;
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: ch },
+          selection: { anchor: sel.from + ch.length },
+          userEvent: "input.type",
+          scrollIntoView: true
+        });
+        count2++;
+      }
+      return count2;
+    },
+    userKey(id2, key) {
+      const rec = editors.get(id2);
+      if (!rec) return false;
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true
+      });
+      try {
+        return runScopeHandlers(rec.view, event, "editor");
+      } catch (e) {
+        return false;
+      }
+    },
+    userClear(id2) {
+      const rec = editors.get(id2);
+      if (!rec) return false;
+      const len = rec.view.state.doc.length;
+      if (len === 0) return false;
+      rec.view.dispatch({
+        changes: { from: 0, to: len, insert: "" },
+        selection: { anchor: 0 },
+        userEvent: "input.delete"
+      });
+      return true;
+    },
+    hasFocus(id2) {
+      const rec = editors.get(id2);
+      return !!(rec && rec.view.hasFocus);
     },
     destroy(id2) {
       const rec = editors.get(id2);

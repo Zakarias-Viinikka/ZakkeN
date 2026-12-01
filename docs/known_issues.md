@@ -1,7 +1,9 @@
 # Known issues
 
 Written 2026-11-29. Entries checked against the code on 2026-11-30 say
-so; the rest are unverified since the date the file was written.
+so; the rest are unverified since the date the file was written. Checked
+again 2026-12-01: the fast-typing entry at the top and the Android e2e
+section are current as of that date.
 
 Fixed entries are deleted rather than kept as history. The audit list
 and what happened to each of its findings live in
@@ -25,11 +27,11 @@ reach them by hand.
   `DevCheckRegistry.checks`. Re-add it and run the Android suite on a
   device to confirm the non-ASCII fix there. `yrs/tests/unicode_edit_tests.rs`
   covers it on the Rust side.
-- Android still computes its own diff (`PageSession.computeDiff`) instead
-  of calling `text_diff.getDiff`. That was a workaround for the
-  `get_diff` bug, fixed 2026-11-30. Swapping it is a todo entry. The two
-  should agree, but that is read from the code and not measured on
-  Android; run the Android suite after the swap.
+- `PageSession.computeDiff` is gone (2026-11-30) and `getDiff` is called
+  directly, so there is nothing left to swap. Still unverified on a
+  device: that typed edits with å/ä/ö or emoji land where intended.
+  Re-add `ops.unicode_edit` to `DevCheckRegistry.checks` and run the
+  Android suite to confirm.
 
 ## Two blocks can share a frac, and that is not being fixed
 
@@ -81,6 +83,29 @@ A client that was offline when its dataset was replaced learns at its
 next login, not before. That is by design; the client may get neither
 half of an edit - the new page state or the letter - if the edit lands
 mid-fetch, which is the pagination case above.
+
+## Fast typing corrupts block text, on both clients
+
+The most expensive open bug. Type fast enough and press Enter and the text
+that lands is not the text that was typed. Android's cause is known (two
+owners of the same block text, the CodeMirror document and a Kotlin
+shadow, and the shadow gets pushed back into CodeMirror while it lags).
+Web's cause is not settled.
+
+Both are reproduced by tests that exist today: `complete_e2e/tester/tests/
+test_010_typing_matrix.py` for web, `e2e_android_tests/tester/tests/
+test_007_type_in_editor.py` and `test_008_typing_matrix.py` for Android.
+All fail.
+
+Android's action runner also reproduces it without the IME: one block can
+end up holding `hellohellohello` with the blocks after it holding
+fragments, which is the same cause seen through a cleaner path. See
+`android_app/docs/E2E_ACTION_SYSTEM.md`.
+
+The agreed direction is a per-page input queue on web that every intent
+goes through, applied only once its target block exists and its caret is
+where the previous intent left it, and Android then mirroring web's shape.
+Full write-up: `docs/typing_corruption.md`.
 
 ## Web client gaps
 
@@ -138,18 +163,22 @@ Cache and preload is designed and not built. Backlinks are still a
 planned on-demand query rather than a table, and the CRDT backlinks
 table was removed on 2026-11-25.
 
-The Android AI Lab is not mounted, and the Android send path,
-two-client visibility, drift/reconcile and wipe are unverified.
+The Android AI Lab is not mounted. The cross-client suite has since
+verified receive (pushed pages on a connected client, reset and
+re-register). Still unverified: the Android send path (nothing tests
+Android → server → web), two-client visibility in that direction, and
+drift/reconcile on a device.
 
 ## Cross-client Android e2e harness, state as of 2026-12-01
 
-The new suite in e2e_android_tests/tester/ passes its first five tests:
+The suite in e2e_android_tests/tester/ passes its first six tests:
 orchestrator plumbing, the app lifecycle, receiving three seeded pages,
-picking up pages created after it connected, and surviving a wipe with a
-reset and re-register. The rest are written against a debug command bus
-that does not exist in the app yet, so they skip with a clear reason.
-Detail and the contract they need is in
-android_app/docs/nov30_detailed_instructions_on_how_to_continue_work.md.
+picking up pages created after it connected, surviving a wipe with a reset
+and re-register, and the debug command bus itself. The debug bus now exists
+at contract 2 and carries a step runner (`run_steps`) so a test can put two
+edits inside one 500 ms batcher window; see
+android_app/docs/E2E_ACTION_SYSTEM.md. The two editor tests (`test_007`,
+`test_008`) are written and fail on the fast-typing corruption above.
 
 Two things the suite already established:
 

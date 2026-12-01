@@ -42,7 +42,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicReference
+
 import z.zndroid.editor.BlockRow
 import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.PageSession
@@ -105,12 +105,10 @@ fun EditableBlock(
         )
     }
 
-    // Shadow text the JS thread reads synchronously when deciding a key press.
-    // CM events come in on the WebView's JS thread; Compose state reads are safe
-    // from any thread, but the per-event body needs the doc text at the instant
-    // the event fired. Updating this AtomicReference in the changes handler
-    // (JS thread) keeps it in lockstep with CM.
-    val lastKnownText = remember(row.blockId) { AtomicReference(row.textFieldValue.text) }
+    // Shadow text the JS thread reads synchronously when deciding a key press
+    // and when diffing a change. It lives on the row so the Main-thread
+    // resync path can reset it too; see BlockRow.lastKnownText.
+    val lastKnownText = row.lastKnownText
 
     // WebView: one per block, reused across recompositions.
     val webView = remember(row.blockId) {
@@ -161,8 +159,15 @@ fun EditableBlock(
                                 event.changes.joinToString(";") { "(${it.from},${it.to},${q(it.insert)})" } +
                                 " head=${event.head} updated=${q(updated)}"
                         )
+                        E2eEditorRegistry.eventReceived()
                         scope.launch {
-                            handleChanges(row, session, event, base)
+                            try {
+                                handleChanges(row, session, event, base)
+                            } finally {
+                                // Counted as handled as soon as Main has applied
+                                // it; the measure tail below is not part of it.
+                                E2eEditorRegistry.eventHandled()
+                            }
                             delay(30)
                             measureHeight()
                         }
@@ -180,8 +185,13 @@ fun EditableBlock(
                             text = { textNow },
                         )
                         if (decision?.consume == true) {
+                            E2eEditorRegistry.eventReceived()
                             scope.launch {
-                                handleKeyIntent(session, row, decision, event.anchor, event.head)
+                                try {
+                                    handleKeyIntent(session, row, decision, event.anchor, event.head)
+                                } finally {
+                                    E2eEditorRegistry.eventHandled()
+                                }
                                 delay(30)
                                 measureHeight()
                             }
@@ -216,7 +226,14 @@ fun EditableBlock(
     // when CM already has the target text this is a cheap no-op.
     LaunchedEffect(row.textFieldValue.text) {
         val wanted = row.textFieldValue.text
-        Cm.setText(row.blockId, wanted)
+        val lastKnownAtPush = lastKnownText.get()
+        Cm.setText(row.blockId, wanted) { report ->
+            android.util.Log.i(
+                "E2EChanges",
+                "block=${row.blockId} setText wanted=${q(wanted)} " +
+                    "lastKnown=${q(lastKnownAtPush)} report=$report"
+            )
+        }
         lastKnownText.set(wanted)
         delay(60)
         measureHeight()
@@ -314,6 +331,7 @@ private fun handleChanges(
     val idx = session.rows.indexOfFirst { it === row }
     if (idx < 0) {
         android.util.Log.i("E2EChanges", "block=${row.blockId} applied=no reason=row_gone")
+        E2eEditorRegistry.noteStaleDrop()
         return
     }
     val current = row.textFieldValue.text
@@ -322,11 +340,15 @@ private fun handleChanges(
             "E2EChanges",
             "block=${row.blockId} applied=no reason=stale current=${q(current)} base=${q(base)}"
         )
+        E2eEditorRegistry.noteStaleDrop()
+        resyncCm(row)
         return
     }
     val newText = applyChanges(current, event.changes)
     if (newText == current) {
         android.util.Log.i("E2EChanges", "block=${row.blockId} applied=no reason=noop")
+        E2eEditorRegistry.noteStaleDrop()
+        resyncCm(row)
         return
     }
     val caret = event.head.coerceIn(0, newText.length)
@@ -335,6 +357,25 @@ private fun handleChanges(
         "block=${row.blockId} applied=yes current=${q(current)} -> ${q(newText)}"
     )
     session.onInput(idx, TextFieldValue(newText, selection = TextRange(caret)))
+    // CM6 produced this text, so it is what CM holds. Without this the text
+    // effect would see a shadow that differs from its belief and push it
+    // straight back into CM6.
+    row.syncedWithCm = newText
+}
+
+/**
+ * Runs on Main after a change had to be dropped. A dropped change leaves CM6
+ * holding text this row will never publish, so push the row's text back and
+ * record that CM now holds it. Without this the two stay diverged forever:
+ * the text effect only fires when the row text changes, and a dropped event
+ * does not change it.
+ */
+private fun resyncCm(row: BlockRow) {
+    val wanted = row.textFieldValue.text
+    Cm.setText(row.blockId, wanted)
+    row.syncedWithCm = wanted
+    row.lastKnownText.set(wanted)
+    android.util.Log.i("E2EChanges", "block=${row.blockId} resync pushed=${q(wanted)}")
 }
 
 /** Runs on Main. `anchor`/`head` come from the CM key event. */

@@ -1,6 +1,10 @@
 # Android special menu
 
 Written 2026-11-29. The last check against the code was this session.
+Re-checked 2026-12-01: the title search is FTS5-backed now (parity with web's
+`search.rs` landed 2026-11-25), so any claim below that Android does not use
+FTS5 is stale. `Reads.searchPageTitles` uses `DbManager.searchFts5` for
+queries of three characters or more and a substring fallback below that.
 
 Partly shipped. Double-tap on a block opens an overlay, the keyword
 field accepts "link to existing page", the title picker searches page

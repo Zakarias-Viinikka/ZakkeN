@@ -2,7 +2,7 @@
 
 Context the Android app needs that it can't see from inside its own tree.
 
-STATUS 2026-11-13: everything from "What changed since the app was last touched" down is a dated changelog of the 2026-10-17..20 Rust-side changes, written in the present tense of that moment. Do not read it as current state. For current state read AI_READ_THIS.md and SHARED_MEMORY.md. Known-wrong statements below: "Logger.kt writes to Logcat only" (it writes to the logs table too), "LATEST points at V0" (it is V3), "Moving a block has no Rust implementation" (move_block exists in yrs, love_letter, the builder and the Kotlin executor), "Android should not build structural ops" (add/delete/move all exist), the logs table having details/details_type and new_log_row taking eight arguments (live: six, no details), and the "uncommitted_diffs" names (now client_love_letter). The e2e section describes two tests; there are now three (test_dev_checks). It also says popup logging is unconditional (it only happens when `BuildConfig.DEBUG`) and that removing the receiver breaks the harness silently (setup fails after a 20 s wait).
+STATUS 2026-12-01: everything from "What changed since the app was last touched" down is a dated changelog of the 2026-10-17..20 Rust-side changes, written in the present tense of that moment. Two of the known-wrong statements in the next paragraph have moved again since 2026-11-13: `SchemaVersion.LATEST` is now V6 (not V3), and the e2e harness is no longer the three-test Appium suite — the live one is the cross-client suite under `e2e_android_tests/tester/`, and the Appium suite lives in `manual_tests/`. Do not read it as current state. For current state read AI_READ_THIS.md and SHARED_MEMORY.md. Known-wrong statements below: "Logger.kt writes to Logcat only" (it writes to the logs table too), "LATEST points at V0" (it is V3), "Moving a block has no Rust implementation" (move_block exists in yrs, love_letter, the builder and the Kotlin executor), "Android should not build structural ops" (add/delete/move all exist), the logs table having details/details_type and new_log_row taking eight arguments (live: six, no details), and the "uncommitted_diffs" names (now client_love_letter). The e2e section describes two tests; there are now three (test_dev_checks). It also says popup logging is unconditional (it only happens when `BuildConfig.DEBUG`) and that removing the receiver breaks the harness silently (setup fails after a 20 s wait).
 Read this before making decisions about how Android should behave.
 Anything in here is a constraint, not a suggestion.
 
@@ -301,7 +301,9 @@ After making changes, update these where they have drifted:
 
 ## The e2e test harness (2026-10-17)
 
-An external Python/Appium test suite lives at `../e2e_android_tests/`. It is
+An external Python/Appium test suite lives at `../e2e_android_tests/manual_tests/`
+(the live cross-client suite is `../e2e_android_tests/tester/`, driven over
+adb with no Appium). The Appium suite is
 not part of the Android build. The runner is
 `/home/zakke/ProgStuff/ZakkeN/e2e_android_tests/run-ui-tests.sh`. It runs against the app already installed on a
 physical phone, over adb. It does not build or install the APK - the human

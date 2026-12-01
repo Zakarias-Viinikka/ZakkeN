@@ -10,18 +10,21 @@ Start with `AI_READ_THIS.md`. Everything else is grouped by purpose below. This 
 
 ## Reference
 
+- **APP_STARTUP_AND_SYNC_BOOT.md** — the one coroutine that gates everything at launch: db init, session id, the `needs_reconcile` gate, and how the server URL is chosen. Read before touching startup or sync.
+- **E2E_ACTION_SYSTEM.md** — the debug command bus's script runner: one broadcast runs a whole list of editor actions with in-app pacing, so a test can put two edits inside one batcher window. Read before writing or debugging anything that drives the editor from a test.
 - **INVENTED_ON_ANDROID.md** — every place Android does something the web side does not, or does it differently, with the reason and a pointer to the equivalent. If you design something without a web reference, add an entry here.
-- **MISSING_AND_STALE.md** — known gaps, known stale entries, and a trailing audit log of what has been checked against the code. Entries are snapshots; re-verify against the tree before acting on any entry.
+- **MISSING_AND_STALE.md** — known gaps, known stale entries, and a trailing audit log of what has been checked against the code. Entries are snapshots; re-verify against the tree before acting on any entry. Start with "2026-12-01 action system: open items" and the `helol` entry.
 - **SHARED_MEMORY.md** — the shared understanding of the yrs CRDT layer, including gotchas both web and Android rely on.
 - **OUTSIDE_ANDROID_APP.md** — what lives outside this repo (Rust crates, web) and must not be edited from here.
 
 ## How-to
 
-- **TESTING_ON_PC.md** — TODO. How to run JVM unit tests and the Android emulator, and what currently blocks both. Not started.
+- **TESTING_ON_PC.md** — how to get the app running on the emulator, what blocks `./gradlew test`, and the emulator setup for the cross-client e2e.
 
 ## Design
 
 - **UX_INTENT.md** — interaction rules (Enter, Backspace, arrows, delete, selection) that the editor implements, and why.
+- **CASCADE_AND_SCROLL.md** — how a page's blocks are physically placed: the physics engine, height measurement, ghosts, and scrolling to a block. All invisible in the UI, so not discoverable by looking.
 - **LAB_WISHES.md** — specs for lab experiments that may or may not reach production.
 
 ## Historical, do not follow instructions as if current
@@ -30,7 +33,9 @@ Start with `AI_READ_THIS.md`. Everything else is grouped by purpose below. This 
 
 ## Files that are not docs
 
-- `FORME.txt` — dev Logcat filter. Not part of the doc set.
+- `FORME.txt` — dev Logcat filter. Not part of the doc set. `tag:GlobalPopup`
+  has no level on purpose: an info popup fails an e2e step just as an error
+  one does. `tag:E2EChanges` is the editor's temporary instrumentation.
 
 ## Adding a doc
 

@@ -188,12 +188,16 @@ sends Request::Export (no payload) and the server does the folder work
 with the files it already has. Dispatched to
 allowed_requests/exp_and_import.rs::export_all_pages.
 
-Server side: clear_existing_import_folder() deletes and recreates
-export_temp/ relative to the server's launch dir, next to zakken.sqlite.
-get_all_page_ids reads every page through operations_pages::get_all_pages.
-Per page it writes export_temp/<page_id>.json, a JSON array of
-{ content, metadata, frac_index } blocks.
+Server side (2026-12-01: the whole path is built): clears export_temp/
+and export_temp.zip relative to the server's launch dir, reads every page
+through operations_pages::get_all_pages, unpacks each page's blob with
+get_blocks_for_page, and writes export_temp/<page_id>.json as a JSON array
+of { block_id, content, metadata, frac_index }. frac_index is the block's
+position in the decoded order. It then zips the folder, copies the zip into
+~/Downloads as zakken_export_<date>.zip, and deletes both temporaries.
 
-Not built: get_blocks_for_page, which is the blobbed_page to blocks
-unpacking, and the final step of zipping export_temp/ and returning the
-bytes.
+Two gaps remain, both in the file format rather than the plumbing:
+disabled pages are exported instead of skipped, and is_main_menu_page is
+not written at all, so import cannot restore which pages belong on the
+menu. Android's local import/export does both correctly; see
+`docs/import_export_plan.md`.

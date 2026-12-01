@@ -452,6 +452,27 @@ multiplier.
 - `test_004` still fails on the audit bugs (get_diff losing text,
   yrs panicking on non-ASCII). Those are the bugs, not the harness.
 
+## Update - 2026-12-01 (fast typing corrupts block text)
+
+`tests/test_010_typing_matrix.py` is the first test that types fast and
+presses Enter repeatedly. It fails, and that failure is a real app bug, not
+a harness problem: typing `hello` then Enter ten times with no pauses leaves
+blocks reading `Milkhello`, `helloh`, `elloh`, `elloh`, ... instead of ten
+`hello`s. The reading is that input arrives before the block or caret it
+targets exists.
+
+The write-up, including the Android equivalent and the decided direction (a
+per-page input queue that every intent goes through), is
+`docs/typing_corruption.md` at the repo root. The fix is not built; do not
+treat the current behaviour as correct.
+
+Two harness notes. The test uses `two_browser_stage` because the stage
+fixture is what closes the shared `page`, and it only types into Brave.
+`support/blocks.py::block_values` reads text through `cmBridge.getText`, so
+a run that passes here still proves only what CodeMirror holds — the local db
+read (`read_titles`) covers titles only, which is why the assertion is on
+block text in the DOM rather than on the db.
+
 ## Update - 2026-11-30 (web schema v3 migration test)
 
 The web client's schema versions live in

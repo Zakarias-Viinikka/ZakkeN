@@ -202,6 +202,11 @@ Not built: adopt, the automatic wipe on
 drift_solution = WipeSelfAndAdoptServer at login, and the picker for
 drift_solution = None.
 
+On Android, `enter_lonewolf` is a debug command only (the e2e harness uses
+it); no user-facing path exists. The recovery screen is reachable from the
+nav banner while Lonewolf / LonewolfAndOffline, and from the
+`needs_reconcile` banner after an import. Older text follows.
+
 On Android, entering lonewolf has no user-facing path at all yet. There
 is a debug-only broadcast receiver (`z.zndroid.debug.ENTER_LONEWOLF`)
 that flips the state and nothing else, built for the cross-client e2e

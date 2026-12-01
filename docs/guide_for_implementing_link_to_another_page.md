@@ -26,4 +26,11 @@ Open the page you want to link to. The address ends in `/MainContent/<page id>`.
 
 ## Status
 
-Built and compiles. Clicking a link in the browser has not been confirmed yet.
+Built. Click-to-navigate is not covered by a dedicated test yet: the web e2e
+suite covers block editing (`test_009_block_editing.py`) and opens pages by
+URL, never by clicking a `[[PageNav|...]]` link. Android mirrors the command
+list in `markdown_conversion/main_for_on_link_click/` and routes through the
+`onOpenPage` callback, not a global router.
+
+The autocomplete mismatch and the "wrong id" behaviour are still as described
+above. Both are listed under Open items in `docs/editor.md`.

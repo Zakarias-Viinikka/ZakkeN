@@ -18,6 +18,7 @@ The goal is to create a pro-grade block-based editor (similar to Notion or Obsid
 - The popup disappears if the user continues typing something else or clicks away.
 
 ### 3. Multi-Block Selection & Navigation
+- STATUS 2026-12-01: ViewPage now wraps the blocks in a `SelectionContainer`, so standard Android text selection and multi-block copy work. `ViewPage` is a `Column(verticalScroll)` holding the cascade column (see `CASCADE_AND_SCROLL.md`). Trail selection and edge scrolling are still Lab experiments and the Lab is still not mounted.
 - STATUS 2026-11-13: trail selection and edge scrolling are Lab experiments (`lab/experiments/selection`), not part of the production editor, and the Lab is not mounted in the app (`MainActivity` uses `MainContainer`, not `LabContainer`), so they cannot be reached at all. The selection experiment only draws a cyan trail and selects nothing; edge scrolling exists only in `ScrollExperiment` (a separate page of 100 dummy cards) and is connected to neither the selection overlay nor real blocks. There is no multi-block selection in production. Arrow-key block jumping is production.
 - **Trail Selection**: When in selection mode, dragging a finger across blocks leaves a visual "trail" (currently a cyan/magenta fading line). This is for selecting multiple blocks for batch operations.
 - **Edge Scrolling**: Dragging near the top or bottom 15% of the screen while in selection mode triggers auto-scrolling. This allows for multi-selecting across long documents without lifting the finger.
@@ -37,7 +38,7 @@ The goal is to create a pro-grade block-based editor (similar to Notion or Obsid
 
 ## 🛠️ Technical Underpinnings for UX
 - **No-Lag Persistence**: Character edits go through an ordered queue with a 500ms debounce. Consecutive edits to the same block are squashed before the transaction. Structural actions (split, merge, delete, move) go through the same queue, so they can't run ahead of pending text. The UI stays responsive because nothing waits on SQLite or yrs per keystroke.
-- **CRDT Stability**: Because we use Yrs, undo/redo and multi-device sync are robust, but the UX should hide that complexity. STATUS 2026-11-13: aspirational. There is no undo/redo in the app (the Lab's undo bar is a mock whose buttons do nothing) and no sync (see MISSING_AND_STALE.md).
+- **CRDT Stability**: Because we use Yrs, multi-device sync is robust, but the UX should hide that complexity. STATUS 2026-12-01: sync exists (connect, login, receive, apply, ack verified; the send path is still unverified, see `docs/android.md`). There is still no undo/redo: the Lab's undo bar is a mock whose buttons do nothing and the Lab is not mounted.
 - **Page disable is a hide, not a delete.** The nav row's "Delete" button removes the page from the menu without touching any data. Blocks, blob and outbox rows stay. The button label is frozen for the e2e harness and does not reflect the new meaning.
 
 ## Lab wishes (2026-11-20)

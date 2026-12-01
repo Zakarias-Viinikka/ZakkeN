@@ -4,7 +4,17 @@ Written 2026-11-30. A map, not a spec. Each test says what it asserts;
 each is a link target so `docs/` and `STORED_AI_CONTEXT.md` can point
 at one name instead of describing a test again.
 
-Status = last run 2026-11-30, on HEAD. Every test in the file passes.
+Status = last run 2026-12-01. Every test in the file passes except
+`test_010`, which is the finding described below.
+
+`test_010_typing_matrix.py::test_fast_typing_and_enter_keeps_every_block_exactly_the_word`
+is new and **fails**. Typing `hello` then Enter ten times with no pauses
+leaves `['Grocery list', 'Milkhello', ..., 'helloh', 'elloh', 'elloh', ...]`
+instead of ten `hello` blocks. It is the fast-typing corruption, written up
+in `docs/typing_corruption.md` at the repo root; a pass after the fix makes
+it a regression test.
+
+The status line below was the last full run before that.
 `expected fail` (unused now) marks a test whose job is to fail on a known
 audit bug until that bug is fixed.
 
@@ -35,6 +45,10 @@ the old bridge that `blocks.py` talks to. Both folders and the workspace
 `Cargo.lock` one level up are tracked now. The
 `e2e_android_tests/orchestrator` copy of the file had drifted much
 further (no path-dep walk at all) and is now identical.
+
+## Fast typing (2026-12-01)
+
+- `test_010_typing_matrix.py::test_fast_typing_and_enter_keeps_every_block_exactly_the_word` — types `hello` then Enter ten times into "Grocery list" with no pauses, then asserts ten blocks reading exactly `hello` and the seed blocks untouched. `FAILS`. The first `hello` appends into "Milk" (Enter did not split) and the rest come out as fragments. This is the fast-typing class; see `docs/typing_corruption.md`. It uses `two_browser_stage` because the stage fixture is what closes the shared `page`, but only types into Brave.
 
 ## Single-client harness
 

@@ -26,8 +26,10 @@ The server: workspace layout, protocol, delivery, drift, reconcile, export | doc
 Sync, drift versions, gating, lonewolf, reconnect, reconcile flow | docs/sync_and_drift.md
 The web client: crate split, db layer, batcher, page load, server link | docs/web_client.md
 The block editor: drag container, CodeMirror, caret, keys, special menu, links | docs/editor.md
+Fast typing corrupts block text on both clients (open, cause known on Android) | docs/typing_corruption.md
 Leptos signal, For and mutex traps | docs/leptos_traps.md
 Android | docs/android.md
+Driving the Android editor from an e2e test (debug command bus, step runner) | android_app/docs/E2E_ACTION_SYSTEM.md
 Build commands, cargo gotchas, committed artifacts | docs/build_and_environment.md
 Known bugs and gaps | docs/known_issues.md
 The full audit | docs/2026_10_31_cqrs_and_server_audit_findings.md

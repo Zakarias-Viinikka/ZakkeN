@@ -1,5 +1,10 @@
 # Cross-client Android E2E: how to continue
 
+> Superseded in part. Since this was written the debug command bus landed
+> with a step runner (`E2E_ACTION_SYSTEM.md`), contract is 2, and the editor
+> tests fail on the fast-typing corruption (`../../../docs/typing_corruption.md`).
+> The harness description below is still accurate; the test list is not.
+
 Written 2026-12-01, same day the work was paused. This file is the resume
 point. Read it, then `nov30android_plan.md` in this folder (the checklist),
 then `nov30_handoff_current.md` in the repo root (the older, still-accurate

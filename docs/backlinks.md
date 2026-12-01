@@ -7,10 +7,16 @@ The block text content inside pages is the sole source of truth. Links to other 
 [[PageNav|<target_page_id>]]
 
 ## Current Strategy: On-Demand Query
-To show backlinks for a page, query every_block_in_existence directly:
 
-    SELECT page_id, content FROM every_block_in_existence 
+Not built on either client. When it is, query every_block_in_existence
+directly for the link syntax, roughly:
+
+    SELECT page_id, content FROM every_block_in_existence
     WHERE content LIKE '%[[PageNav|' || :target_page_id || ']]%';
+
+The CRDT table that would have held this was removed on both sides in
+November 2026 (web commit `8ae8ab9b`; Android dropped it on the V4 -> V5
+migration), so there is no table to read and nothing writes backlinks.
 
 ### Why this approach
 - Zero sync overhead: Backlinks sync automatically because page content already syncs via Yrs and love letters.

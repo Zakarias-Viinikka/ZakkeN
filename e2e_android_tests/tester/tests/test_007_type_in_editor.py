@@ -3,28 +3,25 @@
 The test opens a page, finds its body block through the command bus, tells
 the app to focus that block's WebView, then types with `adb shell input
 text`. That goes through the IME into CM6, out as a `changes` event, through
-PageSession.onInput, the batcher, and into the mirror — the same path a
-person's typing takes. The assertion reads the mirror back through the bus,
-so it proves the edit reached the database, not just the screen.
+PageSession.onInput, the batcher, and into the mirror - the same path a
+person's typing takes.
 
-This is the first device test of the editor since `computeDiff` was removed
-and `getDiff` was called directly (2026-11-30). A failure here is a real
-finding about the editor, not about the harness. If focus works but the
-typed text never arrives, check `Cm.setSelection`/`focusKeepCaret` and the
-`pendingFocus` ordering in EditableBlock."""
+This is the real-keyboard counterpart of test_008's step-list runs. It has
+no settle sleep: `focus_block` answers only once the view and CM6 really
+hold focus, and `await_block_text` polls in-app. A failure here is a real
+finding about the editor, not about the harness.
 
-import time
+The loop matters: fast typing lands `helol` or `hlloe` in the mirror roughly
+one run in two, so a single iteration misses it half the time.
+
+STATUS 2026-12-01: written but never run, then known to fail on the same
+corruption. The cause is a redesign of the editor's text ownership, not a
+patch to this path; see `docs/typing_corruption.md` at the repo root."""
 
 from support import world
 from support.android import adb, logcat, ui
 
-# The batcher debounce is 500 ms. This budget is a poll ceiling for "did the
-# text reach the mirror", not a wait; measured edits land in well under 2 s.
-MIRROR_BUDGET_SECS = 6.0
-
-# `focus_block` posts to the WebView's UI thread; the IME needs the view to
-# actually hold focus before `input text` lands. Not measured, conservative.
-FOCUS_SETTLE_SECS = 0.5
+ROUNDS = 15
 
 
 def _nav_ready():
@@ -36,14 +33,20 @@ def _nav_ready():
 
 def _open_page(title):
     ui.tap_text(title)
-    deadline = time.time() + 5
-    while time.time() < deadline:
-        if not ui.text_present(ui.NEW_PAGE_BUTTON):
-            return
-        time.sleep(0.2)
-    raise AssertionError(
-        f"tapping {title!r} never left the nav. On screen: {ui.current_texts()[:20]}"
-    )
+    # The nav is gone once the page opens; the page itself is a blank editor.
+    if ui.text_present(ui.NEW_PAGE_BUTTON):
+        raise AssertionError(
+            f"tapping {title!r} never left the nav. On screen: {ui.current_texts()[:20]}"
+        )
+
+
+def _leave_page(android, page_id):
+    android.await_page_ready(page_id)
+    ui.tap_text("←")
+    if not ui.wait_text(ui.NEW_PAGE_BUTTON):
+        raise AssertionError(
+            f"leaving the page never reached the nav. On screen: {ui.current_texts()[:20]}"
+        )
 
 
 def _body_block(android, page_id):
@@ -54,35 +57,36 @@ def _body_block(android, page_id):
     return bodies[0]
 
 
-def _wait_for_block_text(android, page_id, block_id, wanted, budget=MIRROR_BUDGET_SECS):
-    deadline = time.time() + budget
-    last = None
-    while time.time() < deadline:
-        blocks = android.blocks(page_id)
-        last = next((b for b in blocks if b["block_id"] == block_id), None)
-        if last and last["text"] == wanted:
-            return
-        time.sleep(0.2)
-    raise AssertionError(
-        f"block {block_id} never held {wanted!r} in the mirror. Last read: {last}"
-    )
-
-
 def test_typing_reaches_the_mirror(web_app, android):
     world.reset_world(web_app, android)
     android.fresh_start()
     _nav_ready()
 
-    ui.create_page("AI typing one")
-    page_id = next(p["page_id"] for p in android.pages() if p["title"] == "AI typing one")
+    for round_index in range(ROUNDS):
+        title = f"AI typing {round_index}"
+        ui.create_page(title)
+        page_id = next(p["page_id"] for p in android.pages() if p["title"] == title)
 
-    _open_page("AI typing one")
-    body = _body_block(android, page_id)
+        _open_page(title)
+        android.await_page_ready(page_id)
+        body = _body_block(android, page_id)
 
-    android.focus_block(body["block_id"], offset=0)
-    time.sleep(FOCUS_SETTLE_SECS)
-    adb.shell('input text "hello"')
+        android.focus_block(body["block_id"], offset=0)
+        adb.shell('input text "hello"')
 
-    _wait_for_block_text(android, page_id, body["block_id"], "hello")
+        android.await_block_text(page_id, body["block_id"], "hello")
+
+        state = android.editor_state(page_id)
+        assert state["stale_drops"] == 0, (
+            f"round {round_index}: the editor dropped a change as stale, which loses "
+            f"typed text. State: {state}"
+        )
+        for row in state["rows"]:
+            assert row["shadow"] == row["cm"] == row["mirror"], (
+                f"round {round_index}: block {row['block_id']} diverged between "
+                f"Kotlin shadow, CM6 and the mirror: {row}"
+            )
+
+        _leave_page(android, page_id)
 
     assert not logcat.popups(), f"the app showed popups: {logcat.popups()[:3]}"

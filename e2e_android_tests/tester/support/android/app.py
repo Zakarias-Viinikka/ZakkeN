@@ -27,6 +27,17 @@ OVERRIDE_LINE_TIMEOUT_SECS = _default_secs()
 BUS_REPLY_TIMEOUT_SECS = _default_secs()
 REGISTRATION_TIMEOUT_SECS = _default_secs()
 
+# How often the reply file is checked. A per-command round trip is dominated
+# by adb, but a poll that waits a fifth of a second adds that much to every
+# command in a loop.
+REPLY_POLL_SECS = 0.05
+
+# Commands that run a whole script (or wait for the app to settle) in the app.
+# Their reply budget is the script's own length plus a settle, not one round
+# trip: each in-app step timeout is 2 s (E2eActionRunner) and the settle is up
+# to 8 s.
+_DEFAULT_STEPS_BUDGET_SECS = 20.0
+
 
 class CommandError(AssertionError):
     """The app answered ok:false, or did not answer at all."""
@@ -94,9 +105,14 @@ class AndroidApp:
 
     # ---- command bus -----------------------------------------------
 
-    def cmd(self, name, **args):
+    def cmd(self, name, _timeout=None, **args):
         """One adb round trip to the app. Raises CommandError on a
-        rejection, a missing reply, or a dead app process."""
+        rejection, a missing reply, or a dead app process.
+
+        `_timeout` overrides the reply-poll budget for this call only. It is
+        reserved and never sent to the app: the default 2 s assumes a single
+        cheap command, while run_steps and the await_* commands run a whole
+        script in-app and need their own budget."""
         request_id = uuid.uuid4().hex
         args_b64 = _b64({"args": args}) if args else ""
         extras = f"--es cmd {name} --es req {request_id}"
@@ -106,7 +122,7 @@ class AndroidApp:
             f"am broadcast -a {CONTRACT_ACTION} -p {adb.PACKAGE} {extras} >/dev/null",
             check=False,
         )
-        reply = self._wait_for_reply(request_id)
+        reply = self._wait_for_reply(request_id, _timeout)
         if not reply.get("ok"):
             raise CommandError(
                 name, reply.get("error", "unknown"), reply.get("detail", "")
@@ -150,6 +166,10 @@ class AndroidApp:
             "pages",
             "blocks",
             "focus_block",
+            "run_steps",
+            "await_page_ready",
+            "await_block_text",
+            "editor_state",
             "kv",
             "enter_lonewolf",
             "outbox",
@@ -174,12 +194,12 @@ class AndroidApp:
 
     def focus_block(self, block_id, offset=None):
         """Focus a block's editor so `adb shell input text` types into it.
-        `offset` places the caret first (UTF-16). Raises CommandError if the
-        block's page isn't open."""
+        `offset` places the caret first (UTF-16). Answers only once the view
+        and CM6 hold focus, so no settle sleep is needed before typing."""
         args = {"block_id": block_id}
         if offset is not None:
             args["offset"] = int(offset)
-        return self.cmd("focus_block", **args)
+        return self.cmd("focus_block", _timeout=_DEFAULT_STEPS_BUDGET_SECS, **args)
 
     def enter_lonewolf(self):
         return self.cmd("enter_lonewolf").get("state")
@@ -193,8 +213,41 @@ class AndroidApp:
     def outbox_size(self):
         return self.cmd("outbox").get("unsent_letters")
 
-    def edit(self, block_id, ops, interval_ms=30):
-        return self.cmd("edit", block_id=block_id, ops=ops, interval_ms=interval_ms)
+    # ---- action system ----------------------------------------------
+    # One broadcast carries a whole step list and the app paces it. Steps are
+    # plain dicts; the builders at the bottom of this file keep tests
+    # readable. Block addressing is "row" (index into the live rows: 0 =
+    # title, 1 = first body, -1 = last) or "id" (a literal block id).
+
+    def run_steps(self, steps, page_id, pace="burst", settle=True, _timeout=None):
+        if _timeout is None:
+            _timeout = _steps_budget(steps)
+        return self.cmd(
+            "run_steps",
+            _timeout=_timeout,
+            page_id=page_id,
+            steps=list(steps),
+            pace=pace,
+            settle=settle,
+        )
+
+    def await_page_ready(self, page_id, _timeout=None):
+        if _timeout is None:
+            _timeout = _DEFAULT_STEPS_BUDGET_SECS
+        return self.cmd("await_page_ready", _timeout=_timeout, page_id=page_id)
+
+    def await_block_text(self, page_id, block_id, text, timeout_ms=None, _timeout=None):
+        if _timeout is None:
+            _timeout = _DEFAULT_STEPS_BUDGET_SECS
+        args = {"page_id": page_id, "block_id": block_id, "text": text}
+        if timeout_ms is not None:
+            args["timeout_ms"] = int(timeout_ms)
+        return self.cmd("await_block_text", _timeout=_timeout, **args)
+
+    def editor_state(self, page_id, _timeout=None):
+        if _timeout is None:
+            _timeout = _DEFAULT_STEPS_BUDGET_SECS
+        return self.cmd("editor_state", _timeout=_timeout, page_id=page_id)
 
     def leave_lonewolf_via_reconcile(self):
         pytest.xfail(
@@ -244,9 +297,11 @@ class AndroidApp:
             f"this run's server. It may have fallen back to the dev server. {detail}"
         )
 
-    def _wait_for_reply(self, request_id):
+    def _wait_for_reply(self, request_id, timeout=None):
+        if timeout is None:
+            timeout = BUS_REPLY_TIMEOUT_SECS
         path = f"{OUT_DIR}/{request_id}.json"
-        deadline = time.time() + BUS_REPLY_TIMEOUT_SECS
+        deadline = time.time() + timeout
         while time.time() < deadline:
             raw = adb.run_as(f"cat {path} && rm -f {path}", check=False)
             if raw.startswith("{"):
@@ -256,12 +311,68 @@ class AndroidApp:
                     raise AssertionError(
                         f"the app's reply for {request_id} is not valid JSON: {e}. Raw: {raw[:400]}"
                     )
-            time.sleep(0.2)
+            time.sleep(REPLY_POLL_SECS)
         alive = adb.shell(f"pidof {adb.PACKAGE}", check=False)
         raise AssertionError(
-            f"no reply to android command {request_id} within {BUS_REPLY_TIMEOUT_SECS}s "
+            f"no reply to android command {request_id} within {timeout}s "
             f"(app process {'alive' if alive else 'dead'})."
         )
+
+
+# ---- step builders ---------------------------------------------------
+
+
+def type_step(text, gap_ms=0, row=None, block_id=None):
+    step = {"op": "type", "text": text}
+    if gap_ms:
+        step["gap_ms"] = int(gap_ms)
+    return _with_block(step, row, block_id)
+
+
+def key_step(key, row=None, block_id=None):
+    return _with_block({"op": "key", "key": key}, row, block_id)
+
+
+def caret_step(offset, row=None, block_id=None):
+    return _with_block({"op": "caret", "offset": int(offset)}, row, block_id)
+
+
+def clear_step(row=None, block_id=None):
+    return _with_block({"op": "clear"}, row, block_id)
+
+
+def delete_block_step(row):
+    return {"op": "delete_block", "row": int(row)}
+
+
+def move_up_step(row):
+    return {"op": "move_up", "row": int(row)}
+
+
+def move_down_step(row):
+    return {"op": "move_down", "row": int(row)}
+
+
+def pause_step(ms):
+    return {"op": "pause", "ms": int(ms)}
+
+
+def _with_block(step, row, block_id):
+    if block_id is not None:
+        step["id"] = block_id
+    elif row is not None:
+        step["row"] = int(row)
+    else:
+        raise ValueError("a step needs row= or block_id=")
+    return step
+
+
+def _steps_budget(steps):
+    total = _DEFAULT_STEPS_BUDGET_SECS
+    for step in steps:
+        if step.get("op") == "pause":
+            total += step.get("ms", 0) / 1000.0
+    return total
 
 
 CONTRACT_ACTION = "z.zndroid.debug.E2E"

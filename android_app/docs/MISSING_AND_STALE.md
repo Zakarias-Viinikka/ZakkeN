@@ -12,6 +12,8 @@ Works end-to-end (first run against a live server, 2026-11-15): connect, login, 
 
 Exists but not yet exercised: send path (Android edit → server), two-client visibility (Android edit → web, web edit → Android), drift/reconcile flow end-to-end, `wipe_dataset` end-to-end, `TheDriftVersionChanged` push handling.
 
+(In the receive direction, the cross-client suite has since covered receiving pushed pages on a connected and empty client, pages created after it connected, and surviving a server wipe with reset and re-register. Nothing exercises Android→server→web yet, so the send path is still the untested half.)
+
 Now exists: recovery UI (`MainPages/RecoveryPage.kt` + `sync/.../Recovery.kt`). Reconcile UI (server-wins on conflict). Wipe-self-and-adopt-server. Debug-only wipe-server on the recovery screen. `NavPage` conn-status banner (shows only on Lonewolf / LonewolfAndOffline, with a "Fix" button to `RecoveryPage`; not shown when Connected, so the recovery screen is unreachable from a healthy client — that's a known gap). `menuTick` observer on `NavPage`. ViewPage remote-edit merge via `editor/OpenPageRegistry.kt` (a letter for an open page merges into the live doc rather than being deferred).
 
 The old "## Android has no server interaction" section below is historical. It describes what was missing before 2026-11-15 and should not be read as current state.
@@ -392,39 +394,68 @@ Not verified on device since the swap; compile-only. Editor actions to check aft
 
 Everything described here is uncommitted in the working tree.
 
-### `helol` — fast typing can scramble the mirror (OPEN, cause not found)
+### `helol` — fast typing can scramble the mirror (CAUSE FOUND 2026-12-01, not fixed)
 
 Reproducer: open a page on the emulator, focus its body block, then
-`adb shell input text "hello"`. One run out of two stored `helol` instead of
-`hello` in `every_block_in_existence.content`. Not consistent, so it is a
-race.
+`adb shell input text "hello"`. Measured 2026-12-01: 3 of 5 runs stored
+`helol`, one stored `hlloe`, two stored `hello`. The in-app action runner
+(`run_steps`, no IME) reproduces a worse variant: one block ends up holding
+`hellohellohello` and the blocks after it hold fragments.
 
-Ruled out by the temporary `E2EChanges` log lines: the CodeMirror side. All
-five change events arrived in order — `(0,0,"h")`, `(1,1,"e")`, `(2,2,"l")`,
-`(3,3,"l")`, `(4,4,"o")` — and `applyChanges` produced `h`, `he`, `hel`,
-`hell`, `hello` on the JS thread each time.
+Cause, found 2026-12-01 from the `E2EChanges` log. The full write-up,
+including the trace and the web equivalent, is `docs/typing_corruption.md`
+at the repo root. In short: two copies of every block's text exist (the
+CodeMirror document and `BlockRow`'s shadow plus `lastKnownText`), the
+shadow lags during a burst, and `LaunchedEffect(row.textFieldValue.text)`
+pushes the lagging shadow into CodeMirror with `Cm.setText` while also
+rewinding `lastKnownText`. The next change event is then diffed against a
+document that no longer exists and dropped as stale, and CodeMirror's
+document is overwritten with older text.
 
-Suspects, none confirmed:
+A partial fix was tried and removed: `BlockRow.syncedWithCm`, a guard that
+skips the push when the shadow came from CodeMirror, and a resync on every
+dropped change. It cut the drops but the corruption remained
+(`test_008` still failed, last with `stale_drops=2`). Not in the tree.
 
-- `EditableBlock.kt`'s `CmEvent.Changes` handler advances `lastKnownText` on
-  the WebView JS thread immediately, then launches `handleChanges` on Main.
-  `handleChanges` re-reads `row.textFieldValue.text` and returns early when
-  it does not equal the captured `base`. A second event arriving before the
-  first Main commit can make that guard drop a real event, leaving the row
-  shadow and `lastKnownText` out of step; the next `getDiff` is then computed
-  against old text the boss no longer has.
-- `LaunchedEffect(row.textFieldValue.text)` calls `Cm.setText` with the row's
-  shadow. Mid-burst it can push a stale shadow back into CodeMirror.
-  `setText` is `fromRust`-annotated and does not echo, but it still moves the
-  document.
+Ruled out: the CodeMirror side (every event arrived in order and
+`applyChanges` produced the right strings on the JS thread), and
+`text_diff` (the corrupt strings were already corrupt in the Kotlin shadow
+before any diff was computed).
 
-The `E2EChanges` `Log.i` lines in `EditableBlock.kt` are temporary, kept to
-chase this. Remove them once the cause is known.
+The fix is not a patch to the current shape. It is one owner for the text;
+see `docs/typing_corruption.md` for the direction and the web queue plan.
 
-### `focus_block` replies before the WebView has focus
+The `E2EChanges` `Log.i` lines in `EditableBlock.kt`, the return value from
+`setText` in `cm.kt` and `editor.js`, and the `onEnter` line in
+`PageSession.onEnter` are all temporary and kept until the fix lands.
 
-`E2eReceiver`'s `focus_block` posts `requestFocus` to the WebView and answers
-straight away. The IME needs the view to actually hold focus before typed text
-lands, so `test_007_type_in_editor.py` sleeps `FOCUS_SETTLE_SECS = 0.5`
-between the command and `adb shell input text`. That sleep is a workaround;
-the fix belongs inside the command, replying only once `webView.hasFocus()`.
+### `focus_block` replies before the WebView has focus — FIXED 2026-12-01
+
+Was: `E2eReceiver`'s `focus_block` posted `requestFocus` to the WebView and
+answered straight away, so `test_007` slept `FOCUS_SETTLE_SECS = 0.5` before
+`adb shell input text`. Now `E2eActionRunner.focusBlock` sets the selection,
+focuses CM6, requests Android focus, and answers only once both
+`webView.hasFocus()` and `cmBridge.hasFocus(id)` are true (polling every
+10 ms, 2 s budget, `ok:false code:"not_ready"` on timeout). The sleep is gone
+from `test_007`, which is now a fifteen-round loop.
+
+## 2026-12-01 action system: open items
+
+The action system itself is described in `E2E_ACTION_SYSTEM.md`. What is
+unfinished about it:
+
+- `test_006_command_bus.py` was updated for contract 2 and the new command
+  list but has not been rerun since.
+- The rewritten `test_007` (fifteen rounds, real IME, `await_block_text`,
+  `editor_state` convergence, no sleeps) has never been run.
+- The full suite has not been run since the action system landed.
+- `E2eActionRunner.settleBudgetMs()` is dead code and `resetCounters()` is
+  never called.
+- The `noop` branch in `EditableBlock.handleChanges` now calls
+  `noteStaleDrop()`. A duplicate change event from CodeMirror is legitimate
+  and will trip it, which makes `stale_drops == 0` a bad assertion. Decide
+  whether "a change that changed nothing" is a drop at all.
+- Only the typing matrix exists of the test plan. Backspace squash, Enter
+  mid-text, Delete, Move, the combined run, the debounce-boundary run and a
+  menu-path test are unwritten, and the matrix does not cover Enter into an
+  empty block (`keys.kt` routes that through `EnterWithoutSplit`).

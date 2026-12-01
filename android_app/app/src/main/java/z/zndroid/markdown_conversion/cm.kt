@@ -102,9 +102,71 @@ object Cm {
 
     fun isReady(id: String): Boolean = synchronized(pendingOps) { readyIds.contains(id) }
 
-    fun setText(id: String, text: String) {
+    /**
+     * Whether [id] has a WebView at all. A call for an id with no editor is
+     * dropped silently (there is nothing to queue it on), so anything that
+     * drives a block that was created a moment ago must wait for this first.
+     */
+    fun hasEditor(id: String): Boolean = webViews.containsKey(id)
+
+    /**
+     * Push [text] into CM6 as a minimal change.
+     * [onDone] receives CM6's own report of what the push did (JSON: document
+     * and selection before and after, or "same" / "no-editor"). That report is
+     * TEMPORARY instrumentation for the "helol" echo-race hunt; callers that
+     * don't care pass nothing and it is discarded.
+     */
+    fun setText(id: String, text: String, onDone: (String) -> Unit = {}) {
         withReady(id) { webView ->
-            webView.evaluateJavascript("cmBridge.setText(${jsonQuote(id)}, ${jsonQuote(text)})", null)
+            webView.evaluateJavascript("cmBridge.setText(${jsonQuote(id)}, ${jsonQuote(text)})") { raw ->
+                runCatching { onDone(unquoteJsString(raw)) }
+            }
+        }
+    }
+
+    // ---- test-driving hooks --------------------------------------------
+    // Used by the Android debug action runner (e2e_android_tests). They make
+    // CM6 produce ordinary user transactions, so every downstream path
+    // (updateListener -> "changes" -> Kotlin) sees exactly what a real
+    // keypress would produce. Release builds still carry them; the entry
+    // points that call them live in src/debug.
+    //
+    // The callbacks fire once the op has actually run, so a runner can await
+    // it instead of sleeping.
+
+    /** Insert [text] at the caret, one CM transaction per code point. */
+    fun userType(id: String, text: String, onDone: (Int) -> Unit = {}) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript("cmBridge.userType(${jsonQuote(id)}, ${jsonQuote(text)})") { raw ->
+                runCatching { onDone(raw?.trim()?.toIntOrNull() ?: 0) }
+            }
+        }
+    }
+
+    /** Run [key] through CM6's own keymap chain. [onDone] gets whether it was handled. */
+    fun userKey(id: String, key: String, onDone: (Boolean) -> Unit = {}) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript("cmBridge.userKey(${jsonQuote(id)}, ${jsonQuote(key)})") { raw ->
+                runCatching { onDone(raw?.trim() == "true") }
+            }
+        }
+    }
+
+    /** Replace the whole document through an ordinary user transaction. */
+    fun userClear(id: String, onDone: (Boolean) -> Unit = {}) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript("cmBridge.userClear(${jsonQuote(id)})") { raw ->
+                runCatching { onDone(raw?.trim() == "true") }
+            }
+        }
+    }
+
+    /** Whether CM6's editor for [id] currently has DOM focus. */
+    fun hasFocus(id: String, onDone: (Boolean) -> Unit) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript("cmBridge.hasFocus(${jsonQuote(id)})") { raw ->
+                runCatching { onDone(raw?.trim() == "true") }
+            }
         }
     }
 
@@ -237,6 +299,16 @@ object Cm {
     }
 
     private fun jsonQuote(s: String): String = JSONObject.quote(s)
+
+    /**
+     * `evaluateJavascript` hands back a JSON literal. A JS string arrives as
+     * `"..."` with escapes; `null` arrives as the text `null`. Undo the outer
+     * quoting so callers see the string itself.
+     */
+    private fun unquoteJsString(raw: String?): String {
+        if (raw == null || raw == "null") return ""
+        return runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull() ?: raw
+    }
 
     /**
      * One instance per WebView. Dispatches JS-emitted events back to the caller's

@@ -8,6 +8,12 @@ The findings themselves are kept as written. They describe the code as it was on
 
 Findings list, not a plan. No fixes proposed except where one clause points at the cause. First-person "I" below refers to the audit AI, not the human. Items marked "guess" are in code not shown to the audit.
 
+## Status, 2026-12-01
+
+The remaining items here are unrelated to the current editor work. The
+fast-typing corruption is not on this list and is not an audit finding;
+it is written up in `docs/typing_corruption.md`.
+
 ## Status, 2026-11-30
 
 Everything on the priority shortlist and most of the third pass is closed.

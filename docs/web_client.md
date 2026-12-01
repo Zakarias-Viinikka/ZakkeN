@@ -1,7 +1,8 @@
 # Web client
 
 Written 2026-11-29 from the docs it replaces. The last real check
-against the code was 2026-11-14. Treat it as possibly stale.
+against the code was 2026-11-14. Touched 2026-12-01 for the fast-typing
+corruption note under "Markdown and the editor".
 
 The block UI - drag container, CodeMirror editor, caret, special menu -
 is in editor.md. Sync states and drift are in sync_and_drift.md.
@@ -162,4 +163,10 @@ deleting and reinserting.
 
 ## Markdown and the editor
 
-All in editor.md.
+All in editor.md, except one thing worth saying here: fast typing plus
+Enter corrupts block text on web the same way it does on Android, though
+by a different mechanism (Android's is a second copy of the text being
+pushed back into CodeMirror; web's is input arriving before the block or
+caret it targets exists). The direction decided 2026-12-01 is a per-page
+input queue that every keystroke, key and caret move goes through. See
+`docs/typing_corruption.md`.

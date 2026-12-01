@@ -34,4 +34,14 @@ A struct created in main owns the load path and is passed around. Callers talk t
 
 ## status
 
-Design decided. Not built.
+Built in outline, not finished. `PageLoadState` exists with Loading,
+PreloadLoaded(usize), Loaded, Online, Offline and LoadFailed, and
+`page_loading_logic.rs` walks preload -> offline -> server through two
+effects. `preload_pages` is a stub: it seeds an empty
+`preload_response` with `Some(Vec::new())`, so the page always goes
+straight to `PreloadLoaded(0)` and there is no predictive loader yet. The
+fallback is meant to disappear when one lands.
+
+Android has none of this. A page load is one read of the local mirror plus
+a boss built from the local blob; the server is involved only through the
+receive path. Do not assume the three-stage load on the Android side.

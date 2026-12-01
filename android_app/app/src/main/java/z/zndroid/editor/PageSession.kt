@@ -24,6 +24,23 @@ class BlockRow(
 ) {
     var textFieldValue by mutableStateOf(TextFieldValue(initialText))
 
+    /**
+     * The text CM6 is known to hold (or be about to hold) at the last sync
+     * point. EditableBlock only pushes to CM when [textFieldValue] differs
+     * from this, which is what stops a keyboard edit - already applied by
+     * CM6 - from being echoed back into CM6 with a stale shadow. Maintained
+     * on Main by EditableBlock; see its text effect and handleChanges.
+     */
+    var syncedWithCm: String = initialText
+
+    /**
+     * Text CM6 holds as of the last change event, read on the WebView's JS
+     * thread the instant an event fires (Compose state would be a frame
+     * behind). An AtomicReference because that thread writes it while Main
+     * reads and, on a resync, rewrites it.
+     */
+    val lastKnownText = java.util.concurrent.atomic.AtomicReference(initialText)
+
     /** Bumped when the user types the first character into an empty body block. EditableBlock plays the indent transition on change. */
     var indentGen by mutableIntStateOf(0)
 
@@ -91,6 +108,11 @@ class PageSession(
         val row = rows[rowIndex]
         val text = row.textFieldValue.text
         val cursor = cursorPos.coerceIn(0, text.length)
+        android.util.Log.i(
+            "E2EChanges",
+            "onEnter block=${row.blockId} shadow=\"$text\" cmCursor=$cursorPos " +
+                "usedCursor=$cursor"
+        )
         val head = text.substring(0, cursor)
         val tail = text.substring(cursor)
 
@@ -341,6 +363,9 @@ class PageSession(
     fun clearPendingFocus() {
         pendingFocus.value = null
     }
+
+    /** True when nothing is queued and no flush is writing. */
+    fun isIdle(): Boolean = !batcher.hasPending()
 
     suspend fun flush(): Result<Unit> = batcher.flush()
 

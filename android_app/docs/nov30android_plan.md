@@ -11,6 +11,11 @@ choke point, and the app talks back over a single debug broadcast "command bus"
 described in `e2e_android_tests/CONTRACT.md`. Handoff Decision 1 (in-tree,
 opt-in) is therefore dead; Decision 2 (URL override) is implemented and stays.
 
+> Written 2026-11-30, before the debug command bus existed. Where this file
+> and `nov30_detailed_instructions_on_how_to_continue_work.md` disagree, the
+> latter is newer. The editor tests named here now fail on a different bug;
+> see `../../../docs/typing_corruption.md`.
+
 ## Ground rules to obey at all times
 
 - Every adb call carries `-s emulator-5554`. The human's wireless phone may be
@@ -90,13 +95,25 @@ Findings worth knowing:
   wait.
 
 ### 4. Command bus + CONTRACT + tests 005-011
-- [ ] `CONTRACT.md` written exactly as specified
-- [ ] `support/android/bus.py`: one adb call per command, base64 JSON args, req uuid, poll for reply
-- [ ] `app.py` command wrappers + `require()` with `pytest.skip` (strict mode env)
-- [ ] test_000 hard rules + capability report
-- [ ] test_005 live Android sees a wipe
-- [ ] test_006 state-dump conformance
-- [ ] test_007 enter_lonewolf (#2)
+- [x] The command bus, but not as planned here: there is no `CONTRACT.md`
+  and no `support/android/bus.py`. The receiver lives in
+  `app/src/debug/java/z/zndroid/E2eReceiver.kt`, its contract is the
+  `ping` reply, and the client wrappers are in
+  `support/android/app.py`. Reference:
+  `android_app/docs/E2E_ACTION_SYSTEM.md` and the "E2E command bus" section
+  of `AI_READ_THIS.md`.
+- [x] `app.py` command wrappers + `require()` with `pytest.skip` (strict
+  mode env `E2E_STRICT_CAPS=1`)
+- [x] test_000 hard rules + capability report
+- [x] test_006 state-dump conformance (`tester/tests/test_006_command_bus.py`,
+  passes)
+- [x] An action system the plan did not anticipate: `run_steps` runs a whole
+  script of editor actions in one broadcast, because per-broadcast latency
+  cannot put two edits inside one 500 ms batcher window. It carries
+  `await_page_ready`, `await_block_text` and `editor_state` too.
+- [ ] test_007 enter_lonewolf (#2) — the number now belongs to the typing
+  test; enter_lonewolf is covered by `android.enter_lonewolf()` in the bus
+  but has no test of its own.
 - [ ] test_008 fresh client no lonewolf (#11)
 - [ ] test_009 popup once (#10)
 - [ ] test_010 deferred #4/#5/#6/#7 (xfail at the missing hook), #8 xfail(strict=False)

@@ -79,10 +79,25 @@ and that batching is the reference for anywhere else that might need
 streaming later. `GetAllYrsPages` still returns everything in one
 reply, and was called out as the other place with the same problem.
 
+## Android differs on purpose
+
+Android import/export is local-only and does not use the server
+(2026-11-30). It writes and reads one JSON file on the device through the
+Storage Access Framework, in `android_app/app/src/main/java/z/zndroid/
+importexport/`. It has the two fixes this file lists as outstanding for the
+web export: disabled pages are skipped, and `is_main_menu_page` is
+written. Import rebuilds each page from frozen blocks, which is a new yrs
+lineage, so it ends gated in `NeedsReconcile` and the user must reconcile
+back. Import refuses to run while a page is open. Debug-only route.
+
+That makes Android a useful reference for the web side's two fixes, not a
+second plan.
+
 ## What is not built
 
-- is_main_menu_page in the export file, which unblocks import.
-- Skipping disabled pages on export.
+- is_main_menu_page in the export file, which unblocks import. (Android
+  already does this; web does not.)
+- Skipping disabled pages on export. (Same.)
 - Lonewolf on import failure.
 - A proper error variant for server refusals during import.
 - A test that import and export hold up with a lot of pages.

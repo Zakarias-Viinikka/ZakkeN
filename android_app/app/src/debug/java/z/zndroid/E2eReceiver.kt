@@ -21,8 +21,6 @@ import uniffi.protocol.SelectArguments
 import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.db.reads.getMenuPages
 import z.zndroid.db.reads.getPageIsDisabled
-import z.zndroid.editor.E2eEditorRegistry
-import z.zndroid.markdown_conversion.Cm
 import z.zndroid.sync.owner_of_interacting_with_server.ConnState
 import z.zndroid.sync.owner_of_interacting_with_server.connState
 import z.zndroid.sync.owner_of_interacting_with_server.setConnState
@@ -63,6 +61,12 @@ class E2eReceiver : BroadcastReceiver() {
         val args = decodeArgs(intent.getStringExtra(EXTRA_ARGS_B64))
         val outDir = File(context.filesDir, OUT_DIR).apply { mkdirs() }
         val pending = goAsync()
+        // Commands that run a whole step list (or wait for the app to settle)
+        // can take seconds. Holding the broadcast open that long risks the
+        // broadcast watchdog, so for those the reply is written by the
+        // coroutine and the broadcast is finished immediately. The tester
+        // polls for the reply file either way.
+        val finishesEarly = cmd in LONG_COMMANDS
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             val reply = try {
                 runCommand(cmd, args)
@@ -74,8 +78,9 @@ class E2eReceiver : BroadcastReceiver() {
             }
             writeReply(outDir, req, reply)
             Log.i(TAG, "E2E cmd=$cmd req=$req ok=${reply.optBoolean("ok", false)}")
-            pending.finish()
+            if (!finishesEarly) pending.finish()
         }
+        if (finishesEarly) pending.finish()
     }
 
     private suspend fun runCommand(cmd: String, args: JSONObject): JSONObject = when (cmd) {
@@ -123,21 +128,15 @@ class E2eReceiver : BroadcastReceiver() {
             success(JSONObject().put("blocks", out))
         }
 
-        "focus_block" -> {
-            val blockId = requireString(args, "block_id")
-            val webView = E2eEditorRegistry.find(blockId)
-                ?: throw CommandFailure(
-                    "editor_not_open",
-                    "block $blockId has no live editor; is its page open?"
-                )
-            val offset = args.optInt("offset", -1)
-            if (offset >= 0) Cm.setSelection(blockId, offset, offset)
-            webView.post {
-                webView.requestFocus()
-                webView.requestFocusFromTouch()
-            }
-            success(JSONObject().put("focused", true))
-        }
+        // Replies only once the editor really holds focus, so a tester can
+        // type straight after it without a settle sleep.
+        "focus_block" -> success(E2eActionRunner.focusBlock(args))
+
+        // The action system: one broadcast, many steps, in-app pacing.
+        "run_steps" -> success(E2eActionRunner.runSteps(args))
+        "await_page_ready" -> success(E2eActionRunner.awaitPageReady(args))
+        "await_block_text" -> success(E2eActionRunner.awaitBlockText(args))
+        "editor_state" -> success(E2eActionRunner.editorState(args))
 
         "kv" -> {
             ready()
@@ -254,7 +253,7 @@ class E2eReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "E2E"
-        private const val CONTRACT = 1
+        private const val CONTRACT = 2
         private const val OUT_DIR = "e2e_out"
 
         const val ACTION_E2E = "z.zndroid.debug.E2E"
@@ -269,9 +268,22 @@ class E2eReceiver : BroadcastReceiver() {
             "pages",
             "blocks",
             "focus_block",
+            "run_steps",
+            "await_page_ready",
+            "await_block_text",
+            "editor_state",
             "kv",
             "enter_lonewolf",
             "outbox",
+        )
+
+        /** Commands that answer asynchronously; see onReceive. */
+        private val LONG_COMMANDS = setOf(
+            "run_steps",
+            "await_page_ready",
+            "await_block_text",
+            "editor_state",
+            "focus_block",
         )
     }
 }

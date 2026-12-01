@@ -36,6 +36,7 @@ SOURCES=(
     "$ZAKKEN/text_diff/android_output_folder/kotlin/rustlib/text_diff/text_diff.kt"
     "$ZAKKEN/cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/android_output/kotlin/rustlib/data_builder_for_operations_that_need_to_be_correct/data_builder_for_operations_that_need_to_be_correct.kt"
     "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/kotlin/rustlib/server_link/server_link.kt"
+    "$ZAKKEN/cqrs_state_synchronization/web_interface/markdown_web_output/cm_bridge.js"
     "$ZAKKEN/android_app/rapier2d_wrapper/android_output/jniLibs/arm64-v8a/librapier2d_wrapper.so"
 )
 
@@ -97,6 +98,7 @@ capture_hash "$KOTLIN_DEST/rustlib/love_letter/love_letter.kt"
 capture_hash "$KOTLIN_DEST/rustlib/text_diff/text_diff.kt"
 capture_hash "$KOTLIN_DEST/rustlib/data_builder_for_operations_that_need_to_be_correct/data_builder_for_operations_that_need_to_be_correct.kt"
 capture_hash "$KOTLIN_DEST/rustlib/server_link/server_link.kt"
+capture_hash "app/src/main/assets/markdown_web_output/cm_bridge.js"
 
 # -- Clear old versions --
 rm -rf "$KOTLIN_DEST/com/z_db/android_mascot"
@@ -185,6 +187,11 @@ sed -i 's/uniffi\.text_diff/rustlib.text_diff/g' \
 
 copy_file "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/kotlin/rustlib/server_link/server_link.kt" \
           "$KOTLIN_DEST/rustlib/server_link/server_link.kt"
+
+# -- CM6 JS bundle (markdown_js/src/editor.js, built by rebuild_markdown.sh) --
+mkdir -p "app/src/main/assets/markdown_web_output"
+copy_file "$ZAKKEN/cqrs_state_synchronization/web_interface/markdown_web_output/cm_bridge.js" \
+          "app/src/main/assets/markdown_web_output/cm_bridge.js"
 
 # -- Change detection --
 for file in "${FILES_TO_CHECK[@]}"; do

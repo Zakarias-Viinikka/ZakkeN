@@ -138,6 +138,18 @@ Do: log in.
 
 Assert: no lonewolf. The server's version gets stored as the client's.
 
+## 12. Fast typing across blocks (WRITTEN 2026-12-01, FAILS)
+
+`tests/test_010_typing_matrix.py`. Types `hello` then Enter, ten times, with
+no pauses, into "Grocery list". Expected: ten blocks reading exactly `hello`
+plus the untouched seed blocks. Actual, as of 2026-12-01: the first `hello`
+appends into `Milk` (Enter did not split), then fragments and re-inserted
+characters spread across the following blocks.
+
+This is the fast-typing class, not a known audit bug. The write-up is
+`docs/typing_corruption.md`. A test that starts failing again after the fix
+is a regression, so leave it in the suite.
+
 ## Skipped / not written
 
 - Reload reliability (the "reload 15 times" test). Catching reload flakiness

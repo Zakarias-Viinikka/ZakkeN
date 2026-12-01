@@ -23,9 +23,19 @@ def test_ping_lists_the_commands_this_build_has(web_app, android):
 
     data = android.cmd("ping")
 
-    assert data["contract"] == 1, f"unexpected contract number: {data}"
+    assert data["contract"] == 2, f"unexpected contract number: {data}"
     commands = data["commands"]
-    for name in ("ping", "pages", "blocks", "focus_block", "kv"):
+    for name in (
+        "ping",
+        "pages",
+        "blocks",
+        "focus_block",
+        "run_steps",
+        "await_page_ready",
+        "await_block_text",
+        "editor_state",
+        "kv",
+    ):
         assert name in commands, f"ping does not list {name!r}. Reported: {commands}"
 
 

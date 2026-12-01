@@ -1,7 +1,7 @@
 # Android
 
 Written 2026-11-29. The last real check against the code was
-2026-11-30. The full detail lives in android_app/docs/ - AI_READ_THIS.md
+2026-12-01. The full detail lives in android_app/docs/ - AI_READ_THIS.md
 is the long one, MISSING_AND_STALE.md is the honest one. This file only
 says what Android is, where it stands, and where to look.
 
@@ -18,9 +18,11 @@ com.z_db.android_mascot, uniffi.protocol and rustlib.*.
 
 ## Where it stands
 
-It is stale relative to web. The docs describe intent that is still
-worth reading (block editing, mobile-first, buffered edits, a lab for UX
-experiments), but they are not a picture of current state.
+It is behind web on the editor: the two clients own a block's text
+differently, and Android's shape is the one that corrupts under fast typing
+(see Editing, below). Elsewhere it is the second target every shared crate
+must keep building for, and the cross-client e2e suite exercises connect,
+login, receive and reset against the real server.
 
 Sync exists: connect, login, receive queued letters, apply, ack were
 verified 2026-11-15. Not verified end to end: the send path,
@@ -88,6 +90,14 @@ a preBuild Gradle task and inside build_and_install.sh.
 
 ## Editing
 
+Fast typing corrupts block text (2026-12-01). The cause is known: Android
+keeps a Kotlin copy of each block's text and pushes it into CodeMirror,
+while web lets the `content` signal own it and only pushes when the editor
+genuinely differs. The fix is to reshape Android to mirror web, after web's
+input-queue redesign lands. See `docs/typing_corruption.md`. Until then the
+`E2EChanges` log lines in `EditableBlock.kt` and `PageSession.onEnter` are
+deliberately still in the tree.
+
 The editor is CM6 in a per-block WebView, mirroring web's
 markdown_conversion: edit.kt applies changes, keys.kt decides, cm.kt is
 the only file that talks to JS, and main_for_on_link_click/ handles
@@ -145,7 +155,9 @@ run, so never hand-edit them. Before it, the crates have to be built:
 ../build_all_android.sh builds the five ZakkeN crates, and
 z_db/build_web_and_android.sh builds z_db's protocol and db_wrapper.
 
-Only arm64-v8a ships, minSdk 31.
+Both arm64-v8a and x86_64 build, minSdk 31 (x86_64 is what the emulator
+uses). Never hand-edit the generated Kotlin under `rustlib/`, `com/z_db`
+or `uniffi`; `update.sh` recreates those folders every run.
 
 build_and_install.sh runs :app:assembleDebug, insists on exactly one
 physical device unless ANDROID_SERIAL names an emulator, installs with
@@ -159,6 +171,12 @@ by adb only (no Appium), and the two clients share one server. Run it
 with cd ../e2e_android_tests && ./local_cargo.sh run. Do not edit
 anything under e2e_android_tests/ unless the task is about the harness
 itself; a test that is wrong gets reported, not fixed.
+
+The tester drives the editor through a debug command bus rather than raw
+adb input, because a broadcast costs 100-200 ms and two edits have to be
+able to land inside one 500 ms batcher window. `run_steps` carries a whole
+list of editor actions in one broadcast and the app paces them. See
+android_app/docs/E2E_ACTION_SYSTEM.md.
 
 The Dev Tools page (debug builds only) runs a list of checks and logs a
 pass/fail summary the harness reads. It is reached from the cog, then

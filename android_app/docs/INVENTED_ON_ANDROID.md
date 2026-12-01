@@ -11,11 +11,11 @@ When you design something without a reference, add an entry here.
 
 ### Parallel Column Schema Descriptors & Type Canary Tests
 
-Android: `z.zndroid.db.schema` holds `ColumnDescriptor<T>` objects per table (name, typeName, unwrap(Col) -> T). `SchemaCanaryTest` asserts hardcoded type expectations per column as a compile/test time substitute for Rust's generic `SchemaColumn<T>`. Every read in `db/reads` goes through these descriptors. Positional column indexes still exist in StorageAccess, MigrationManager, DbManager, InspectTable and some tests (2026-11-13; see MISSING_AND_STALE.md).
+Android: `z.zndroid.db.schema` holds `ColumnDescriptor<T>` objects per table (name, typeName, unwrap(Col) -> T), a substitute for Rust's generic `SchemaColumn<T>`. Every read in `db/reads` goes through these descriptors. (`SchemaCanaryTest` and `ExpectedSchema` are gone; the host-side `schema_drift_detector` replaced them.) Positional column indexes still exist in StorageAccess, MigrationManager, DbManager, InspectTable and some tests (2026-11-13; see MISSING_AND_STALE.md).
 
 Reference location: `client_table_blueprints` in Rust.
 
-To verify: Compare `ColumnDescriptor` field types and `SchemaCanaryTest` assertions against the generic `SchemaColumn<T>` definitions in the Rust schema crate.
+To verify: Compare `ColumnDescriptor` field types against the generic `SchemaColumn<T>` definitions in the Rust schema crate; `schema_drift_detector` does this on every build.
 
 ---
 
@@ -357,6 +357,22 @@ This is Android-only. Web has the same concept but as a separate crate; Android 
 ### launch_emulator.sh
 
 `android_app/launch_emulator.sh` boots the e2e AVD (`emulator-5554`), waits for `sys.boot_completed`, verifies ABI, sets 720x1600 @ 280 dpi. Idempotent: if `emulator-5554` is already up, only the resize check runs. Same style as `install_on_emulator.sh` (checks the emulator serial, no prompt, clear failure text). The boot command inside it copies the one-liner from `docs/emulator_setup_guide.md` verbatim; change it there, then here.
+
+## 2026-12-01 Editor text has two owners (a bug, not an invention)
+
+Not a deliberate difference, recorded here because it is the one place
+Android diverges from web in a way that breaks: Android keeps a Kotlin copy
+of each block's text and pushes it into CodeMirror, and web does not.
+
+Web's `markdown_conversion.rs` owns the text in the `content` signal and
+pushes into CM6 only when `cm::get_text` differs from it. Android keeps
+`row.textFieldValue.text` plus an `AtomicReference` of what CM6 holds, and
+a Compose effect pushes the row into CM6 whenever they differ. During a
+typing burst the Kotlin copy lags, so the push can move CodeMirror's
+document and caret backwards.
+
+That is the corruption in `../../../docs/typing_corruption.md`. The
+intended end state is web's shape, not this one.
 
 ## 2026-12-01 E2E command bus over broadcasts
 

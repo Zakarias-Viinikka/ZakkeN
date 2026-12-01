@@ -1,7 +1,9 @@
 # The block editor
 
 Written 2026-11-29 from the docs it replaces. The last real check was
-2026-11-25. Treat it as possibly stale.
+2026-11-25. Treat it as possibly stale. Touched 2026-12-01 to point at
+`docs/typing_corruption.md` from the typing-flow section and to note the
+Android copy of the CM6 bundle.
 
 Everything here is under
 cqrs_state_synchronization/web_interface/, relative to that root unless
@@ -165,7 +167,15 @@ link_parser,theme,wikilink_complete}.js. editor.js is a CodeMirror
 wrapper with no app logic. Building it is ./rebuild_markdown.sh in
 web_interface/ (it runs npm run build, esbuild, iife) and writes
 markdown_web_output/cm_bridge.js, which index.html loads as a classic
-script. Editing the JS without rebuilding changes nothing.
+script. Editing the JS without rebuilding changes nothing. Android keeps
+a copy of that build output and `android_app/update.sh` refreshes it.
+
+editor.js also carries test-driving hooks for the Android e2e suite
+(`userType`, `userKey`, `userClear`, `hasFocus`) plus a return value from
+`setText` used by temporary logging. They are described in
+android_app/docs/E2E_ACTION_SYSTEM.md. A change to how user input is
+handled has to keep them working, or the Android tests drive a path no
+user takes.
 
 theme.js is a transparent dark theme that inherits font, size and colour
 from .ps-content, so the title size works. It sets .cm-scroller overflow
@@ -210,6 +220,14 @@ update page.blocks, then focus::at_pos. Never write into the editor
 directly.
 
 ## Typing flow
+
+The flow below is the intended path and the one that works for slow
+input. Under fast input it corrupts the text on both clients; see
+`docs/typing_corruption.md` for the evidence and the direction of the
+fix. The short version: a block's text must have one owner. `content`
+is meant to be that owner, and it is on the typing path, but the caret
+and the newly-created block are separate state that the next keystroke
+can outrun.
 
 CodeMirror changes event, cm.rs applies the changes to content, then
 on_input(BlockInputEvent { block_id, old_text, new_text, was_enter,

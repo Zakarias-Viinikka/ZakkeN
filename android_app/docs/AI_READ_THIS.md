@@ -88,6 +88,8 @@ Editor:
 
 `z.zndroid.markdown_conversion` holds the CM6 editor: `edit.kt` (`applyChanges`), `keys.kt` (`decide`, `Intent`, `Decision`, `splitUtf16`), `cm.kt` (`object Cm`, `CmEvent`, `PageTitle` — the ONLY file that talks to JS), and `main_for_on_link_click/` (`mainOnLinkClick` plus one file per command, mirroring `main_for_on_link_click/*.rs`).
 
+(2026-12-01) The block text currently has TWO owners: the CM6 document, and Kotlin's `row.textFieldValue.text` plus an `AtomicReference` of what CM6 is thought to hold. That is the cause of the fast-typing corruption described in `../../../docs/typing_corruption.md`; do not add a third. A push from Kotlin into CM6 (`Cm.setText`) must only ever carry text that did not come from CM6.
+
 - `PageSession` owns the rows (`mutableStateListOf<BlockRow>`), the batcher, and a `pendingFocus`. Every editing rule is a method here: `onInput`, `onEnter`, `onBackspaceAtStart`, `onDeleteBlock`, `onMoveUp`, `onMoveDown`, `onArrow`. The UI (`EditableBlock`) translates key events into these calls, with the deciding step in `markdown_conversion/keys.kt::decide` and the dispatch in `handleKeyIntent`. The dev-page ops checks drive the same methods headlessly. That's why the same rules apply to keyboard, soft keyboard and headless calls.
 - `PageBatcher` holds an ordered queue of `Entry.Edit / Add / Delete / Move`. `push*` appends and re-arms a 500ms debounce (`debounceJob` is guarded by `debounceLock`, and `armDebounce` cancels only the delay coroutine while launching `runOneFlush()` in a separate coroutine so a later push cannot cancel an in-flight flush). `flushNow` cancels any pending delay and drains the queue first (under a per-batcher flush mutex), then takes `WriteLock`, then runs ONE `DbManager.withTransaction` walking the entries in order. Consecutive Edits are grouped per block and squashed with `combineGetdiffResults`; any non-edit entry flushes the pending edit run first, then does its op. This mirrors `write_pending_in_order` in the Rust batcher.
 - On any failure inside the transaction, `PageBatcher` dispatches `GlobalPopupManager.showError` and `onFailed` on `Dispatchers.Main`, which makes ViewPage rebuild everything from the DB (destroy the old boss, build a new session). Only the failed batch is dropped: it was drained from the queue before the write. `flushThen(onSuccess)` runs `onSuccess` on `Dispatchers.Main` only when the flush succeeds. This is Android's replacement for web's `APP_LOCKED`, because a phone can't tell the user to "refresh the page".
@@ -166,7 +168,7 @@ Kotlin files under `z/zndroid/sync/owner_of_interacting_with_server/`:
 - `SpontaneousInbox.kt` — Channels that carry Rust-callback-thread pushes to the coroutine loops.
 - `KeyValue.kt`, `ConnState.kt`, `SyncListener.kt` — support.
 - `NeedsReconcile.kt` — persisted "do not sync" flag, separate from `ConnState`. `syncMayRun()` reads it. Set by import; cleared by the two recovery paths that end in a fresh server pull. Loaded by `MainApplication.onCreate` before `connectToSocket`.
-- `MainPages/RecoveryPage.kt` — the recovery screen, reached from `NavPage`'s lonewolf banner (or from the same banner when `needsReconcile` is true while connected).
+- `MainPages/RecoveryPage.kt` — the recovery screen, reached from `NavPage`'s lonewolf banner (or from the same banner when `needsReconcile` is true while connected). Startup order and URL choice are in `APP_STARTUP_AND_SYNC_BOOT.md`.
 - `editor/OpenPageRegistry.kt` — tracks which pages have a live `ViewPage` open. A letter for an open page merges into the live doc; otherwise it's deferred.
 
 Storage keys (all in `key_value_storage`):
@@ -205,7 +207,17 @@ Both arm64-v8a and x86_64 are supported, minSdk is 31, compileSdk and targetSdk 
 
 ## End-to-end testing
 
-The app is tested by an external Python/Appium harness at `../e2e_android_tests/`.
+The app is tested by a cross-client harness at `../e2e_android_tests/`: a
+Rust orchestrator starts the real server and serves the web app, the web
+client runs in Playwright, and Android is driven over adb only (no Appium).
+The old Appium suite lives under `manual_tests/` and is not the live one.
+Run the live suite with `cd ../e2e_android_tests && ./local_cargo.sh run`;
+editor tests must go through the command bus's step runner, described in
+`E2E_ACTION_SYSTEM.md`.
+
+The Appium-era paragraphs below describe `manual_tests/`. They are kept
+because the external-transaction receiver they describe is still in the
+app, but nothing in the live suite uses it.
 Three tests:
 - `test_multiple_blocks` and `test_page_lifecycle`: user-visible flow tests.
 - `test_dev_checks`: navigates to Dev Tools, taps "Run all checks", reads the `DevCheck summary` log line, asserts `fail=0`. If a check fails, the pytest output shows each failing check's id and one-line message only; the full detail is on the `st=... stack=` logcat line.
@@ -218,7 +230,7 @@ The `CHECK_SYNC` broadcast still works: `am broadcast -a z.zndroid.debug.CHECK_S
 
 E2E commands:
 - `cd ~/ProgStuff/ZakkeN/android_app && ./build_and_install.sh` (builds and installs)
-- `~/ProgStuff/ZakkeN/e2e_android_tests/run-ui-tests.sh` (runs the three tests)
+- `~/ProgStuff/ZakkeN/e2e_android_tests/run-ui-tests.sh` (runs the three old Appium tests under `manual_tests/`)
 - Do not edit anything under `../e2e_android_tests/` unless the task is explicitly about the harness. If a test is wrong, report it to the human.
 - `./gradlew test` runs the tests listed in `RegisterTests` (`app/src/main/java/z/zndroid/Tests/RegisterTests.kt`). Tests that need the native libs (anything touching `client_table_blueprints`) skip on the host JVM.
 
@@ -231,7 +243,7 @@ Editor rules (CM6, 2026-11-25):
 
 (2026-11-25, supersedes the indent-transition sentence in "Editor animations" above.) The indent transition (22dp to 0, 500 ms, -5.5dp at 200 ms) now plays when a single >10-char input lands in an EMPTY non-title block. `PageSession.onInput` condition is `old.text.isEmpty() && newValue.text.length > 10`. Typing char-by-char never fires it (the first keystroke takes the block out of "empty" before it is 10 chars long). A >10-char paste or IME word commit does fire it.
 
-(2026-11-25) The backlinks CRDT table is gone. Web commit 8ae8ab9b removed `tbl_backlinks` from `client_table_blueprints` and the yrs_backlinks crate; Android follows. `SchemaVersion.LATEST` is now `V5`. `V4.updateOnce` drops the physical `backlinks` table on upgrade. `Version5.kt` is a frozen snapshot of V4's tables minus `backlinks`. `TableDescriptors.kt` has no `BacklinksTableSchema`. `schema_drift_detector/src/registry.rs` has no backlinks Entry. `Recovery.LOCAL_DATA_TABLES`, `DbManager.hardDeletePage` and `Tests.Actions.wipeAllPageData` no longer name the table. Backlinks will eventually be a computed query that scans every block for `[[...|id]]` syntax, not a CRDT.
+(2026-11-25) The backlinks CRDT table is gone. Web commit 8ae8ab9b removed `tbl_backlinks` from `client_table_blueprints` and the yrs_backlinks crate; Android follows. `SchemaVersion.LATEST` became `V5` at that point (superseded by V6; see the top of this file). `V4.updateOnce` drops the physical `backlinks` table on upgrade. `Version5.kt` is a frozen snapshot of V4's tables minus `backlinks`. `TableDescriptors.kt` has no `BacklinksTableSchema`. `schema_drift_detector/src/registry.rs` has no backlinks Entry. `Recovery.LOCAL_DATA_TABLES`, `DbManager.hardDeletePage` and `Tests.Actions.wipeAllPageData` no longer name the table. Backlinks will eventually be a computed query that scans every block for `[[...|id]]` syntax, not a CRDT.
 
 ## Emulator and debug server URL override (2026-11-30)
 
@@ -252,6 +264,13 @@ Commands: `ping` (contract number plus the implemented command list),
 `conn_state`, `client_state`, `pages`, `blocks {page_id}`, `focus_block
 {block_id, offset?}`, `kv {op,key,value}`, `enter_lonewolf`, `outbox`.
 
+(2026-12-01, contract 2.) The bus now also carries a whole script of
+editor actions in one broadcast, which is the only way to make two edits
+inside one 500 ms batcher window: `run_steps`, `await_page_ready`,
+`await_block_text`, `editor_state`. `focus_block` now answers only once
+the view and CM6 actually hold focus. See `E2E_ACTION_SYSTEM.md` for the
+step vocabulary, the pacing modes and the event counters.
+
 `focus_block` reaches a block's live WebView through
 `app/src/debug/java/z/zndroid/editor/E2eEditorRegistry.kt` (release has a
 no-op stub), which `EditableBlock`'s `DisposableEffect` fills in.
@@ -260,5 +279,7 @@ The Python client is `e2e_android_tests/tester/support/android/app.py` —
 `cmd`, `pages`, `blocks`, `focus_block`, `kv_get` / `kv_set`, `enter_lonewolf`,
 `outbox_size`. Its `require()` skips a test on a missing command;
 `E2E_STRICT_CAPS=1` turns that into a failure. Tests using it:
-`test_006_command_bus.py` and `test_007_type_in_editor.py`. What is still
-wrong with typing through it is in MISSING_AND_STALE.md.
+`test_006_command_bus.py`, `test_007_type_in_editor.py` and
+`test_008_typing_matrix.py`. What is still wrong with typing through it is
+in `../../../docs/typing_corruption.md`: two owners of each block's text,
+with the Kotlin copy pushed back into CodeMirror while it lags.
