@@ -238,3 +238,27 @@ Editor rules (CM6, 2026-11-25):
 - An x86_64 emulator `e2e_x86` (`emulator-5554`) runs the app; install with `./install_on_emulator.sh [--launch]`. The x86_64 libs load and connect/login/pull works there. Always pass `-s emulator-5554` to adb. Details and the boot command are in `TESTING_ON_PC.md`.
 - `Core.kt::connectToSocket` now picks the url as `serverUrlOverride() ?: stored ?: mintServerUrl()`. `serverUrlOverride()` is defined per build type: `src/debug/.../ServerUrlOverride.kt` reads `/data/data/z.zndroid/files/server_url_override` (null if absent, throws if it does not start with `ws://`, logs `SyncCore: using server url override: <url>`), and `src/release/.../ServerUrlOverride.kt` returns null. The override is never persisted to `key_value_storage`. The e2e harness writes it with `run-as` and pairs it with `adb -s emulator-5554 reverse tcp:<port> tcp:<port>`.
 - The "Dev setup" line under Server sync still holds for the phone. The emulator should use the override, because `SERVER_URL_DEFAULT` from `local.properties` points at the PC's LAN IP.
+
+## E2E command bus (2026-12-01)
+
+The tester asks the app questions over a debug-only broadcast receiver,
+`app/src/debug/java/z/zndroid/E2eReceiver.kt` (action `z.zndroid.debug.E2E`,
+registered in `app/src/debug/AndroidManifest.xml`). One broadcast names a
+command; the reply is JSON written to `files/e2e_out/<req>.json`. Every call
+answers, including an unknown command, so a tester typo fails fast instead of
+hanging the poll.
+
+Commands: `ping` (contract number plus the implemented command list),
+`conn_state`, `client_state`, `pages`, `blocks {page_id}`, `focus_block
+{block_id, offset?}`, `kv {op,key,value}`, `enter_lonewolf`, `outbox`.
+
+`focus_block` reaches a block's live WebView through
+`app/src/debug/java/z/zndroid/editor/E2eEditorRegistry.kt` (release has a
+no-op stub), which `EditableBlock`'s `DisposableEffect` fills in.
+
+The Python client is `e2e_android_tests/tester/support/android/app.py` —
+`cmd`, `pages`, `blocks`, `focus_block`, `kv_get` / `kv_set`, `enter_lonewolf`,
+`outbox_size`. Its `require()` skips a test on a missing command;
+`E2E_STRICT_CAPS=1` turns that into a failure. Tests using it:
+`test_006_command_bus.py` and `test_007_type_in_editor.py`. What is still
+wrong with typing through it is in MISSING_AND_STALE.md.

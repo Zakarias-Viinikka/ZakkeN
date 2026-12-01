@@ -387,3 +387,44 @@ Not verified on device since the swap; compile-only. Editor actions to check aft
   3. Import the same file back: expect "Imported N page(s)", the "out of sync" banner, and the page's text to match.
   4. Open Settings > Recovery, tap Wipe this device and adopt server, confirm the banner clears and sync resumes.
 - **`loadNeedsReconcile` in `MainApplication` swallow-behaviour.** It logs and returns on a `DbManager.executeNative` failure, so a broken DB leaves the flag at `false` and the client would sync against a fresh lineage. On a healthy install this cannot fire (`awaitReady()` succeeded just above). If a future change breaks that ordering, this becomes the first place to look.
+
+## 2026-12-01 e2e command bus: open items
+
+Everything described here is uncommitted in the working tree.
+
+### `helol` — fast typing can scramble the mirror (OPEN, cause not found)
+
+Reproducer: open a page on the emulator, focus its body block, then
+`adb shell input text "hello"`. One run out of two stored `helol` instead of
+`hello` in `every_block_in_existence.content`. Not consistent, so it is a
+race.
+
+Ruled out by the temporary `E2EChanges` log lines: the CodeMirror side. All
+five change events arrived in order — `(0,0,"h")`, `(1,1,"e")`, `(2,2,"l")`,
+`(3,3,"l")`, `(4,4,"o")` — and `applyChanges` produced `h`, `he`, `hel`,
+`hell`, `hello` on the JS thread each time.
+
+Suspects, none confirmed:
+
+- `EditableBlock.kt`'s `CmEvent.Changes` handler advances `lastKnownText` on
+  the WebView JS thread immediately, then launches `handleChanges` on Main.
+  `handleChanges` re-reads `row.textFieldValue.text` and returns early when
+  it does not equal the captured `base`. A second event arriving before the
+  first Main commit can make that guard drop a real event, leaving the row
+  shadow and `lastKnownText` out of step; the next `getDiff` is then computed
+  against old text the boss no longer has.
+- `LaunchedEffect(row.textFieldValue.text)` calls `Cm.setText` with the row's
+  shadow. Mid-burst it can push a stale shadow back into CodeMirror.
+  `setText` is `fromRust`-annotated and does not echo, but it still moves the
+  document.
+
+The `E2EChanges` `Log.i` lines in `EditableBlock.kt` are temporary, kept to
+chase this. Remove them once the cause is known.
+
+### `focus_block` replies before the WebView has focus
+
+`E2eReceiver`'s `focus_block` posts `requestFocus` to the WebView and answers
+straight away. The IME needs the view to actually hold focus before typed text
+lands, so `test_007_type_in_editor.py` sleeps `FOCUS_SETTLE_SECS = 0.5`
+between the command and `adb shell input text`. That sleep is a workaround;
+the fix belongs inside the command, replying only once `webView.hasFocus()`.

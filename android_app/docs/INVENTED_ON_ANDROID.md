@@ -357,3 +357,16 @@ This is Android-only. Web has the same concept but as a separate crate; Android 
 ### launch_emulator.sh
 
 `android_app/launch_emulator.sh` boots the e2e AVD (`emulator-5554`), waits for `sys.boot_completed`, verifies ABI, sets 720x1600 @ 280 dpi. Idempotent: if `emulator-5554` is already up, only the resize check runs. Same style as `install_on_emulator.sh` (checks the emulator serial, no prompt, clear failure text). The boot command inside it copies the one-liner from `docs/emulator_setup_guide.md` verbatim; change it there, then here.
+
+## 2026-12-01 E2E command bus over broadcasts
+
+Web exposes its test hooks as `window.__*__` globals filled by
+`expose_methods_for_testing/`. Android has no shared JS context to fill, so
+the same idea is a debug broadcast receiver: one `am broadcast` per command,
+reply written to `files/e2e_out/<req>.json`. Same purpose, different
+transport. The commands are listed in `AI_READ_THIS.md`; open issues are in
+`MISSING_AND_STALE.md`.
+
+`E2eEditorRegistry` (block id → live WebView) has no web counterpart: the web
+side addresses an editor by its DOM node inside one page, while Android has
+one WebView per block.

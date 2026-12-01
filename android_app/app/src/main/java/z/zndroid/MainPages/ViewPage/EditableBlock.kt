@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
 import z.zndroid.editor.BlockRow
+import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.PageSession
 import z.zndroid.markdown_conversion.Cm
 import z.zndroid.markdown_conversion.CmEvent
@@ -154,6 +155,12 @@ fun EditableBlock(
                         val base = lastKnownText.get()
                         val updated = applyChanges(base, event.changes)
                         lastKnownText.set(updated)
+                        android.util.Log.i(
+                            "E2EChanges",
+                            "block=${row.blockId} base=${q(base)} changes=" +
+                                event.changes.joinToString(";") { "(${it.from},${it.to},${q(it.insert)})" } +
+                                " head=${event.head} updated=${q(updated)}"
+                        )
                         scope.launch {
                             handleChanges(row, session, event, base)
                             delay(30)
@@ -196,7 +203,9 @@ fun EditableBlock(
             },
             onReady = { measureHeight() },
         )
+        E2eEditorRegistry.register(row.blockId, webView)
         onDispose {
+            E2eEditorRegistry.unregister(row.blockId)
             webView.setOnFocusChangeListener(null)
             Cm.destroy(row.blockId)
             webView.post { runCatching { webView.destroy() } }
@@ -294,6 +303,8 @@ fun EditableBlock(
  * edit won the race), we discard the local change and let the setText effect
  * bring CM to the row's current text.
  */
+private fun q(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 private fun handleChanges(
     row: BlockRow,
     session: PageSession,
@@ -301,12 +312,28 @@ private fun handleChanges(
     base: String,
 ) {
     val idx = session.rows.indexOfFirst { it === row }
-    if (idx < 0) return
+    if (idx < 0) {
+        android.util.Log.i("E2EChanges", "block=${row.blockId} applied=no reason=row_gone")
+        return
+    }
     val current = row.textFieldValue.text
-    if (current != base) return
+    if (current != base) {
+        android.util.Log.i(
+            "E2EChanges",
+            "block=${row.blockId} applied=no reason=stale current=${q(current)} base=${q(base)}"
+        )
+        return
+    }
     val newText = applyChanges(current, event.changes)
-    if (newText == current) return
+    if (newText == current) {
+        android.util.Log.i("E2EChanges", "block=${row.blockId} applied=no reason=noop")
+        return
+    }
     val caret = event.head.coerceIn(0, newText.length)
+    android.util.Log.i(
+        "E2EChanges",
+        "block=${row.blockId} applied=yes current=${q(current)} -> ${q(newText)}"
+    )
     session.onInput(idx, TextFieldValue(newText, selection = TextRange(caret)))
 }
 

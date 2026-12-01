@@ -149,10 +149,9 @@ class AndroidApp:
             "client_state",
             "pages",
             "blocks",
-            "enter_lonewolf",
-            "edit",
+            "focus_block",
             "kv",
-            "editors",
+            "enter_lonewolf",
             "outbox",
         )
         have = [c for c in wanted if c in self.commands]
@@ -172,6 +171,15 @@ class AndroidApp:
 
     def blocks(self, page_id):
         return self.cmd("blocks", page_id=page_id).get("blocks") or []
+
+    def focus_block(self, block_id, offset=None):
+        """Focus a block's editor so `adb shell input text` types into it.
+        `offset` places the caret first (UTF-16). Raises CommandError if the
+        block's page isn't open."""
+        args = {"block_id": block_id}
+        if offset is not None:
+            args["offset"] = int(offset)
+        return self.cmd("focus_block", **args)
 
     def enter_lonewolf(self):
         return self.cmd("enter_lonewolf").get("state")

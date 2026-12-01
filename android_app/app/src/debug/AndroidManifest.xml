@@ -31,6 +31,14 @@
                 <action android:name="z.zndroid.debug.READ_CONN_STATE" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".E2eReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="z.zndroid.debug.E2E" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
