@@ -3,7 +3,7 @@ use std::sync::Arc;
 use client_table_blueprints::tbl_every_block_in_existence;
 use client_table_blueprints::tbl_pages::{self, BLOBBED_PAGE, PAGE_ID};
 use error_stuff::CqrsErr;
-use my_yrs_lib::{doc_from_snapshot, BossOfYrs};
+use my_yrs_lib::{BossOfYrs, doc_from_snapshot};
 use protocol::error::DbError;
 use protocol::payload::*;
 use protocol::schema_helper::DestructDbReturnCol;

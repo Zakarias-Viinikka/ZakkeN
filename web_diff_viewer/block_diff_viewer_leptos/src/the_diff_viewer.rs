@@ -18,9 +18,7 @@ use my_yrs_lib::BossOfYrs;
 
 use crate::finish_handle::FinishHandle;
 use crate::the_frozen_viewer_for_one_mount::TheFrozenViewerForOneMount;
-use crate::the_public_types::{
-    PageBlocksForTheViewer, PickedSide, ViewerOutput,
-};
+use crate::the_public_types::{PageBlocksForTheViewer, PickedSide, ViewerOutput};
 
 #[component]
 pub fn DiffViewer(
@@ -32,9 +30,7 @@ pub fn DiffViewer(
     handle: FinishHandle,
     #[prop(optional)] on_finished: Option<Callback<()>>,
 ) -> impl IntoView {
-    let snapshot_key = Memo::new(move |_| {
-        (server_page.get(), client_page.get(), kept_side.get())
-    });
+    let snapshot_key = Memo::new(move |_| (server_page.get(), client_page.get(), kept_side.get()));
 
     view! {
         <For

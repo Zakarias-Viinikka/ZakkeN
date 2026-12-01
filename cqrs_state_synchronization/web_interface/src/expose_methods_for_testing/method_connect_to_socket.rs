@@ -8,14 +8,11 @@
 #[macro_export]
 macro_rules! method_connect_to_socket {
     () => {
-        let open_for_event =
-            leptos::prelude::expect_context::<$crate::page_state::OpenPages>();
-        let handle = leptos::prelude::window_event_listener_untyped(
-            "connect_to_socket",
-            move |_| {
+        let open_for_event = leptos::prelude::expect_context::<$crate::page_state::OpenPages>();
+        let handle =
+            leptos::prelude::window_event_listener_untyped("connect_to_socket", move |_| {
                 $crate::owner_of_interacting_with_server::connect_to_socket(open_for_event);
-            },
-        );
+            });
         leptos::prelude::on_cleanup(move || {
             handle.remove();
         });

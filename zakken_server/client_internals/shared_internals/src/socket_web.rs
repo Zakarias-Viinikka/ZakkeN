@@ -13,10 +13,10 @@
 //! process. A dropped receiver would lose every queued message, so it
 //! lives here.
 
-use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gloo_timers::future::TimeoutFuture;
-use server_protocol::{json_str_to_response, message_to_json_str, Message, Response};
+use server_protocol::{Message, Response, json_str_to_response, message_to_json_str};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;

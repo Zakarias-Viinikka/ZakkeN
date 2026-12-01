@@ -7,8 +7,11 @@ use leptos::prelude::*;
 fn tester_wants_unclickable() -> bool {
     web_sys::window()
         .and_then(|w| {
-            js_sys::Reflect::get(&w, &wasm_bindgen::JsValue::from_str("__popups_unclickable__"))
-                .ok()
+            js_sys::Reflect::get(
+                &w,
+                &wasm_bindgen::JsValue::from_str("__popups_unclickable__"),
+            )
+            .ok()
         })
         .and_then(|v| v.as_bool())
         .unwrap_or(false)

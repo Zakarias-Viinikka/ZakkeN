@@ -1,5 +1,5 @@
 use error_stuff::CqrsErr;
-use my_yrs_lib::{yrs_error::ErrorInfo, YrsError};
+use my_yrs_lib::{YrsError, yrs_error::ErrorInfo};
 
 pub fn yrs_error_at(err_msg: String, method: &str, file: &str) -> CqrsErr {
     CqrsErr::YrsErrorContainer(YrsError::GenericError {

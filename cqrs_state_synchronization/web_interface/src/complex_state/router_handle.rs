@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use shared_internals::{build_request, ClientCommand, RouterHandle};
+use shared_internals::{ClientCommand, RouterHandle, build_request};
 
 /// Holds the app's single `RouterHandle`.
 ///

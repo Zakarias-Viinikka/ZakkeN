@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use db_core::db::{db_actions_for_drift, operations_key_value};
 use db_wrapper::android_mascot::LiveForever;
-use love_letter::{deserialize_love_letter, LoveLetter};
-use protocol::serialization::{ok_serialized, Convert};
+use love_letter::{LoveLetter, deserialize_love_letter};
+use protocol::serialization::{Convert, ok_serialized};
 use server_errors::{ErrorDetails, LogCategory, ServErr};
 use server_protocol::ReconcileLettersPayload;
 
@@ -101,8 +101,8 @@ pub async fn reconcile_letters(
                     err_msg: format!("reconcile version check failed: {e:?}"),
                     file: file!().to_string(),
                     method: "reconcile_letters::reconcile_letters".to_string(),
-                    probable_cause:
-                        "another reconciler already bumped the reconcile version".to_string(),
+                    probable_cause: "another reconciler already bumped the reconcile version"
+                        .to_string(),
                 },
             );
             return err_bytes(e);
@@ -174,20 +174,14 @@ fn decode_batch(raw: Vec<Vec<u8>>) -> Result<Vec<(LoveLetter, Vec<u8>)>, ServErr
     Ok(decoded)
 }
 
-fn check_target_drift_version(
-    db_wrapper: &LiveForever,
-    target: &str,
-) -> Result<(), ServErr> {
+fn check_target_drift_version(db_wrapper: &LiveForever, target: &str) -> Result<(), ServErr> {
     match db_actions_for_drift::get_current(db_wrapper)? {
         Some(dv) if dv.version == target => Ok(()),
         _ => Err(ServErr::DriftVersionMismatch),
     }
 }
 
-fn check_target_reconcile_version(
-    db_wrapper: &LiveForever,
-    target: &str,
-) -> Result<(), ServErr> {
+fn check_target_reconcile_version(db_wrapper: &LiveForever, target: &str) -> Result<(), ServErr> {
     let current = operations_key_value::get_reconcile_version(db_wrapper)?;
     if current == target {
         Ok(())

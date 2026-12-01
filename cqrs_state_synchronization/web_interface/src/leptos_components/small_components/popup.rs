@@ -485,8 +485,8 @@ fn log_popup_to_window(kind: PopupKind, message: &str) {
     let Some(window) = web_sys::window() else {
         return;
     };
-    let existing = js_sys::Reflect::get(&window, &wasm_bindgen::JsValue::from_str("__popup_log__"))
-        .ok();
+    let existing =
+        js_sys::Reflect::get(&window, &wasm_bindgen::JsValue::from_str("__popup_log__")).ok();
     let arr: js_sys::Array = match existing {
         Some(v) if v.is_array() => v.unchecked_into(),
         _ => {

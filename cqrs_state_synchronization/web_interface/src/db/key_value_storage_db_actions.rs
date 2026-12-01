@@ -54,8 +54,7 @@ pub async fn write_key_value_to_db(key: &str, value: &str) -> Result<(), CqrsErr
         })
         .await?;
     } else {
-        let values =
-            tbl_key_value_storage::new_key_value_item(key.to_string(), value.to_string())?;
+        let values = tbl_key_value_storage::new_key_value_item(key.to_string(), value.to_string())?;
         db_helper::insert_data(InsertDataIn {
             table_name: tbl_key_value_storage::TABLE_NAME.into(),
             values,

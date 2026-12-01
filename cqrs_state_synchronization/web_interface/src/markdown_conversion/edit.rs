@@ -33,7 +33,11 @@ mod tests {
     use super::*;
 
     fn ch(from: usize, to: usize, insert: &str) -> Change {
-        Change { from, to, insert: insert.to_string() }
+        Change {
+            from,
+            to,
+            insert: insert.to_string(),
+        }
     }
 
     #[test]
@@ -46,7 +50,10 @@ mod tests {
     #[test]
     fn multi_change_old_coordinates() {
         // both positions refer to "abcdef"
-        assert_eq!(apply_changes("abcdef", &[ch(0, 1, "X"), ch(4, 6, "YZW")]), "XbcdYZW");
+        assert_eq!(
+            apply_changes("abcdef", &[ch(0, 1, "X"), ch(4, 6, "YZW")]),
+            "XbcdYZW"
+        );
     }
 
     #[test]

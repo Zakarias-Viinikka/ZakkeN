@@ -5,7 +5,6 @@ pub struct PageInput {
     pub page_id: String,
 }
 
-
 #[derive(Clone, Debug)]
 pub struct MoveEvent {
     pub moved_block_id: String,

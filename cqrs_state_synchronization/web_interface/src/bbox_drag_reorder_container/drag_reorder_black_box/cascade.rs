@@ -1,4 +1,4 @@
-use super::layout::{Block, Phase, GAP};
+use super::layout::{Block, GAP, Phase};
 
 pub const ACCEL: f32 = 1500.0;
 pub const MAX_V: f32 = 600.0;
@@ -20,7 +20,9 @@ pub fn step(blocks: &mut [Block]) -> bool {
     let mut did_work = false;
 
     for b in blocks.iter_mut() {
-        if b.phase != Phase::Moving { continue; }
+        if b.phase != Phase::Moving {
+            continue;
+        }
         did_work = true;
         let dir = (b.target_y - b.y).signum();
         b.vel = (b.vel + ACCEL * DT).min(MAX_V);
@@ -39,7 +41,9 @@ pub fn step(blocks: &mut [Block]) -> bool {
 
     let mut releases: Vec<(usize, f32)> = Vec::new();
     for b in blocks.iter() {
-        if b.phase != Phase::Waiting { continue; }
+        if b.phase != Phase::Waiting {
+            continue;
+        }
         if should_release(b, blocks) {
             did_work = true;
             releases.push((b.internal_id, inherit_vel(b, blocks)));
@@ -58,7 +62,9 @@ pub fn step(blocks: &mut [Block]) -> bool {
 pub fn release_pass(blocks: &mut [Block]) {
     let mut releases: Vec<(usize, f32)> = Vec::new();
     for b in blocks.iter() {
-        if b.phase != Phase::Waiting { continue; }
+        if b.phase != Phase::Waiting {
+            continue;
+        }
         if should_release(b, blocks) {
             releases.push((b.internal_id, inherit_vel(b, blocks)));
         }
@@ -89,10 +95,20 @@ fn should_release(b: &Block, snapshot: &[Block]) -> bool {
 }
 
 fn inherit_vel(b: &Block, snapshot: &[Block]) -> f32 {
-    let Some(pid) = b.prev else { return 0.0; };
-    let Some(p) = snapshot.iter().find(|p| p.internal_id == pid) else { return 0.0; };
-    if p.phase != Phase::Moving { return 0.0; }
+    let Some(pid) = b.prev else {
+        return 0.0;
+    };
+    let Some(p) = snapshot.iter().find(|p| p.internal_id == pid) else {
+        return 0.0;
+    };
+    if p.phase != Phase::Moving {
+        return 0.0;
+    }
     let pdir = (p.target_y - p.y).signum();
     let bdir = (b.target_y - b.y).signum();
-    if pdir == bdir && pdir != 0.0 { p.vel } else { 0.0 }
+    if pdir == bdir && pdir != 0.0 {
+        p.vel
+    } else {
+        0.0
+    }
 }

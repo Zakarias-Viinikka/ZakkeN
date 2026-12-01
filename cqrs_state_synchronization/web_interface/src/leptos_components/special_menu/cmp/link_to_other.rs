@@ -1,8 +1,6 @@
 use crate::{
     db::reads_wrapper::search::search_page_titles,
-    leptos_components::{
-        small_components::popup::show_popup, special_menu::internally_shared::*,
-    },
+    leptos_components::{small_components::popup::show_popup, special_menu::internally_shared::*},
 };
 use leptos::{html, prelude::*, reactive::spawn_local};
 

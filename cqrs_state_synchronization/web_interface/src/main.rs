@@ -4,6 +4,9 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
 use web_interface::complex_state::batcher_handle;
+use web_interface::complex_state::page_input_queue::{
+    plexset_page_input_queue_caller_handle, spawn_task_and_get_handles,
+};
 use web_interface::db::{cached_ids, init};
 use web_interface::expose_methods_main;
 use web_interface::leptos_components::custom_port_setting_page::CustomPortSettingPage;
@@ -16,6 +19,8 @@ use web_interface::leptos_components::setup_guard::SetupGuard;
 use web_interface::leptos_components::setup_page::SetupPage;
 use web_interface::leptos_components::small_components::AppBorder;
 use web_interface::leptos_components::small_components::popup::CoolPopup;
+use web_interface::markdown_conversion::main_for_turning_raw_browser_input_into_queued_page_input::main_for_turning_raw_browser_input_into_queued_page_input;
+use web_interface::page_input_executor::run_executor;
 use web_interface::page_state::{OpenPages, Page, PageLoadState};
 
 use web_internal_db::db_gui::db_gui_main;
@@ -40,6 +45,11 @@ fn App() -> impl IntoView {
     let tables_ready = RwSignal::new(false);
 
     batcher_handle::init();
+    let (page_input_queue_caller_handle, page_input_queue_executor_handle) =
+        spawn_task_and_get_handles();
+    plexset_page_input_queue_caller_handle(page_input_queue_caller_handle);
+    spawn_local(run_executor(page_input_queue_executor_handle));
+    main_for_turning_raw_browser_input_into_queued_page_input();
     web_interface::owner_of_interacting_with_server::main_for_reconnecting_automatically::spawn_task_to_auto_reconnect();
 
     let open_pages = OpenPages {

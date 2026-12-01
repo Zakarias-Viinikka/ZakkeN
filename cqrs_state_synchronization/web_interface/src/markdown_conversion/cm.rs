@@ -16,7 +16,12 @@ use crate::markdown_conversion::edit::Change;
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = cmBridge, js_name = createEditor)]
-    fn js_create_editor(id: &str, container: &web_sys::Element, initial_text: &str, titles_json: &str);
+    fn js_create_editor(
+        id: &str,
+        container: &web_sys::Element,
+        initial_text: &str,
+        titles_json: &str,
+    );
 
     #[wasm_bindgen(js_namespace = cmBridge, js_name = setText)]
     fn js_set_text(id: &str, new_text: &str);
@@ -110,17 +115,6 @@ pub struct Edit {
     pub head: usize,
 }
 
-/// A key press the editor reports before acting on it. UTF-16 offsets.
-#[derive(Clone, Debug)]
-pub struct KeyPress {
-    pub key: String,
-    pub anchor: usize,
-    pub head: usize,
-    pub doc_len: usize,
-    /// number of selection ranges (>1 = multi-cursor)
-    pub ranges: usize,
-}
-
 /// Events JS reports (wire format, private).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -130,15 +124,7 @@ enum CmEvent {
         changes: Vec<Change>,
         head: usize,
     },
-    Key {
-        id: String,
-        key: String,
-        anchor: usize,
-        head: usize,
-        #[serde(rename = "docLen")]
-        doc_len: usize,
-        ranges: usize,
-    },
+
     LinkClick {
         id: String,
         command: String,
@@ -154,7 +140,6 @@ impl CmEvent {
     fn id(&self) -> &str {
         match self {
             CmEvent::Changes { id, .. }
-            | CmEvent::Key { id, .. }
             | CmEvent::LinkClick { id, .. }
             | CmEvent::Selection { id, .. } => id,
         }
@@ -163,14 +148,15 @@ impl CmEvent {
 
 /// One CodeMirror editor.
 /// - `on_edit`: user edits (never Rust's own `set_text`).
-/// - `on_key`: return true to consume the key (CM then does nothing), false to let CM handle it.
 /// - `on_ready`: called once the editor exists (safe to call set_* functions after that).
+///
+/// There is no `on_key` prop. Keys reach Rust through window capture
+/// (`input_capture.js` -> "cm_input") and are applied by the page input executor.
 #[component]
 pub fn CmEditor(
     #[prop(into)] id: String,
     #[prop(into)] initial: String,
     on_edit: Callback<Edit>,
-    on_key: Callback<KeyPress, bool>,
     #[prop(optional)] initial_titles: HashMap<String, PageTitle>,
     #[prop(optional)] on_link_click: Option<Callback<(String, String)>>,
     #[prop(optional)] on_ready: Option<Callback<()>>,
@@ -215,26 +201,6 @@ pub fn CmEditor(
         }
         match event {
             CmEvent::Changes { changes, head, .. } => on_edit.run(Edit { changes, head }),
-            CmEvent::Key {
-                key,
-                anchor,
-                head,
-                doc_len,
-                ranges,
-                ..
-            } => {
-                let consumed = on_key.run(KeyPress {
-                    key,
-                    anchor,
-                    head,
-                    doc_len,
-                    ranges,
-                });
-                if consumed {
-                    // JS emit() sees this and tells CodeMirror the key is handled.
-                    custom.prevent_default();
-                }
-            }
             CmEvent::LinkClick { command, rest, .. } => {
                 if let Some(cb) = on_link_click {
                     cb.run((command, rest));
@@ -254,4 +220,119 @@ pub fn CmEditor(
     });
 
     view! { <div node_ref=host_ref></div> }
+}
+
+// ---- page input capture (inert until `set_input_capture_enabled(true)`) ----
+// Registered once at app start by main_for_turning_raw_browser_input_into_queued_page_input.rs.
+// The executor's decisions all land here; nothing outside the executor may call cm::set_text,
+// cm::set_selection, cm::focus or cm::focus_keep_caret once the executor is live.
+// cm.rs stays the only file that sees JSON.
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = cmBridge, js_name = setInputCaptureEnabled)]
+    fn js_set_input_capture_enabled(enabled: bool);
+
+    #[wasm_bindgen(js_namespace = cmBridge, js_name = getSnapshot)]
+    fn js_get_snapshot(id: &str) -> js_sys::Array;
+
+    #[wasm_bindgen(js_namespace = cmBridge, js_name = insertTextAtSelection)]
+    fn js_insert_text_at_selection(id: &str, text: &str);
+
+    #[wasm_bindgen(js_namespace = cmBridge, js_name = replayKeyToCm)]
+    fn js_replay_key_to_cm(
+        id: &str,
+        key: &str,
+        shift: bool,
+        ctrl: bool,
+        alt: bool,
+        meta: bool,
+    ) -> bool;
+
+    #[wasm_bindgen(js_namespace = cmBridge, js_name = completionOpen)]
+    fn js_completion_open(id: &str) -> bool;
+
+    #[wasm_bindgen(js_namespace = cmBridge, js_name = hasFocus)]
+    fn js_has_focus(id: &str) -> bool;
+}
+
+/// Turn the window capture phase on or off. Called once, from the builder.
+pub fn set_input_capture_enabled(enabled: bool) {
+    js_set_input_capture_enabled(enabled);
+}
+
+/// (anchor, head, doc_len, ranges) in one bridge call. UTF-16 offsets.
+pub fn get_snapshot(id: &str) -> (usize, usize, usize, usize) {
+    let a = js_get_snapshot(id);
+    let n = |i| a.get(i).as_f64().unwrap_or(0.0) as usize;
+    (n(0), n(1), n(2), n(3))
+}
+
+/// Insert `text` at the current selection as if typed: the "changes" event fires.
+pub fn insert_text_at_selection(id: &str, text: &str) {
+    js_insert_text_at_selection(id, text);
+}
+
+/// Run CodeMirror's own key handlers for this key. true = something handled it.
+pub fn replay_key_to_cm(
+    id: &str,
+    key: &str,
+    shift: bool,
+    ctrl: bool,
+    alt: bool,
+    meta: bool,
+) -> bool {
+    js_replay_key_to_cm(id, key, shift, ctrl, alt, meta)
+}
+
+/// True while the autocomplete popup is active in this editor.
+pub fn completion_open(id: &str) -> bool {
+    js_completion_open(id)
+}
+
+/// True while this editor has focus.
+pub fn has_focus(id: &str) -> bool {
+    js_has_focus(id)
+}
+
+/// One piece of raw browser input, parsed from the "cm_input" CustomEvent.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RawInput {
+    TypedText {
+        #[serde(rename = "id")]
+        editor_id: String,
+        text: String,
+    },
+    KeyPress {
+        #[serde(rename = "id")]
+        editor_id: String,
+        key: String,
+        shift: bool,
+        ctrl: bool,
+        alt: bool,
+        meta: bool,
+    },
+    PointerDown {
+        #[serde(rename = "id")]
+        editor_id: String,
+    },
+}
+
+/// Register the app-lifetime listener for "cm_input". Call once at app start.
+/// The closure is leaked on purpose: it must outlive every caller scope.
+pub fn install_cm_input_listener(on_input: Callback<RawInput>) {
+    let handle = window_event_listener_untyped("cm_input", move |ev| {
+        let Ok(custom) = ev.dyn_into::<web_sys::CustomEvent>() else {
+            return;
+        };
+        let Some(json) = custom.detail().as_string() else {
+            return;
+        };
+        match serde_json::from_str::<RawInput>(&json) {
+            Ok(raw) => on_input.run(raw),
+            Err(err) => leptos::logging::error!("bad cm_input event: {err} in {json}"),
+        }
+    });
+    std::mem::forget(handle);
 }

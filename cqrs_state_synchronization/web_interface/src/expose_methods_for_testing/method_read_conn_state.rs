@@ -9,22 +9,19 @@
 #[macro_export]
 macro_rules! method_read_conn_state {
     () => {
-        let handle = leptos::prelude::window_event_listener_untyped(
-            "read_conn_state",
-            move |_| {
-                let window = match web_sys::window() {
-                    Some(w) => w,
-                    None => return,
-                };
-                let state = $crate::plexget_conn_state_untracked();
-                let text = format!("{:?}", state);
-                let _ = js_sys::Reflect::set(
-                    &window,
-                    &wasm_bindgen::JsValue::from_str("__conn_state__"),
-                    &wasm_bindgen::JsValue::from_str(&text),
-                );
-            },
-        );
+        let handle = leptos::prelude::window_event_listener_untyped("read_conn_state", move |_| {
+            let window = match web_sys::window() {
+                Some(w) => w,
+                None => return,
+            };
+            let state = $crate::plexget_conn_state_untracked();
+            let text = format!("{:?}", state);
+            let _ = js_sys::Reflect::set(
+                &window,
+                &wasm_bindgen::JsValue::from_str("__conn_state__"),
+                &wasm_bindgen::JsValue::from_str(&text),
+            );
+        });
         leptos::prelude::on_cleanup(move || {
             handle.remove();
         });

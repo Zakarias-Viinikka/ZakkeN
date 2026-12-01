@@ -6,8 +6,8 @@ use protocol::error::DbError;
 use protocol::payload::{GetDataIn, JoinType, SelectArgument, SelectArguments};
 use web_internal_db::db_helper;
 
-use crate::complex_state::LocalPages;
 use super::destruct::destruct_entire_get_all_menu_pages;
+use crate::complex_state::LocalPages;
 
 pub async fn get_all_menu_pages() -> Result<Vec<LocalPages>, DbError> {
     let get_data_in = GetDataIn {

@@ -6,7 +6,6 @@ use leptos::prelude::*;
 
 use crate::owner_of_interacting_with_server::ConnState;
 
-
 #[component]
 pub fn NotLonewolfView(state: ConnState) -> impl IntoView {
     view! {

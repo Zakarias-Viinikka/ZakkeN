@@ -1,5 +1,5 @@
 use super::commands::Command;
-use server_errors::{ErrorDetails, ServerLogEntry, ServErr};
+use server_errors::{ErrorDetails, ServErr, ServerLogEntry};
 use tokio::sync::{mpsc, oneshot};
 
 #[allow(dead_code)]
@@ -36,7 +36,11 @@ impl Telephone {
     /// Register a socket at birth. The sender is stored under the socket
     /// id; the socket already holds the receiver and starts listening
     /// right away.
-    pub fn register_socket(&self, socket_id: u64, sender: mpsc::UnboundedSender<super::telephone_command::TelephoneCommand>) {
+    pub fn register_socket(
+        &self,
+        socket_id: u64,
+        sender: mpsc::UnboundedSender<super::telephone_command::TelephoneCommand>,
+    ) {
         let _ = self
             .alert_telephone_manager_to_nudge_tx
             .send(Command::RegisterSocket { socket_id, sender });

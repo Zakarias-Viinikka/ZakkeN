@@ -179,10 +179,7 @@ pub fn ViewerHost(
     on_close: Callback<ViewerOutput>,
 ) -> impl IntoView {
     let client_count = client_page.blocks.len();
-    let server_count = server_page
-        .as_ref()
-        .map(|p| p.blocks.len())
-        .unwrap_or(0);
+    let server_count = server_page.as_ref().map(|p| p.blocks.len()).unwrap_or(0);
     let server_signal = RwSignal::new(server_page);
     let client_signal = RwSignal::new(client_page);
     let kept_side_signal = RwSignal::new(kept_side);

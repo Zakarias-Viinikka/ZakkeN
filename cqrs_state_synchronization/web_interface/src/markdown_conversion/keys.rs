@@ -12,7 +12,10 @@
 pub enum Intent {
     NavUp,
     NavDown,
-    Split { before: String, after: String },
+    Split {
+        before: String,
+        after: String,
+    },
     /// Backspace at position 0, or Delete in an empty block.
     MergeUp,
     /// Enter on a title, or in an empty / whitespace-only block: not consumed, CM inserts the
@@ -28,7 +31,10 @@ pub struct Decision {
 }
 
 fn consume(intent: Intent) -> Option<Decision> {
-    Some(Decision { intent, consume: true })
+    Some(Decision {
+        intent,
+        consume: true,
+    })
 }
 
 fn enter_without_split() -> Option<Decision> {
@@ -95,9 +101,15 @@ mod tests {
 
     #[test]
     fn arrows_only_at_edges() {
-        assert_eq!(d("ArrowUp", 0, 0, 5, 1, "hello").unwrap().intent, Intent::NavUp);
+        assert_eq!(
+            d("ArrowUp", 0, 0, 5, 1, "hello").unwrap().intent,
+            Intent::NavUp
+        );
         assert!(d("ArrowUp", 2, 2, 5, 1, "hello").is_none());
-        assert_eq!(d("ArrowDown", 5, 5, 5, 1, "hello").unwrap().intent, Intent::NavDown);
+        assert_eq!(
+            d("ArrowDown", 5, 5, 5, 1, "hello").unwrap().intent,
+            Intent::NavDown
+        );
         assert!(d("ArrowDown", 0, 5, 5, 1, "hello").is_none()); // selection
     }
 
@@ -108,7 +120,10 @@ mod tests {
         assert!(dec.consume);
         assert_eq!(
             dec.intent,
-            Intent::Split { before: "a😀".into(), after: "b".into() }
+            Intent::Split {
+                before: "a😀".into(),
+                after: "b".into()
+            }
         );
     }
 
@@ -138,13 +153,19 @@ mod tests {
         let dec = d("Enter", 1, 4, 6, 1, "abcdef").unwrap();
         assert_eq!(
             dec.intent,
-            Intent::Split { before: "a".into(), after: "ef".into() }
+            Intent::Split {
+                before: "a".into(),
+                after: "ef".into()
+            }
         );
     }
 
     #[test]
     fn backspace_and_delete() {
-        assert_eq!(d("Backspace", 0, 0, 3, 1, "abc").unwrap().intent, Intent::MergeUp);
+        assert_eq!(
+            d("Backspace", 0, 0, 3, 1, "abc").unwrap().intent,
+            Intent::MergeUp
+        );
         assert!(d("Backspace", 1, 1, 3, 1, "abc").is_none());
         assert_eq!(d("Delete", 0, 0, 0, 1, "").unwrap().intent, Intent::MergeUp);
         assert!(d("Delete", 0, 0, 3, 1, "abc").is_none());

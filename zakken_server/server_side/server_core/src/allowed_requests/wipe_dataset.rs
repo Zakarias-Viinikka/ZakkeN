@@ -1,9 +1,9 @@
 use crate::telephone::Telephone;
-use db_core::db::{operations_dataset, db_actions_for_drift};
+use db_core::db::{db_actions_for_drift, operations_dataset};
 use db_wrapper::android_mascot::LiveForever;
-use server_errors::ServErr;
 use protocol::error::DbError;
 use protocol::serialization::Convert;
+use server_errors::ServErr;
 use server_protocol::{LoginReply, WipeDatasetPayload};
 use std::sync::{Arc, Mutex};
 

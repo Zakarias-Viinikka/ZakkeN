@@ -77,12 +77,10 @@ mod tests {
         let right_blocks = vec![b("a", "one"), b("b", "two"), b("c", "three")];
         // Permute: c first, then a, then b.
         let order = vec![2, 0, 1];
-        let out = output_right_side_blocks_in_visual_order(
-            &rows,
-            &order,
-            &right_blocks,
-            |row_id| Some(right_blocks[row_id].text.clone()),
-        );
+        let out =
+            output_right_side_blocks_in_visual_order(&rows, &order, &right_blocks, |row_id| {
+                Some(right_blocks[row_id].text.clone())
+            });
         assert_eq!(out[0].block_id, "c");
         assert_eq!(out[1].block_id, "a");
         assert_eq!(out[2].block_id, "b");
@@ -92,12 +90,9 @@ mod tests {
     fn edited_text_keeps_the_original_id() {
         let rows = vec![row_with_both(0, 0)];
         let right_blocks = vec![b("x", "original")];
-        let out = output_right_side_blocks_in_visual_order(
-            &rows,
-            &[0],
-            &right_blocks,
-            |_| Some("edited".to_string()),
-        );
+        let out = output_right_side_blocks_in_visual_order(&rows, &[0], &right_blocks, |_| {
+            Some("edited".to_string())
+        });
         assert_eq!(out[0].block_id, "x");
         assert_eq!(out[0].text, "edited");
     }

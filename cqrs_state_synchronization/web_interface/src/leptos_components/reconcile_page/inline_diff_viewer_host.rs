@@ -7,14 +7,12 @@
 use std::sync::Arc;
 
 use block_diff_viewer_leptos::{
-    DiffViewer, FinishHandle, LoveLetter, PageBlocksForTheViewer,
-    PickedSide, ViewerOutput,
+    DiffViewer, FinishHandle, LoveLetter, PageBlocksForTheViewer, PickedSide, ViewerOutput,
 };
 use leptos::prelude::*;
 use my_yrs_lib::BossOfYrs;
 
 use super::ready_view::summary_of_one_love_letter;
-
 
 #[component]
 pub fn InlineDiffViewerHost(

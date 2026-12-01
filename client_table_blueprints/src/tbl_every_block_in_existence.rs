@@ -96,7 +96,10 @@ pub fn new_every_block_in_existence_row(
 ) -> Result<Vec<ColumnValue>, YrsError> {
     Ok(vec![
         text_value(&IS_TITLE, is_title.to_string()),
-        text_value(&IS_PART_OF_MAIN_MENU_PAGE, is_part_of_main_menu_page.to_string()),
+        text_value(
+            &IS_PART_OF_MAIN_MENU_PAGE,
+            is_part_of_main_menu_page.to_string(),
+        ),
         text_value(&CONTENT, content),
         text_value(&MY_ID_AS_GIVEN_BY_YRS, my_id_as_given_by_yrs),
         text_value(&ID_OF_PAGE_I_BELONG_TO, id_of_page_i_belong_to),

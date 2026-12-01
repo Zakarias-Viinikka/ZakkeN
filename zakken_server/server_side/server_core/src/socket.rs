@@ -138,8 +138,9 @@ impl SocketState {
                     &ErrorDetails {
                         err_msg: format!("{log_prefix}: couldn't queue: {e}"),
                         file: file!().to_string(),
-                        method: "SocketState::make_request_from_the_socket_directly_and_await_reply"
-                            .to_string(),
+                        method:
+                            "SocketState::make_request_from_the_socket_directly_and_await_reply"
+                                .to_string(),
                         probable_cause: "the queue executor isn't running".to_string(),
                     },
                 );
@@ -156,8 +157,9 @@ impl SocketState {
                     &ErrorDetails {
                         err_msg: format!("{log_prefix}: queue dropped the reply"),
                         file: file!().to_string(),
-                        method: "SocketState::make_request_from_the_socket_directly_and_await_reply"
-                            .to_string(),
+                        method:
+                            "SocketState::make_request_from_the_socket_directly_and_await_reply"
+                                .to_string(),
                         probable_cause: "the executor task ended".to_string(),
                     },
                 );
@@ -186,23 +188,23 @@ impl SocketState {
             return true;
         };
 
-        let outer: Result<GetMyUnsentLettersPayload, ServErr> =
-            match Convert::un_payloadify(&bytes) {
-                Ok(v) => v,
-                Err(e) => {
-                    log_error(
-                        &self.label,
-                        LogCategory::LetterDelivery,
-                        &ErrorDetails {
-                            err_msg: format!("pull: couldn't decode payload: {e:?}"),
-                            file: file!().to_string(),
-                            method: "SocketState::pull_and_push".to_string(),
-                            probable_cause: String::new(),
-                        },
-                    );
-                    return true;
-                }
-            };
+        let outer: Result<GetMyUnsentLettersPayload, ServErr> = match Convert::un_payloadify(&bytes)
+        {
+            Ok(v) => v,
+            Err(e) => {
+                log_error(
+                    &self.label,
+                    LogCategory::LetterDelivery,
+                    &ErrorDetails {
+                        err_msg: format!("pull: couldn't decode payload: {e:?}"),
+                        file: file!().to_string(),
+                        method: "SocketState::pull_and_push".to_string(),
+                        probable_cause: String::new(),
+                    },
+                );
+                return true;
+            }
+        };
 
         let payload = match outer {
             Ok(p) => p,
@@ -237,10 +239,7 @@ impl SocketState {
     /// the executor what the current one is, send the client a message
     /// saying so, and return. The caller breaks the loop, which closes
     /// the websocket.
-    async fn tell_the_client_the_drift_version_changed_then_close(
-        &mut self,
-        queue: &QueueManager,
-    ) {
+    async fn tell_the_client_the_drift_version_changed_then_close(&mut self, queue: &QueueManager) {
         let Some(bytes) = self
             .make_request_from_the_socket_directly_and_await_reply(
                 Request::GetCurrentDrift,
@@ -261,9 +260,8 @@ impl SocketState {
                     &ErrorDetails {
                         err_msg: format!("drift-changed: couldn't decode payload: {e:?}"),
                         file: file!().to_string(),
-                        method:
-                            "SocketState::tell_the_client_the_drift_version_changed_then_close"
-                                .to_string(),
+                        method: "SocketState::tell_the_client_the_drift_version_changed_then_close"
+                            .to_string(),
                         probable_cause: String::new(),
                     },
                 );
@@ -280,9 +278,8 @@ impl SocketState {
                     &ErrorDetails {
                         err_msg: format!("drift-changed: server returned error: {e:?}"),
                         file: file!().to_string(),
-                        method:
-                            "SocketState::tell_the_client_the_drift_version_changed_then_close"
-                                .to_string(),
+                        method: "SocketState::tell_the_client_the_drift_version_changed_then_close"
+                            .to_string(),
                         probable_cause: String::new(),
                     },
                 );
@@ -294,7 +291,9 @@ impl SocketState {
             drift_version: reply.drift_version,
             drift_reason: reply.drift_reason,
         };
-        let _ = self.send_response_to_client(response, "drift-changed").await;
+        let _ = self
+            .send_response_to_client(response, "drift-changed")
+            .await;
     }
 
     async fn next_request(socket: &mut WebSocket) -> NextRequest {
@@ -302,7 +301,9 @@ impl SocketState {
             match socket.recv().await {
                 Some(Ok(Message::Text(text))) => {
                     return match json_str_to_message(&text) {
-                        Ok(m) => NextRequest::Got(m.request, m.message_id, m.payload.0, m.drift_version),
+                        Ok(m) => {
+                            NextRequest::Got(m.request, m.message_id, m.payload.0, m.drift_version)
+                        }
                         Err(e) => NextRequest::BadProtocol(e),
                     };
                 }

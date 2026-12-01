@@ -295,17 +295,26 @@ pub fn inline_spans(old: &str, new: &str) -> (Vec<Range<usize>>, Vec<Range<usize
     for op in similar::capture_diff_slices(Algorithm::Myers, &sa, &sb) {
         match op {
             DiffOp::Equal { .. } => {}
-            DiffOp::Delete { old_index, old_len, .. } => {
+            DiffOp::Delete {
+                old_index, old_len, ..
+            } => {
                 if let Some(r) = span_of(&ta, old_index, old_len) {
                     left.push(r);
                 }
             }
-            DiffOp::Insert { new_index, new_len, .. } => {
+            DiffOp::Insert {
+                new_index, new_len, ..
+            } => {
                 if let Some(r) = span_of(&tb, new_index, new_len) {
                     right.push(r);
                 }
             }
-            DiffOp::Replace { old_index, old_len, new_index, new_len } => {
+            DiffOp::Replace {
+                old_index,
+                old_len,
+                new_index,
+                new_len,
+            } => {
                 let (Some(o), Some(n)) = (
                     span_of(&ta, old_index, old_len),
                     span_of(&tb, new_index, new_len),

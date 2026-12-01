@@ -17,7 +17,7 @@
 
 use std::fmt;
 
-use web_sys::{wasm_bindgen::JsCast, Element, HtmlElement};
+use web_sys::{Element, HtmlElement, wasm_bindgen::JsCast};
 
 #[derive(Clone, Copy, Debug)]
 pub struct RowRectInContentCoords {
@@ -66,8 +66,7 @@ pub fn read_row_rects_in_content_coords(
     let nodes = scroll_body
         .query_selector_all(".dv-cell.dv-cell-right[data-row-id]")
         .map_err(|_| DomReadError {
-            err_msg: "query_selector_all failed for .dv-cell.dv-cell-right[data-row-id]"
-                .into(),
+            err_msg: "query_selector_all failed for .dv-cell.dv-cell-right[data-row-id]".into(),
             method: M,
             file: file!(),
         })?;
@@ -86,11 +85,13 @@ pub fn read_row_rects_in_content_coords(
             method: M,
             file: file!(),
         })?;
-        let row_id_attr = el.get_attribute("data-row-id").ok_or_else(|| DomReadError {
-            err_msg: format!("right cell at index {i} has no data-row-id"),
-            method: M,
-            file: file!(),
-        })?;
+        let row_id_attr = el
+            .get_attribute("data-row-id")
+            .ok_or_else(|| DomReadError {
+                err_msg: format!("right cell at index {i} has no data-row-id"),
+                method: M,
+                file: file!(),
+            })?;
         let row_id: usize = row_id_attr.parse().map_err(|_| DomReadError {
             err_msg: format!("data-row-id '{row_id_attr}' is not a number"),
             method: M,
@@ -99,7 +100,11 @@ pub fn read_row_rects_in_content_coords(
         let r = el.get_bounding_client_rect();
         let top = (r.top() as f32) - body_top + scroll_top;
         let bottom = (r.bottom() as f32) - body_top + scroll_top;
-        out.push(RowRectInContentCoords { row_id, top, bottom });
+        out.push(RowRectInContentCoords {
+            row_id,
+            top,
+            bottom,
+        });
     }
     Ok(out)
 }
@@ -112,10 +117,7 @@ pub fn read_pointer_y(e: &leptos::ev::MouseEvent) -> f32 {
     e.client_y() as f32
 }
 
-pub fn auto_scroll_if_pointer_is_near_the_edge(
-    scroll_body: &HtmlElement,
-    pointer_client_y: f32,
-) {
+pub fn auto_scroll_if_pointer_is_near_the_edge(scroll_body: &HtmlElement, pointer_client_y: f32) {
     const EDGE_ZONE_PX: f32 = 48.0;
     const STEP_PX: f32 = 8.0;
     let rect = scroll_body.get_bounding_client_rect();

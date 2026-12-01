@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use leptos::prelude::ArcRwSignal;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub const PAGE_W: f32 = 600.0;
@@ -63,14 +63,21 @@ pub struct Block {
 }
 
 pub fn commit(blocks: &mut Vec<Block>, orders: &[Vec<usize>], snap_ids: &[usize]) {
-    let old_targets: HashMap<usize, f32> = blocks.iter().map(|b| (b.internal_id, b.target_y)).collect();
-    let idx_of: HashMap<usize, usize> = blocks.iter().enumerate().map(|(i, b)| (b.internal_id, i)).collect();
+    let old_targets: HashMap<usize, f32> =
+        blocks.iter().map(|b| (b.internal_id, b.target_y)).collect();
+    let idx_of: HashMap<usize, usize> = blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.internal_id, i))
+        .collect();
 
     for (page_idx, page_order) in orders.iter().enumerate() {
         let mut y = PAGE_TOP + EDGE_PAD;
         let mut prev_id: Option<usize> = None;
         for &id in page_order {
-            let Some(&idx) = idx_of.get(&id) else { continue; };
+            let Some(&idx) = idx_of.get(&id) else {
+                continue;
+            };
             let b = &mut blocks[idx];
             b.x = block_x(page_idx);
             b.prev = prev_id;

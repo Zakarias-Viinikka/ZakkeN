@@ -14,9 +14,7 @@ use crate::db::writes;
 
 use super::types::PendingWrite;
 
-pub(crate) async fn flush_pending_writes(
-    pending: &mut Vec<PendingWrite>,
-) -> Result<(), CqrsErr> {
+pub(crate) async fn flush_pending_writes(pending: &mut Vec<PendingWrite>) -> Result<(), CqrsErr> {
     if pending.is_empty() {
         return Ok(());
     }
@@ -27,10 +25,9 @@ pub(crate) async fn flush_pending_writes(
 
     let session_id = current_session_id();
 
-    let result = run_in_transaction(move || async move {
-        write_pending_in_order(batch, &session_id).await
-    })
-    .await;
+    let result =
+        run_in_transaction(move || async move { write_pending_in_order(batch, &session_id).await })
+            .await;
 
     match result {
         Ok(()) => {
@@ -44,10 +41,7 @@ pub(crate) async fn flush_pending_writes(
     }
 }
 
-async fn write_pending_in_order(
-    batch: Vec<PendingWrite>,
-    session_id: &str,
-) -> Result<(), CqrsErr> {
+async fn write_pending_in_order(batch: Vec<PendingWrite>, session_id: &str) -> Result<(), CqrsErr> {
     let mut run: Vec<(String, Arc<BossOfYrs>, Vec<DiffResult>)> = Vec::new();
     for op in batch {
         match op {

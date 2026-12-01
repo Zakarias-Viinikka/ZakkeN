@@ -191,18 +191,26 @@ which is the bug behind the Swedish-letter case in known_issues.md.
 
 ## Caret
 
-- complex_state/caret/caret_request.rs - the one pending caret request,
-  plex pattern.
-- complex_state/caret/caret_handlers_registry.rs - block_id to handler,
-  registered by each MarkdownConversion once its editor is ready.
-- complex_state/caret/focus.rs - the caller pov: focus::at_end,
-  at_start, at_pos(block_id, utf16_pos).
-- leptos_components/main_content/caret_owner.rs - CaretOwner, the one
-  place that places carets. Next animation frame, retries At(pos) beyond
-  the text, clamps on the last try.
+- complex_state/page_input_queue/focus.rs - the caller pov: focus::at_end,
+  at_start, at_pos(block_id, utf16_pos), stay(). It pushes a caret
+  destination through the page input queue's caller handle.
+- page_input_executor/place_caret_in_block_once_its_editor_is_ready.rs -
+  the one place carets are placed: wait for the block's EditorHandle with
+  a 2 s timeout, reconcile, clamp, set_selection, focus_keep_caret,
+  verify focus for up to 5 frames.
+- complex_state/page_input_queue/editor_handle.rs - EditorHandle, how the
+  executor talks to one editor. editor_handles_registry.rs maps block id
+  to handle with a token, and has the async wait used when a block's
+  editor has not mounted yet.
+- markdown_js/src/input_capture.js - window-level capture-phase keydown
+  and pointerdown, active only after setInputCaptureEnabled(true).
+  Swallows whitelisted keys and emits "cm_input".
+- markdown_conversion/main_for_turning_raw_browser_input_into_queued_page_input.rs
+  - the builder: registers the cm_input listener once and turns capture on.
 
-In: focus::at_* sets the request, CaretOwner calls the block's handler,
-the handler calls cm::set_selection and cm::focus_keep_caret.
+In: focus::at_* pushes a caret destination; the executor applies it as the
+reply to the item in flight, before anything queued behind it.
+CaretOwner is gone. There is exactly one mechanism that places a caret.
 
 Out: editor.js emits selection {head} when the selection changed, the
 doc changed or focus changed, and the view has focus. Then CmEvent,
@@ -229,12 +237,23 @@ is meant to be that owner, and it is on the typing path, but the caret
 and the newly-created block are separate state that the next keystroke
 can outrun.
 
+User input is captured at the window in the capture phase by
+markdown_js/src/input_capture.js, which swallows whitelisted keys and
+emits "cm_input". cm.rs parses that into RawInput;
+main_for_turning_raw_browser_input_into_queued_page_input.rs turns each
+into a QueuedInput; the page input queue's owner orders them; and
+page_input_executor/ applies each one only when its target block's editor
+is ready. CodeMirror holds the text and content is its mirror.
+
 CodeMirror changes event, cm.rs applies the changes to content, then
 on_input(BlockInputEvent { block_id, old_text, new_text, was_enter,
 cursor_pos }). callbacks/on_block_input.rs does
 text_diff::diff_logic::get_diff, batcher_handle::push_edit and updates
 page.blocks. The blocks signal flows back down through sync_from_props
-into the content signals and the editor follows.
+into the content signals; a content change that differs from what the
+editor last reported makes MarkdownConversion's Effect push a reconcile
+item, and the executor applies the one-way reconcile rule. Nothing else
+pushes Rust text into an editor.
 
 ## Editing is locked while an incoming letter is merged
 

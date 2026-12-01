@@ -4,9 +4,9 @@ use axum::{
     response::Response as HttpResponse,
     routing::any,
 };
-use server_core::telephone::Telephone;
 use queue::QueueManager;
 use server_core::logging::log;
+use server_core::telephone::Telephone;
 use server_core::{queue_executor, setup, socket};
 use std::net::SocketAddr;
 use tokio::sync::mpsc;
@@ -65,7 +65,9 @@ async fn main() {
         .into_make_service_with_connect_info::<SocketAddr>();
 
     let port = read_port_from_args();
-    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
+        .await
+        .unwrap();
     let local = listener
         .local_addr()
         .map(|a| a.to_string())

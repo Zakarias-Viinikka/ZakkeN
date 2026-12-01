@@ -2,8 +2,7 @@ use leptos::prelude::*;
 use leptos::reactive::spawn_local;
 
 use crate::{
-    complex_state::LocalPages,
-    db::ui_ops::disable_page,
+    complex_state::LocalPages, db::ui_ops::disable_page,
     leptos_components::small_components::popup::show_popup,
 };
 

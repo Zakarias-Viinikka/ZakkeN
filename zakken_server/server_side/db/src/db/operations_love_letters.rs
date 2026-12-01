@@ -47,15 +47,11 @@ pub fn insert_letter(
         table_name: tbl_love_letters_from_clients::TABLE_NAME.to_string(),
         values: vec![
             ColumnValue {
-                column_name: tbl_love_letters_from_clients::LOVE_LETTER
-                    .name
-                    .to_string(),
+                column_name: tbl_love_letters_from_clients::LOVE_LETTER.name.to_string(),
                 value: Col::Blob(love_letter),
             },
             ColumnValue {
-                column_name: tbl_love_letters_from_clients::TARGET_PAGE
-                    .name
-                    .to_string(),
+                column_name: tbl_love_letters_from_clients::TARGET_PAGE.name.to_string(),
                 value: Col::Text(target_page),
             },
         ],
@@ -77,9 +73,7 @@ pub fn get_letter(liver: &LiveForever, letter_id: i64) -> Result<Vec<u8>, DbErro
             x: "id".to_string(),
             y: letter_id.to_string(),
         }),
-        column_to_read: tbl_love_letters_from_clients::LOVE_LETTER
-            .name
-            .to_string(),
+        column_to_read: tbl_love_letters_from_clients::LOVE_LETTER.name.to_string(),
     })?;
 
     out.value

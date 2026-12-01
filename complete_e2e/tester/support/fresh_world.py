@@ -28,10 +28,19 @@ def fresh_world_with_three_pages(stage) -> None:
     wipe_server(brave)
     wait_until_users_drop_below(users_before)
 
+    # Both clients were registered before the server was wiped, and the wipe
+    # bumps the drift version, so anything still connected is now lonewolf and
+    # its letters go nowhere. Both brands have to come back up after the wipe.
+    #
+    # A fresh browser context still does not skip this: the fixture registers
+    # both clients before the test runs, so their storage holds a user id by
+    # now. reset_everything wipes it through the app's own dev button, whose
+    # reload is what lands the page on /setup.
+    from support.timeouts import ms
+
     for page, prefix, label in ((brave, "e2e_brave", "brave"), (edge, "e2e_edge", "edge")):
         say_both(stage, f"Setup 2/4: wiping {label.capitalize()}'s saved data and signing it in as a new user")
         reset_everything(page)
-        from support.timeouts import ms
         page.wait_for_url(re.compile(r"/setup$"), timeout=ms())
         bring_up_registered(page, port, prefix)
         clear_popup_log(page)

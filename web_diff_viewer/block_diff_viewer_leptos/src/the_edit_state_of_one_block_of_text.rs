@@ -67,11 +67,8 @@ impl BlockEditState {
     pub fn user_typed(&mut self, new_text: impl Into<String>) {
         let new_text = new_text.into();
         if new_text != self.current && !self.current_highlights.is_empty() {
-            self.current_highlights = adjust_highlights_for_edit(
-                &self.current_highlights,
-                &self.current,
-                &new_text,
-            );
+            self.current_highlights =
+                adjust_highlights_for_edit(&self.current_highlights, &self.current, &new_text);
         }
         self.current = new_text;
         self.stashed_edit = None;
@@ -205,8 +202,7 @@ fn compute_diff_region(old: &str, new: &str) -> (usize, usize, usize) {
         suffix += 1;
     }
     while suffix > 0
-        && (!old.is_char_boundary(old.len() - suffix)
-            || !new.is_char_boundary(new.len() - suffix))
+        && (!old.is_char_boundary(old.len() - suffix) || !new.is_char_boundary(new.len() - suffix))
     {
         suffix -= 1;
     }

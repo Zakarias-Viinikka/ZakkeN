@@ -10,12 +10,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use block_diff_viewer_leptos::{
-    LoveLetter, PageBlocksForTheViewer, PickedSide, ViewerOutput,
-};
+use block_diff_viewer_leptos::{LoveLetter, PageBlocksForTheViewer, PickedSide, ViewerOutput};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use love_letter::{build_a_love_letter, LoveLetterSketch};
+use love_letter::{LoveLetterSketch, build_a_love_letter};
 use my_yrs_lib::BossOfYrs;
 
 use crate::leptos_components::dev_panel::sidebar_buttons::reload_the_page;
@@ -26,7 +24,6 @@ use super::inline_diff_viewer_host::InlineDiffViewerHost;
 use super::nothing_selected_panel::NothingSelectedPanel;
 use super::phase::{ClientOnlyPage, MismatchedPage};
 use super::pick_which_side_wins_screen::PickWhichSideWinsScreen;
-
 
 pub fn summary_of_one_love_letter(l: &LoveLetter) -> String {
     match l {
@@ -122,7 +119,7 @@ pub fn ReadyView(
             </div>
             <div class="rp-fatal">{err}</div>
         }
-            .into_any();
+        .into_any();
     }
 
     let pairs_signal: RwSignal<Vec<PairState>> = RwSignal::new(pairs);
@@ -144,9 +141,10 @@ pub fn ReadyView(
         let default_sig = default_picked;
         Signal::derive(move || {
             let default = default_sig.get();
-            pairs_sig.get().iter().all(|p| {
-                p.picked.get().is_some() || default.is_some()
-            })
+            pairs_sig
+                .get()
+                .iter()
+                .all(|p| p.picked.get().is_some() || default.is_some())
         })
     };
 
@@ -184,8 +182,11 @@ pub fn ReadyView(
                 let out = pair.last_output.get_untracked();
                 match out {
                     Some(o) => {
-                        let summaries: Vec<String> =
-                            o.love_letters.iter().map(summary_of_one_love_letter).collect();
+                        let summaries: Vec<String> = o
+                            .love_letters
+                            .iter()
+                            .map(summary_of_one_love_letter)
+                            .collect();
                         per_page.push((pair.page.page_id.clone(), summaries));
                     }
                     None => {
@@ -193,8 +194,7 @@ pub fn ReadyView(
                     }
                 }
             }
-            let co_ids: Vec<String> =
-                co.iter().map(|p| p.page_id.clone()).collect();
+            let co_ids: Vec<String> = co.iter().map(|p| p.page_id.clone()).collect();
             review_sig.set(Some((per_page, co_ids)));
         })
     };

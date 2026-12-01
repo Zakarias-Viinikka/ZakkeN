@@ -8,6 +8,12 @@ class TwoBrowserStage:
 
     The caller uses `.brave` and `.edge` as ordinary Playwright Pages.
     Everything about positioning and window ids stays inside this file.
+
+    The two *browsers* are launched once and live as long as the stage does
+    (`launch`). The two *contexts* are thrown away and rebuilt per test
+    (`new_fresh_contexts`), because a context carries all the browser storage:
+    a fresh one is already a fresh install, so a test does not have to wipe the
+    client through the app's own reset button and wait for that reload.
     """
 
     def __init__(self, brave_browser, brave_cdp, brave_window_id,
@@ -20,34 +26,31 @@ class TwoBrowserStage:
         self._edge_window_id = edge_window_id
         self._screen_w = screen_w
         self._screen_h = screen_h
-        self.brave = brave_browser.contexts[0].pages[0]
-        self.edge = edge_browser.contexts[0].pages[0]
+        self._brave_context = None
+        self._edge_context = None
+        self.fresh_contexts = False
+        self.brave = None
+        self.edge = None
 
     @classmethod
-    def launch(cls, playwright, url="about:blank"):
+    def launch(cls, playwright):
+        """Launch the two browsers and position their windows. No page yet."""
         screen_w, screen_h = _get_screen_size()
 
         import os
-        from support.timeouts import ms
         headless = os.environ.get("HEADLESS") == "1"
         brave_browser = playwright.chromium.launch(headless=headless)
-        brave_context = brave_browser.new_context(no_viewport=True)
-        brave_context.add_init_script("window.__popups_unclickable__ = true;")
-        brave_page = brave_context.new_page()
-        brave_page.set_default_timeout(ms())
-        brave_page.on("console", lambda m: print(f"### BRAVE CONSOLE {m.type}: {m.text}"))
-        brave_page.goto(url)
-        _add_label(brave_page, "BRAVE", "#1a3fd4")
-        brave_cdp, brave_window_id = _get_window(brave_browser)
-
         edge_browser = playwright.chromium.launch(headless=headless)
-        edge_context = edge_browser.new_context(no_viewport=True)
-        edge_context.add_init_script("window.__popups_unclickable__ = true;")
-        edge_page = edge_context.new_page()
-        edge_page.set_default_timeout(ms())
-        edge_page.on("console", lambda m: print(f"### EDGE CONSOLE {m.type}: {m.text}"))
-        edge_page.goto(url)
-        _add_label(edge_page, "EDGE", "#c81a1a")
+
+        # Each browser needs one live page for `Browser.getWindowForTarget` to
+        # name a window. It is a real context that stays up for the life of the
+        # browser: closing it would close the browser's only window, and then
+        # setWindowBounds has nothing to position. `new_fresh_contexts` replaces
+        # it before the test looks at anything.
+        brave_browser.new_context().new_page()
+        edge_browser.new_context().new_page()
+
+        brave_cdp, brave_window_id = _get_window(brave_browser)
         edge_cdp, edge_window_id = _get_window(edge_browser)
 
         stage = cls(
@@ -57,6 +60,70 @@ class TwoBrowserStage:
         )
         stage.share_screen_with_edge_and_brave()
         return stage
+
+    def new_fresh_contexts(self, url, console_prefixes=("BRAVE", "EDGE")):
+        """Throw away both contexts and make new ones, then open `url` in each.
+        A new context has empty local storage, so both clients come up as a
+        fresh install with nothing registered. The browsers keep their one
+        placeholder window from `launch`, so they never lose their window id."""
+        from support.timeouts import ms
+
+        self.close_contexts()
+
+        brave_context = self._brave_browser.new_context(no_viewport=True)
+        brave_context.add_init_script("window.__popups_unclickable__ = true;")
+        brave_page = brave_context.new_page()
+        brave_page.set_default_timeout(ms())
+        brave_page.on(
+            "console",
+            lambda m, p=console_prefixes[0]: print(f"### {p} CONSOLE {m.type}: {m.text}"),
+        )
+        brave_page.goto(url)
+        _add_label(brave_page, "BRAVE", "#1a3fd4")
+
+        edge_context = self._edge_browser.new_context(no_viewport=True)
+        edge_context.add_init_script("window.__popups_unclickable__ = true;")
+        edge_page = edge_context.new_page()
+        edge_page.set_default_timeout(ms())
+        edge_page.on(
+            "console",
+            lambda m, p=console_prefixes[1]: print(f"### {p} CONSOLE {m.type}: {m.text}"),
+        )
+        edge_page.goto(url)
+        _add_label(edge_page, "EDGE", "#c81a1a")
+
+        self._brave_context = brave_context
+        self._edge_context = edge_context
+        self.brave = brave_page
+        self.edge = edge_page
+        self.fresh_contexts = True
+
+    def close_contexts(self):
+        """Close the two contexts this test opened. The placeholder contexts
+        from `launch` are never touched: they are what keeps each browser's
+        window alive and positionable. Safe to call twice."""
+        for context in (self._brave_context, self._edge_context):
+            if context is not None:
+                try:
+                    context.close()
+                except Exception:
+                    pass
+        self._brave_context = None
+        self._edge_context = None
+        self.brave = None
+        self.edge = None
+
+    def close(self):
+        """Close this test's contexts, leaving the browsers up for the next
+        test. Called at the end of a test body."""
+        self.close_contexts()
+        self.fresh_contexts = False
+
+    def close_browsers(self):
+        """Close both browsers. The module-scoped fixture owns this."""
+        self.close_contexts()
+        self._brave_browser.close()
+        self._edge_browser.close()
 
     def make_brave_big(self):
         _show_at(self._brave_cdp, self._brave_window_id, 0, 0, self._screen_w, self._screen_h)
@@ -70,10 +137,6 @@ class TwoBrowserStage:
         half = self._screen_w // 2
         _show_at(self._brave_cdp, self._brave_window_id, 0, 0, half, self._screen_h)
         _show_at(self._edge_cdp, self._edge_window_id, half, 0, half, self._screen_h)
-
-    def close(self):
-        self._brave_browser.close()
-        self._edge_browser.close()
 
 
 def _get_screen_size():

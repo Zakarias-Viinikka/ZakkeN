@@ -1,7 +1,6 @@
 use protocol::serialization::Convert;
 use server_protocol::{
-    GetPagesByIdsPayload, ImportPagesPayload, ReconcileLettersPayload, Request,
-    WipeDatasetPayload,
+    GetPagesByIdsPayload, ImportPagesPayload, ReconcileLettersPayload, Request, WipeDatasetPayload,
 };
 
 pub enum ClientCommand {

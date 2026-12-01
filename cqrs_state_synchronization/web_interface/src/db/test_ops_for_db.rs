@@ -60,10 +60,9 @@ pub async fn read_client_state() -> Result<String, CqrsErr> {
         crate::db::key_value_storage_db_actions::read_key_value_from_db("server_user_name")
             .await?
             .unwrap_or_default();
-    let drift =
-        crate::db::key_value_storage_db_actions::read_key_value_from_db("drift_version")
-            .await?
-            .unwrap_or_default();
+    let drift = crate::db::key_value_storage_db_actions::read_key_value_from_db("drift_version")
+        .await?
+        .unwrap_or_default();
     let port = crate::owner_of_interacting_with_server::server_port::get_port()
         .map(|p| p.to_string())
         .unwrap_or_default();
@@ -83,13 +82,13 @@ pub async fn read_client_state() -> Result<String, CqrsErr> {
     let mut pages_json = Vec::with_capacity(page_count);
     for row in pages.rows {
         let mut cols = row.cols.into_iter();
-        let page_id = tbl_pages::PAGE_ID
-            .try_destruct_db_col(
-                cols.next()
-                    .ok_or_else(|| bad_pages_row("a pages row has no page_id column".to_string()))?,
-            )
-            .map_err(|e| bad_pages_row(format!("page_id is not text: {e}")))?
-            .ok_or_else(|| bad_pages_row("page_id was null".to_string()))?;
+        let page_id =
+            tbl_pages::PAGE_ID
+                .try_destruct_db_col(cols.next().ok_or_else(|| {
+                    bad_pages_row("a pages row has no page_id column".to_string())
+                })?)
+                .map_err(|e| bad_pages_row(format!("page_id is not text: {e}")))?
+                .ok_or_else(|| bad_pages_row("page_id was null".to_string()))?;
         let page_is_disabled = match cols.next() {
             Some(Col::Text(text)) => text,
             other => {
@@ -194,6 +193,8 @@ fn version_0_page_status_blob(page_id: &str, is_disabled: bool) -> Result<Vec<u8
         return Ok(Vec::new());
     }
     let active_pages = Arc::new(YrsActivePages::new_empty());
-    active_pages.clone().mark_page_deleted(page_id.to_string())?;
+    active_pages
+        .clone()
+        .mark_page_deleted(page_id.to_string())?;
     Ok(active_pages.snapshot()?)
 }

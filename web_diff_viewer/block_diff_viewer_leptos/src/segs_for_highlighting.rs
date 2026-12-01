@@ -67,9 +67,7 @@ pub fn segs_for_a_line(len: usize, highlights: &[Range<usize>]) -> Vec<Segment> 
             if start >= end {
                 return None;
             }
-            let is_highlighted = merged
-                .iter()
-                .any(|h| h.start <= start && end <= h.end);
+            let is_highlighted = merged.iter().any(|h| h.start <= start && end <= h.end);
             Some(Segment {
                 start,
                 end,
@@ -105,25 +103,74 @@ mod tests {
     fn single_highlight_in_the_middle_gives_three_segments() {
         let segs = segs_for_a_line(10, &[3..6]);
         assert_eq!(segs.len(), 3);
-        assert_eq!(segs[0], Segment { start: 0, end: 3, is_highlighted: false });
-        assert_eq!(segs[1], Segment { start: 3, end: 6, is_highlighted: true });
-        assert_eq!(segs[2], Segment { start: 6, end: 10, is_highlighted: false });
+        assert_eq!(
+            segs[0],
+            Segment {
+                start: 0,
+                end: 3,
+                is_highlighted: false
+            }
+        );
+        assert_eq!(
+            segs[1],
+            Segment {
+                start: 3,
+                end: 6,
+                is_highlighted: true
+            }
+        );
+        assert_eq!(
+            segs[2],
+            Segment {
+                start: 6,
+                end: 10,
+                is_highlighted: false
+            }
+        );
     }
 
     #[test]
     fn highlight_touching_the_start_gives_two_segments() {
         let segs = segs_for_a_line(10, &[0..4]);
         assert_eq!(segs.len(), 2);
-        assert_eq!(segs[0], Segment { start: 0, end: 4, is_highlighted: true });
-        assert_eq!(segs[1], Segment { start: 4, end: 10, is_highlighted: false });
+        assert_eq!(
+            segs[0],
+            Segment {
+                start: 0,
+                end: 4,
+                is_highlighted: true
+            }
+        );
+        assert_eq!(
+            segs[1],
+            Segment {
+                start: 4,
+                end: 10,
+                is_highlighted: false
+            }
+        );
     }
 
     #[test]
     fn highlight_touching_the_end_gives_two_segments() {
         let segs = segs_for_a_line(10, &[6..10]);
         assert_eq!(segs.len(), 2);
-        assert_eq!(segs[0], Segment { start: 0, end: 6, is_highlighted: false });
-        assert_eq!(segs[1], Segment { start: 6, end: 10, is_highlighted: true });
+        assert_eq!(
+            segs[0],
+            Segment {
+                start: 0,
+                end: 6,
+                is_highlighted: false
+            }
+        );
+        assert_eq!(
+            segs[1],
+            Segment {
+                start: 6,
+                end: 10,
+                is_highlighted: true
+            }
+        );
     }
 
     #[test]
@@ -153,7 +200,14 @@ mod tests {
         // passes overlapping ranges they still produce sane segments.
         let segs = segs_for_a_line(10, &[2..6, 4..8]);
         assert_eq!(segs.len(), 3);
-        assert_eq!(segs[1], Segment { start: 2, end: 8, is_highlighted: true });
+        assert_eq!(
+            segs[1],
+            Segment {
+                start: 2,
+                end: 8,
+                is_highlighted: true
+            }
+        );
     }
 
     #[test]
@@ -161,8 +215,22 @@ mod tests {
         let segs = segs_for_a_line(5, &[3..100]);
         // The clip turns 3..100 into 3..5.
         assert_eq!(segs.len(), 2);
-        assert_eq!(segs[0], Segment { start: 0, end: 3, is_highlighted: false });
-        assert_eq!(segs[1], Segment { start: 3, end: 5, is_highlighted: true });
+        assert_eq!(
+            segs[0],
+            Segment {
+                start: 0,
+                end: 3,
+                is_highlighted: false
+            }
+        );
+        assert_eq!(
+            segs[1],
+            Segment {
+                start: 3,
+                end: 5,
+                is_highlighted: true
+            }
+        );
     }
 
     #[test]

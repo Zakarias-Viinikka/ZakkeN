@@ -17,13 +17,9 @@
 
 use similar::{Algorithm, DiffOp};
 
-use crate::moves_between_unpaired_blocks_of_text::{
-    mark_moves, merge_moves_into_single_rows,
-};
+use crate::moves_between_unpaired_blocks_of_text::{mark_moves, merge_moves_into_single_rows};
 use crate::pairs_two_runs_by_similarity::align;
-use crate::the_diff_row_and_its_markers::{
-    LeftMarker, Relationship, RightMarker, Row, Slot,
-};
+use crate::the_diff_row_and_its_markers::{LeftMarker, Relationship, RightMarker, Row, Slot};
 
 /// Sentinel key for "this block is blank". Using a value no real block
 /// can equal (it contains NULs) rather than a space or an empty string
@@ -48,7 +44,11 @@ pub fn rows_for_two_pages(left: &[String], right: &[String]) -> Vec<Row> {
     let mut i = 0;
     while i < ops.len() {
         match &ops[i] {
-            DiffOp::Equal { old_index, new_index, len } => {
+            DiffOp::Equal {
+                old_index,
+                new_index,
+                len,
+            } => {
                 for k in 0..*len {
                     rows.push(equal_row(old_index + k, new_index + k));
                 }
@@ -71,8 +71,12 @@ pub fn rows_for_two_pages(left: &[String], right: &[String]) -> Vec<Row> {
 
 fn equal_row(old_block_index: usize, new_block_index: usize) -> Row {
     Row {
-        left: Some(Slot { block_index: old_block_index }),
-        right: Some(Slot { block_index: new_block_index }),
+        left: Some(Slot {
+            block_index: old_block_index,
+        }),
+        right: Some(Slot {
+            block_index: new_block_index,
+        }),
         relationship: Relationship::Equal,
         hunk_index: None,
         left_marker: LeftMarker::Unchanged,
@@ -113,8 +117,12 @@ fn emit_hunk(
         match steps[si] {
             (Some(l), Some(r)) => {
                 rows.push(Row {
-                    left: Some(Slot { block_index: old_start + l }),
-                    right: Some(Slot { block_index: new_start + r }),
+                    left: Some(Slot {
+                        block_index: old_start + l,
+                    }),
+                    right: Some(Slot {
+                        block_index: new_start + r,
+                    }),
                     relationship: Relationship::Edit,
                     hunk_index: Some(hunk_index),
                     left_marker: LeftMarker::Edited,
@@ -138,12 +146,12 @@ fn emit_hunk(
                 }
                 let count = dels.len().max(inses.len());
                 for r in 0..count {
-                    let l_slot = dels
-                        .get(r)
-                        .map(|&bi| Slot { block_index: old_start + bi });
-                    let r_slot = inses
-                        .get(r)
-                        .map(|&bi| Slot { block_index: new_start + bi });
+                    let l_slot = dels.get(r).map(|&bi| Slot {
+                        block_index: old_start + bi,
+                    });
+                    let r_slot = inses.get(r).map(|&bi| Slot {
+                        block_index: new_start + bi,
+                    });
                     let (relationship, left_marker, right_marker) = match (l_slot, r_slot) {
                         (Some(_), Some(_)) => (
                             Relationship::CollapsedDeleteAndInsert,
@@ -357,13 +365,7 @@ mod tests {
     #[test]
     fn hunk_index_is_shared_within_and_different_between() {
         let rows = rows_of(
-            &[
-                "alpha opener",
-                "banana",
-                "middle",
-                "cherry",
-                "omega closer",
-            ],
+            &["alpha opener", "banana", "middle", "cherry", "omega closer"],
             &[
                 "alpha opener",
                 "kangaroo",
@@ -431,10 +433,7 @@ mod tests {
 
     #[test]
     fn delete_and_insert_interleaved_still_reads_in_order() {
-        let rows = rows_of(
-            &["a", "gone-away", "b"],
-            &["a", "arrived-here", "b"],
-        );
+        let rows = rows_of(&["a", "gone-away", "b"], &["a", "arrived-here", "b"]);
         assert_ordering(&rows, 3, 3);
     }
 
@@ -471,7 +470,10 @@ mod tests {
         let m = moved_rows[0];
         let left_block = m.left.expect("Moved row without a left slot").block_index;
         let right_block = m.right.expect("Moved row without a right slot").block_index;
-        assert!(left_block != right_block, "expected the moved block to differ");
+        assert!(
+            left_block != right_block,
+            "expected the moved block to differ"
+        );
 
         let (left_partner, left_identical) = match m.left_marker {
             LeftMarker::MovedAway {

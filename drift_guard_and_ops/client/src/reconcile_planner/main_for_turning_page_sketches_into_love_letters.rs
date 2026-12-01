@@ -18,9 +18,7 @@ use generate_love_letters::Block;
 use love_letter::{LoveLetter, LoveLetterSketch};
 use my_yrs_lib::BossOfYrs;
 
-use super::scratch_page::{
-    open_a_scratch_copy_of_the_server_page, position_for_insert,
-};
+use super::scratch_page::{open_a_scratch_copy_of_the_server_page, position_for_insert};
 use super::turn_one_change_into_a_love_letter::{
     edit_to_love_letter, insert_variant_to_love_letter,
 };
@@ -38,8 +36,7 @@ pub fn turn_all_edits_into_love_letters(
     for edit in edits {
         if matches!(
             edit,
-            LoveLetterSketch::CreateNewBlockWithId { .. }
-                | LoveLetterSketch::CreateNewBlock { .. }
+            LoveLetterSketch::CreateNewBlockWithId { .. } | LoveLetterSketch::CreateNewBlock { .. }
         ) {
             continue;
         }
@@ -49,9 +46,7 @@ pub fn turn_all_edits_into_love_letters(
     let create_ids: HashSet<&str> = edits
         .iter()
         .filter_map(|e| match e {
-            LoveLetterSketch::CreateNewBlockWithId { block_id, .. } => {
-                Some(block_id.as_str())
-            }
+            LoveLetterSketch::CreateNewBlockWithId { block_id, .. } => Some(block_id.as_str()),
             _ => None,
         })
         .collect();

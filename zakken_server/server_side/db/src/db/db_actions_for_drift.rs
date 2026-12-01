@@ -57,18 +57,20 @@ pub fn get_current(liver: &LiveForever) -> Result<Option<DriftVersion>, DbError>
         return Ok(None);
     };
     let mut cols = row.cols.into_iter();
-    let version = tbl_drift_version::VERSION
-        .try_destruct_db_col(cols.next().ok_or_else(|| {
-            DbError::BadCode("drift_version row missing version col".to_string())
-        })?)
-        .map_err(DbError::BadCode)?
-        .ok_or_else(|| DbError::BadCode("drift_version version was null".to_string()))?;
-    let reason = tbl_drift_version::REASON
-        .try_destruct_db_col(cols.next().ok_or_else(|| {
-            DbError::BadCode("drift_version row missing reason col".to_string())
-        })?)
-        .map_err(DbError::BadCode)?
-        .ok_or_else(|| DbError::BadCode("drift_version reason was null".to_string()))?;
+    let version =
+        tbl_drift_version::VERSION
+            .try_destruct_db_col(cols.next().ok_or_else(|| {
+                DbError::BadCode("drift_version row missing version col".to_string())
+            })?)
+            .map_err(DbError::BadCode)?
+            .ok_or_else(|| DbError::BadCode("drift_version version was null".to_string()))?;
+    let reason =
+        tbl_drift_version::REASON
+            .try_destruct_db_col(cols.next().ok_or_else(|| {
+                DbError::BadCode("drift_version row missing reason col".to_string())
+            })?)
+            .map_err(DbError::BadCode)?
+            .ok_or_else(|| DbError::BadCode("drift_version reason was null".to_string()))?;
     let drift_solution = tbl_drift_version::DRIFT_SOLUTION
         .try_destruct_db_col(cols.next().ok_or_else(|| {
             DbError::BadCode("drift_version row missing drift_solution col".to_string())
@@ -147,11 +149,8 @@ pub fn enter_new_drift_version(
             y: DRIFT_VERSION_ID.to_string(),
         }),
     })?;
-    let kv_row = tbl_key_value_storage::new_key_value_item(
-        DRIFT_VERSION_ID.to_string(),
-        id_str,
-    )
-    .map_err(|e| DbError::BadCode(format!("kv row for drift_version_id: {e:?}")))?;
+    let kv_row = tbl_key_value_storage::new_key_value_item(DRIFT_VERSION_ID.to_string(), id_str)
+        .map_err(|e| DbError::BadCode(format!("kv row for drift_version_id: {e:?}")))?;
     liver.insert_data(InsertDataIn {
         table_name: tbl_key_value_storage::TABLE_NAME.to_string(),
         values: kv_row,

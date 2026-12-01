@@ -4,8 +4,8 @@
 //! its `FracIndexError` through unchanged. Nothing else here.
 
 use crate::frac_core::{
-    key_after as real_key_after, key_at_start as real_key_at_start,
-    key_before as real_key_before, key_between as real_key_between,
+    key_after as real_key_after, key_at_start as real_key_at_start, key_before as real_key_before,
+    key_between as real_key_between,
 };
 use crate::frac_core_internals::errors::FracIndexError;
 

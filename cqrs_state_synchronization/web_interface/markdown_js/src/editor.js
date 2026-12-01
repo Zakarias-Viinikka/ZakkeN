@@ -7,7 +7,7 @@ import { Annotation, Compartment, EditorState, Prec, Transaction } from "@codemi
 import { EditorView, keymap, placeholder, runScopeHandlers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { autocompletion } from "@codemirror/autocomplete";
+import { autocompletion, completionStatus } from "@codemirror/autocomplete";
 import { plainTextareaTheme } from "./theme.js";
 import {
   createMarkdownDecorationsExtension,
@@ -15,6 +15,13 @@ import {
   titlesField,
 } from "./decorations.js";
 import { wikilinkCompletionSource } from "./wikilink_complete.js";
+import {
+  attachInputCapture,
+  inputCaptureIsEnabled,
+  setInputCaptureEnabled as setCaptureEnabled,
+} from "./input_capture.js";
+
+attachInputCapture();
 
 const editors = new Map();
 const fromRust = Annotation.define();
@@ -48,6 +55,11 @@ function minimalDiff(a, b) {
 
 // Keys Rust wants to see. JS decides NOTHING: it reports and asks.
 // (The autocomplete popup's own keymap runs before this one, so an open popup keeps its keys.)
+//
+// Once window-level capture is on (input_capture.js), the queue owns every key
+// and this keymap returns before reporting: only one of the two may report a
+// key, or it would be queued twice. Android never turns capture on, so Android
+// still gets its key reports from here.
 const REPORTED_KEYS = ["ArrowUp", "ArrowDown", "Enter", "Backspace", "Delete"];
 
 function keyReporter(id) {
@@ -56,6 +68,9 @@ function keyReporter(id) {
       REPORTED_KEYS.map((key) => ({
         key,
         run(view) {
+          // While window-level capture is on, the queue owns every key; this
+          // keymap must not also report, or a key would be queued twice.
+          if (inputCaptureIsEnabled()) return false;
           const sel = view.state.selection;
           const proceed = emit(id, "key", {
             key,
@@ -122,6 +137,7 @@ window.cmBridge = {
       }),
       parent: container,
     });
+    view.dom.dataset.cmEditorId = id;
     editors.set(id, { view, editableCompartment, placeholderCompartment });
   },
 
@@ -215,6 +231,56 @@ window.cmBridge = {
     rec.view.dispatch({
       effects: setTitlesEffect.of(titlesJson ? JSON.parse(titlesJson) : {}),
     });
+  },
+
+  setInputCaptureEnabled(value) {
+    setCaptureEnabled(!!value);
+  },
+
+  getSnapshot(id) {
+    const rec = editors.get(id);
+    if (!rec) return [0, 0, 0, 1];
+    const sel = rec.view.state.selection;
+    return [sel.main.anchor, sel.main.head, rec.view.state.doc.length, sel.ranges.length];
+  },
+
+  insertTextAtSelection(id, text) {
+    const rec = editors.get(id);
+    if (!rec) return;
+    const str = String(text == null ? "" : text);
+    const sel = rec.view.state.selection;
+    rec.view.dispatch({
+      changes: { from: sel.main.from, to: sel.main.to, insert: str },
+      selection: { anchor: sel.main.from + str.length },
+      userEvent: "input.type",
+      scrollIntoView: true,
+    });
+  },
+
+  replayKeyToCm(id, key, shift, ctrl, alt, meta) {
+    const rec = editors.get(id);
+    if (!rec) return false;
+    const event = new KeyboardEvent("keydown", {
+      key,
+      shiftKey: !!shift,
+      ctrlKey: !!ctrl,
+      altKey: !!alt,
+      metaKey: !!meta,
+      bubbles: true,
+      cancelable: true,
+    });
+    try {
+      return runScopeHandlers(rec.view, event, "editor");
+    } catch (e) {
+      return false;
+    }
+  },
+
+  completionOpen(id) {
+    const rec = editors.get(id);
+    if (!rec) return false;
+    const status = completionStatus(rec.view.state);
+    return !!status && status.state === "active";
   },
 
   // ---- test-driving hooks ----------------------------------------------

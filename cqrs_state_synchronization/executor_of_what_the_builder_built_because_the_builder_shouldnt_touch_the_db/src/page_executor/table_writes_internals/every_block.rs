@@ -11,8 +11,8 @@ use protocol::payload::{
     DeleteRowWhereIn, GetSingleColIn, InsertDataAndGetColIn, InsertDataIn, JoinType,
     SelectArgument, SelectArguments,
 };
-use protocol::schema_helper::DestructDbReturnCol;
 use protocol::row_col::Col;
+use protocol::schema_helper::DestructDbReturnCol;
 use web_internal_db::db_helper;
 
 use super::set_column_where;
@@ -65,10 +65,7 @@ pub async fn insert_into_every_block_in_existence(
 /// page A, add it to page B, same id". If B's letter lands first, a delete keyed
 /// on the block id alone matches the row on B as well and the block disappears
 /// from the page it was just moved to.
-pub async fn delete_every_block_row(
-    block_id: String,
-    page_id: String,
-) -> Result<(), CqrsErr> {
+pub async fn delete_every_block_row(block_id: String, page_id: String) -> Result<(), CqrsErr> {
     db_helper::delete_row_where(DeleteRowWhereIn {
         table_name: tbl_every_block_in_existence::TABLE_NAME.to_string(),
         arguments: SelectArguments::Two {

@@ -168,7 +168,9 @@ fn between_never_leaves_the_interval_it_was_given() {
         if a == b {
             continue;
         }
-        let Ok(mid) = key_between(&a, &b) else { continue };
+        let Ok(mid) = key_between(&a, &b) else {
+            continue;
+        };
         let against_a = assert_both_orders_agree(&a, &mid);
         let against_b = assert_both_orders_agree(&mid, &b);
         assert!(

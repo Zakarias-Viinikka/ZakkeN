@@ -35,10 +35,7 @@ impl YrsActivePages {
                 )
             })?;
             doc.transact_mut().apply_update(update).map_err(|e| {
-                internal_error(
-                    format!("Failed to apply active pages snapshot: {e}"),
-                    "new",
-                )
+                internal_error(format!("Failed to apply active pages snapshot: {e}"), "new")
             })?;
         }
         Ok(Self {

@@ -1,5 +1,4 @@
 use crate::logging::log;
-use db_wrapper::android_mascot::LiveForever;
 use db_core::{
     db::{
         operations_key_value, operations_logs, operations_love_letters, operations_pages,
@@ -7,6 +6,7 @@ use db_core::{
     },
     personal_db_wrapper,
 };
+use db_wrapper::android_mascot::LiveForever;
 use std::sync::{Arc, Mutex};
 
 /// Open the db and create every table the server needs, if missing.
@@ -54,10 +54,7 @@ pub fn setup_db() -> Option<Arc<Mutex<LiveForever>>> {
         return None;
     }
     if let Err(e) = db_core::db::db_actions_for_drift::create_table_if_not_exist(&liver) {
-        log(
-            "server",
-            format!("failed to create drift_version: {e:?}"),
-        );
+        log("server", format!("failed to create drift_version: {e:?}"));
         return None;
     }
     match db_core::db::db_actions_for_drift::ensure_minted(&liver) {

@@ -15,10 +15,10 @@
 
 use std::sync::Arc;
 
-use love_letter::{build_a_love_letter, LoveLetter, LoveLetterSketch};
+use love_letter::{LoveLetter, LoveLetterSketch, build_a_love_letter};
 use my_yrs_lib::{
-    yrs_wrapper::{create_bookmark, generate_diff_snapshot, PositionToInsert},
     BossOfYrs, EditTarget,
+    yrs_wrapper::{PositionToInsert, create_bookmark, generate_diff_snapshot},
 };
 
 /// Depth 2. Take one edit, return its love letter.
@@ -165,8 +165,7 @@ fn update_doc_so_next_edits_are_aware(
     scratch: &Arc<BossOfYrs>,
     apply: impl FnOnce() -> Result<(), String>,
 ) -> Result<Vec<u8>, String> {
-    let bookmark =
-        create_bookmark(scratch.clone()).map_err(|e| format!("bookmark: {e:?}"))?;
+    let bookmark = create_bookmark(scratch.clone()).map_err(|e| format!("bookmark: {e:?}"))?;
     apply()?;
     generate_diff_snapshot(scratch.clone(), bookmark)
         .map_err(|e| format!("generate_diff_snapshot: {e:?}"))

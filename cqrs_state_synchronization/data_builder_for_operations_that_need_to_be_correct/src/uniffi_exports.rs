@@ -16,24 +16,12 @@ use my_yrs_lib::BossOfYrs;
 use my_yrs_lib::yrs_wrapper::PositionToInsert;
 use text_diff::diff_logic::DiffResult;
 
-use crate::add_block::{
-    EverythingForAddBlock, add_block as real_add_block,
-};
-use crate::delete_block::{
-    EverythingForDeleteBlock, delete_block as real_delete_block,
-};
-use crate::create_page::{
-    EverythingToInsertForNewPage, create_page as real_create_page,
-};
-use crate::disable_page::{
-    EverythingForDisablePage, disable_page as real_disable_page,
-};
-use crate::edit_block::{
-    EverythingForEditBlock, edit_block as real_edit_block,
-};
-use crate::move_block::{
-    EverythingForMoveBlock, move_block as real_move_block,
-};
+use crate::add_block::{EverythingForAddBlock, add_block as real_add_block};
+use crate::create_page::{EverythingToInsertForNewPage, create_page as real_create_page};
+use crate::delete_block::{EverythingForDeleteBlock, delete_block as real_delete_block};
+use crate::disable_page::{EverythingForDisablePage, disable_page as real_disable_page};
+use crate::edit_block::{EverythingForEditBlock, edit_block as real_edit_block};
+use crate::move_block::{EverythingForMoveBlock, move_block as real_move_block};
 
 /// Error type Android sees. One string, no inner types. Rust code never
 /// matches on this — it's constructed at the uniffi boundary.
@@ -143,9 +131,7 @@ pub fn build_merge_blob(
 }
 
 #[uniffi::export]
-pub fn build_merge_disable(
-    page_id: String,
-) -> Result<crate::merge_page::MergePlan, BuilderErr> {
+pub fn build_merge_disable(page_id: String) -> Result<crate::merge_page::MergePlan, BuilderErr> {
     crate::merge_page::build_merge_disable(page_id).map_err(Into::into)
 }
 

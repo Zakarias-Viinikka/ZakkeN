@@ -4,8 +4,7 @@ use leptos::reactive::spawn_local;
 use crate::{
     db::dev_actions::reset_everything,
     leptos_components::{
-        dev_panel::sidebar_buttons::reload_the_page,
-        small_components::popup::show_popup,
+        dev_panel::sidebar_buttons::reload_the_page, small_components::popup::show_popup,
     },
 };
 

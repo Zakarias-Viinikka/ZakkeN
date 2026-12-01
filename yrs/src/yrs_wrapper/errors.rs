@@ -54,6 +54,6 @@ pub fn internal_error(error_msg: impl Into<String>, method: &str) -> YrsError {
             error_msg: error_msg.into(),
             file: file!().to_string(),
             method: method.to_string(),
-        }
+        },
     }
 }

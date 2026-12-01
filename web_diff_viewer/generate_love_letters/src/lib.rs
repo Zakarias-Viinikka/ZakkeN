@@ -51,7 +51,6 @@ pub fn generate_sketches(
 
     let server_ids: HashSet<&str> = server.iter().map(|b| b.block_id.as_str()).collect();
 
-
     let mut sketches = Vec::new();
 
     for (b_index, b) in server.iter().enumerate() {

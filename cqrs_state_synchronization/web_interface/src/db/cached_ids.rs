@@ -13,8 +13,7 @@ pub static SESSION_ID: LazyLock<ArcRwSignal<Option<String>>> =
 pub static USER_ID: LazyLock<ArcRwSignal<Option<String>>> =
     LazyLock::new(|| ArcRwSignal::new(None));
 
-pub static INIT_DONE: LazyLock<ArcRwSignal<bool>> =
-    LazyLock::new(|| ArcRwSignal::new(false));
+pub static INIT_DONE: LazyLock<ArcRwSignal<bool>> = LazyLock::new(|| ArcRwSignal::new(false));
 
 pub fn current_session_id() -> String {
     SESSION_ID.get_untracked().expect(INIT_ERR)

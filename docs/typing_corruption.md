@@ -76,37 +76,37 @@ keep a second copy that can be written from the wrong thread. The
 current Android shape is two copies. Web has one, and Android's job is
 to mirror it (see below).
 
-## Web: input arrives before what it applies to exists
+## Web: fixed by the page input queue (2026-12-01)
 
-Not settled. The web run's damage is consistent with a different
-mechanism: the first Enter did not split, and later characters landed
-against a stale caret. In web's shape the `content` signal is the single
-owner and the editor is only pushed from it when the two differ, so the
-Android mechanism is not obviously available there. What is available is
-`CaretOwner` and `complex_state/caret/caret_request.rs`: one global
-"put the caret here" slot, retried next frame, cleared by serial. Enter
-creates a block, queues a caret request, and the next keystroke can
-arrive before that request has been handled and before the new block's
-editor has registered a caret handler.
+Was: input arrived before what it applies to existed. Enter created a
+block, the built-in caret owner placed the caret on a later animation
+frame, and the old "push `content` into CodeMirror whenever the two
+texts differ" Effect could overwrite characters while that handoff was
+in flight. `CaretOwner` was one global overwrite slot retried per frame,
+so a keystroke arriving in that window landed in the old editor.
 
-That is the same class as Android's remaining symptom: user input
-arriving before the thing it should apply to is ready. See
-`docs/editor.md` for how the current caret path works.
+Fixed by routing every keystroke and every caret move through one queue.
+`markdown_js/src/input_capture.js` swallows whitelisted keys at the
+window in the capture phase and emits `cm_input`; `cm.rs` parses it; the
+page input queue's owner orders the items; and `page_input_executor/`
+applies each one only when its target block's editor is ready. CodeMirror
+holds the text and `content` is now its mirror. Rust text enters an
+editor by exactly one path, the one-way reconcile rule in
+`page_input_executor/reconcile_editor_text_with_content_when_content_changed_from_outside.rs`.
+`CaretOwner`, `caret_request.rs` and `caret_handlers_registry.rs` are
+gone. See `docs/editor.md` for the current shape, and
+`complex_state/page_input_queue/queued_input.rs` for the item set, the
+target rule and the reconcile rule written platform-neutrally for the
+Android mirror job.
 
-The decided direction (2026-12-01, from the human): user input stops
-going straight into CodeMirror. It goes into a per-page input queue that
-is the single middle layer between "the user did a thing" and "that
-thing happened", and a queue worker applies each item once its target
-block exists, is mounted, and its caret is where the previous item left
-it. All intents go through it: typed characters, Enter, Backspace,
-Delete, arrows and caret moves.
+What it does not fix, and cannot: IME composition and dead keys still land
+wherever focus is, because they cannot be held and replayed. Undo/redo,
+paste, cut, select-all and mouse dragging stay native and can reorder
+against queued items during a transition. Each typed character crosses
+the JS/Rust boundary twice.
 
-The queue follows the human's owner+handle pattern from
-`docs/coding_style.md`. A plan for it was commissioned and has not
-landed. Do not implement it before the plan exists.
-
-Once web changes, Android mirrors it. Android is not a copy of web here
-today: web has a `content` signal plus an explicit caret handler, Android
+Once web's shape settles, Android mirrors it. Android is not a copy of web
+here: web has a `content` signal plus an explicit caret mechanism, Android
 has a Kotlin shadow plus a push whenever the two differ. Mirroring means
 reshaping Android's editor path, not translating files.
 

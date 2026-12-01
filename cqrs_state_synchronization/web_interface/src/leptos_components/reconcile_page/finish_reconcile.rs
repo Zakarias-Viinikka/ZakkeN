@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 
 use drift_guard_shared::fingerprint;
-use love_letter::{love_letter_to_bytes, LoveLetter};
+use love_letter::{LoveLetter, love_letter_to_bytes};
 use server_protocol::ServErr;
 
 use crate::db::dev_actions::wipe_local_and_pull_from_server;

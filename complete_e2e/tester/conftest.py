@@ -98,17 +98,31 @@ def _speed_multiplier(request):
     yield
     speed.set_current(1.0)
 
+@pytest.fixture(scope="module")
+def two_browser_browsers(playwright_instance):
+    """The two Chromium browsers, launched once per test file and kept up for
+    the whole file. Each test gets fresh contexts on them (two_browser_stage),
+    not fresh browsers: a browser launch is seconds, a context is milliseconds."""
+    from support.two_browser_stage import TwoBrowserStage
+
+    stage = TwoBrowserStage.launch(playwright_instance)
+    yield stage
+    stage.close_browsers()
+
+
 @pytest.fixture
-def two_browser_stage(web_app_url, playwright_instance, request):
+def two_browser_stage(web_app_url, two_browser_browsers, request):
     """Two Chromium windows driven as Brave and Edge. Both registered with
     the server, both on /Menu. Test code uses stage.brave and stage.edge
     as normal Pages, and stage.make_brave_big / make_edge_big /
-    share_screen_with_edge_and_brave to switch which one is visible."""
-    from support.two_browser_stage import TwoBrowserStage
+    share_screen_with_edge_and_brave to switch which one is visible.
+
+    Each test gets brand new browser contexts, so both clients start as a
+    fresh install with nothing stored, without going through the app's own
+    reset button (which reloads the page, and raced the next test when the
+    contexts were shared too)."""
     from support.setup_page import bring_up_registered
     from support.popup import popup
-
-    import time as _t
 
     # If the shared single-browser page from tests 0-2 is already up,
     # close it. Otherwise it sits on screen alongside the two we're
@@ -119,7 +133,8 @@ def two_browser_stage(web_app_url, playwright_instance, request):
     except Exception:
         pass
 
-    stage = TwoBrowserStage.launch(playwright_instance, web_app_url)
+    stage = two_browser_browsers
+    stage.new_fresh_contexts(web_app_url)
     port = int(os.environ["SERVER_PORT"])
 
     # Popups are fired AFTER each page has settled (navigation wipes toasts,
@@ -137,4 +152,4 @@ def two_browser_stage(web_app_url, playwright_instance, request):
     speed.sleep(1.0)
 
     yield stage
-    # deliberately not closing: leave both browsers open for inspection
+    stage.close()

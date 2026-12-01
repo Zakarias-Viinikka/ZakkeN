@@ -10,7 +10,7 @@ pub mod move_block;
 pub mod shared;
 pub mod uniffi_exports;
 
-pub use add_block::{EverythingForAddBlock, EveryBlockInExistenceInsertCtx, add_block};
+pub use add_block::{EveryBlockInExistenceInsertCtx, EverythingForAddBlock, add_block};
 pub use create_page::{
     BlocksToInsertCtx, EverythingToInsertForNewPage, NormalBlock, PagesInsertCtx, TitleBlock,
     create_page,
@@ -23,8 +23,8 @@ pub use shared::{ClientLoveLetterInsertCtx, PagesUpdateCtx};
 
 pub mod merge_page;
 pub use merge_page::{
-    build_merge_blob, build_merge_disable, build_merge_new_page, ExistingBlock, FinalBlock,
-    MergePlan, NewPageInfo, ReconcileOp,
+    ExistingBlock, FinalBlock, MergePlan, NewPageInfo, ReconcileOp, build_merge_blob,
+    build_merge_disable, build_merge_new_page,
 };
 pub mod import_page;
 pub use import_page::build_import_page;

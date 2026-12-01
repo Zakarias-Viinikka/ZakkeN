@@ -11,8 +11,8 @@ use gloo_timers::future::TimeoutFuture;
 use leptos::task::spawn_local;
 
 use crate::complex_state::router_handle;
-use crate::plexget_conn_state_untracked;
 use crate::owner_of_interacting_with_server::ConnState;
+use crate::plexget_conn_state_untracked;
 
 pub fn spawn_task_to_auto_reconnect() {
     spawn_local(async move {

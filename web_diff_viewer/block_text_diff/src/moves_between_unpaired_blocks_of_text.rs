@@ -18,9 +18,7 @@
 use std::collections::HashMap;
 
 use crate::similarity_between_two_blocks_of_text::token_similarity;
-use crate::the_diff_row_and_its_markers::{
-    LeftMarker, Relationship, RightMarker, Row,
-};
+use crate::the_diff_row_and_its_markers::{LeftMarker, Relationship, RightMarker, Row};
 
 /// A block with fewer non-whitespace characters than this can't be
 /// classified as an exact-text move. Stops "yes", "}", "ok" and other
@@ -116,8 +114,7 @@ pub fn mark_moves(rows: &mut [Row], left: &[String], right: &[String]) {
                 }
             }
         }
-        fuzzy_candidates
-            .sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        fuzzy_candidates.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         for (_, i, j) in fuzzy_candidates {
             if left_used[i] || right_used[j] {
                 continue;
@@ -175,7 +172,11 @@ pub fn merge_moves_into_single_rows(rows: Vec<Row>) -> Vec<Row> {
     let mut left_row_to_right_row: HashMap<usize, usize> = HashMap::new();
     let mut right_row_to_left_row: HashMap<usize, usize> = HashMap::new();
     for (i, row) in rows.iter().enumerate() {
-        if let LeftMarker::MovedAway { partner_right_block_index, .. } = row.left_marker {
+        if let LeftMarker::MovedAway {
+            partner_right_block_index,
+            ..
+        } = row.left_marker
+        {
             if let Some(&j) = right_block_to_row.get(&partner_right_block_index) {
                 left_row_to_right_row.insert(i, j);
                 right_row_to_left_row.insert(j, i);
@@ -265,11 +266,17 @@ mod tests {
         mark_moves(&mut rows, &left, &right);
         assert!(matches!(
             rows[0].left_marker,
-            LeftMarker::MovedAway { partner_right_block_index: 0, identical: true }
+            LeftMarker::MovedAway {
+                partner_right_block_index: 0,
+                identical: true
+            }
         ));
         assert!(matches!(
             rows[1].right_marker,
-            RightMarker::MovedHere { partner_left_block_index: 0, identical: true }
+            RightMarker::MovedHere {
+                partner_left_block_index: 0,
+                identical: true
+            }
         ));
     }
 
@@ -286,32 +293,34 @@ mod tests {
     #[test]
     fn fuzzy_match_for_edited_move() {
         let mut rows = vec![left_only(0), right_only(0)];
-        let left = vec![
-            "The quick brown fox jumps over the lazy dog and keeps on running.".to_string(),
-        ];
-        let right = vec![
-            "The quick brown fox jumps over the lazy cat and keeps on running.".to_string(),
-        ];
+        let left =
+            vec!["The quick brown fox jumps over the lazy dog and keeps on running.".to_string()];
+        let right =
+            vec!["The quick brown fox jumps over the lazy cat and keeps on running.".to_string()];
         mark_moves(&mut rows, &left, &right);
         assert!(matches!(
             rows[0].left_marker,
-            LeftMarker::MovedAway { partner_right_block_index: 0, identical: false }
+            LeftMarker::MovedAway {
+                partner_right_block_index: 0,
+                identical: false
+            }
         ));
         assert!(matches!(
             rows[1].right_marker,
-            RightMarker::MovedHere { partner_left_block_index: 0, identical: false }
+            RightMarker::MovedHere {
+                partner_left_block_index: 0,
+                identical: false
+            }
         ));
     }
 
     #[test]
     fn fuzzy_below_threshold_is_ignored() {
         let mut rows = vec![left_only(0), right_only(0)];
-        let left = vec![
-            "The quick brown fox jumps over the lazy dog and keeps on running.".to_string(),
-        ];
-        let right = vec![
-            "A radically different paragraph with no overlap whatsoever at all.".to_string(),
-        ];
+        let left =
+            vec!["The quick brown fox jumps over the lazy dog and keeps on running.".to_string()];
+        let right =
+            vec!["A radically different paragraph with no overlap whatsoever at all.".to_string()];
         mark_moves(&mut rows, &left, &right);
         assert_eq!(rows[0].left_marker, LeftMarker::Deleted);
         assert_eq!(rows[1].right_marker, RightMarker::Inserted);
@@ -339,11 +348,7 @@ mod tests {
     fn one_to_one_matching_takes_the_exact_first() {
         // Two lefts with the same text, one right with that text. Only
         // one left can be marked.
-        let mut rows = vec![
-            left_only(0),
-            left_only(0),
-            right_only(0),
-        ];
+        let mut rows = vec![left_only(0), left_only(0), right_only(0)];
         let text = "A long paragraph long enough to pass the exact size gate.".to_string();
         let left = vec![text.clone(), text.clone()];
         let right = vec![text];
@@ -361,12 +366,7 @@ mod tests {
 
     #[test]
     fn two_exact_pairs_mark_both() {
-        let mut rows = vec![
-            left_only(0),
-            right_only(0),
-            left_only(1),
-            right_only(1),
-        ];
+        let mut rows = vec![left_only(0), right_only(0), left_only(1), right_only(1)];
         let a = "First paragraph that is long enough for the exact gate.".to_string();
         let b = "Second paragraph that is long enough for the exact gate.".to_string();
         let left = vec![a.clone(), b.clone()];

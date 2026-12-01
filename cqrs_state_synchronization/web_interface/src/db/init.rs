@@ -1,6 +1,6 @@
 use error_stuff::CqrsErr;
-use leptos::prelude::*;
 use leptos::logging::log;
+use leptos::prelude::*;
 
 use crate::db::cached_ids;
 use crate::leptos_components::small_components::popup::show_popup;
@@ -49,6 +49,3 @@ async fn init_user_id() -> Result<(), CqrsErr> {
     cached_ids::USER_ID.set(existing);
     Ok(())
 }
-
-
-

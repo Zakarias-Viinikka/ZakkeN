@@ -30,8 +30,6 @@ pub fn love_letter_response_to_bytes(
 }
 
 #[uniffi::export]
-pub fn deserialize_love_letter_response(
-    bytes: Vec<u8>,
-) -> Result<LoveLetterResponse, BrokenHeart> {
+pub fn deserialize_love_letter_response(bytes: Vec<u8>) -> Result<LoveLetterResponse, BrokenHeart> {
     bincode::deserialize(&bytes).map_err(Into::into)
 }

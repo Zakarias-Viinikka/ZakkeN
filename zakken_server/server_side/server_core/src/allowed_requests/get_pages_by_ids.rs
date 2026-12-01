@@ -8,8 +8,8 @@ use server_protocol::{GetAllYrsPagesPayload, GetPagesByIdsPayload, PageRow};
 /// silently. Exempt from the drift check.
 pub fn get_pages_by_ids(msg_content: Vec<u8>, state: &LiveForever) -> Vec<u8> {
     let result: Result<GetAllYrsPagesPayload, ServErr> = (|| {
-        let payload: GetPagesByIdsPayload = GetPagesByIdsPayload::un_payloadify(&msg_content)
-            .map_err(ServErr::DbErrorContainer)?;
+        let payload: GetPagesByIdsPayload =
+            GetPagesByIdsPayload::un_payloadify(&msg_content).map_err(ServErr::DbErrorContainer)?;
         let mut pages = Vec::with_capacity(payload.page_ids.len());
         for page_id in payload.page_ids {
             match operations_pages::get_page(state, &page_id)? {

@@ -36,17 +36,17 @@ pub fn get_diff(old_text: &str, new_text: &str) -> DiffResult {
     } else {
         max_len - last_deviation.position
     };
-    let suffix_len = suffix_len_uncapped.min(
-        old_len.min(new_len).saturating_sub(prefix_len),
-    );
+    let suffix_len = suffix_len_uncapped.min(old_len.min(new_len).saturating_sub(prefix_len));
 
     // The part that actually changed, on each side. Reading *both*
     // matters: picking one side's middle by comparing the two strings'
     // total lengths (as this function used to) drops the inserted text
     // whenever the middle replacement is shorter than the selection it
     // replaces, and drops the deleted text when it is longer.
-    let old_middle = string_from_diff_result(old_text, prefix_len, old_len - prefix_len - suffix_len);
-    let new_middle = string_from_diff_result(new_text, prefix_len, new_len - prefix_len - suffix_len);
+    let old_middle =
+        string_from_diff_result(old_text, prefix_len, old_len - prefix_len - suffix_len);
+    let new_middle =
+        string_from_diff_result(new_text, prefix_len, new_len - prefix_len - suffix_len);
 
     match (old_middle.is_empty(), new_middle.is_empty()) {
         // Unreachable: identical middles on both sides would have been
@@ -261,19 +261,28 @@ mod tests {
     // A pure insert in the middle stays an Insert, not a Replace.
     #[test]
     fn middle_insert_is_not_a_replace() {
-        assert_eq!(get_diff("abcd", "abXYcd"), DiffResult::Insert("XY".to_string(), 2));
+        assert_eq!(
+            get_diff("abcd", "abXYcd"),
+            DiffResult::Insert("XY".to_string(), 2)
+        );
     }
 
     // A pure delete in the middle stays a Delete, not a Replace.
     #[test]
     fn middle_delete_is_not_a_replace() {
-        assert_eq!(get_diff("abXYcd", "abcd"), DiffResult::Delete("XY".to_string(), 2));
+        assert_eq!(
+            get_diff("abXYcd", "abcd"),
+            DiffResult::Delete("XY".to_string(), 2)
+        );
     }
 
     // One string is both prefix and suffix of the other. The shared suffix
     // must not eat into the shared prefix.
     #[test]
     fn shared_suffix_does_not_overlap_shared_prefix() {
-        assert_eq!(get_diff("a\n\n", "a\n\n\n"), DiffResult::Insert("\n".to_string(), 3));
+        assert_eq!(
+            get_diff("a\n\n", "a\n\n\n"),
+            DiffResult::Insert("\n".to_string(), 3)
+        );
     }
 }

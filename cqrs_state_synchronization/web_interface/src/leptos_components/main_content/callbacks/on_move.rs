@@ -20,7 +20,13 @@ pub fn install(open: OpenPages) -> Callback<MoveEvent> {
         // screen agreeing with the drag.
         if ev.from_page_id == ev.to_page_id {
             if let Some(page) = open.page_by_id(&ev.to_page_id) {
-                reorder_rows(&page, &ev.moved_block_id, ev.above.as_deref(), ev.below.as_deref(), &ev.to_page_id);
+                reorder_rows(
+                    &page,
+                    &ev.moved_block_id,
+                    ev.above.as_deref(),
+                    ev.below.as_deref(),
+                    &ev.to_page_id,
+                );
             }
             spawn_local(async move {
                 if let Err(e) = crate::db::ui_ops::move_block(

@@ -7,8 +7,8 @@ use std::io::Read;
 /// the zip, not the db, so it needs no db access.
 pub fn import_pages(msg_content: Vec<u8>) -> Vec<u8> {
     let result: Result<ImportPagesReply, ServErr> = (|| {
-        let payload = ImportPagesPayload::un_payloadify(&msg_content)
-            .map_err(ServErr::DbErrorContainer)?;
+        let payload =
+            ImportPagesPayload::un_payloadify(&msg_content).map_err(ServErr::DbErrorContainer)?;
         read_a_page_of_the_import(
             &payload.zip_path,
             payload.after_page_id.as_deref(),
@@ -27,7 +27,9 @@ fn read_a_page_of_the_import(
     limit: usize,
 ) -> Result<ImportPagesReply, ServErr> {
     if limit == 0 {
-        return Err(ServErr::BadCode("import limit must be at least 1".to_string()));
+        return Err(ServErr::BadCode(
+            "import limit must be at least 1".to_string(),
+        ));
     }
 
     let file = std::fs::File::open(zip_path)

@@ -53,21 +53,18 @@ pub async fn load_offline(page: Page) {
 
     let pid = page.page_id.get_untracked();
 
-    let boss = match reads_pages::get_yrs_unblobbed(
-        pid.clone(),
-        current_user_id(),
-        crate::get_time(),
-    )
-    .await
-    {
-        Ok(b) => b,
-        Err(e) => {
-            leptos::logging::error!("load boss failed: {:?}", e);
-            show_popup(format!("load page failed: {e:?}"));
-            page.page_state.set(PageLoadState::LoadFailed);
-            return;
-        }
-    };
+    let boss =
+        match reads_pages::get_yrs_unblobbed(pid.clone(), current_user_id(), crate::get_time())
+            .await
+        {
+            Ok(b) => b,
+            Err(e) => {
+                leptos::logging::error!("load boss failed: {:?}", e);
+                show_popup(format!("load page failed: {e:?}"));
+                page.page_state.set(PageLoadState::LoadFailed);
+                return;
+            }
+        };
     page.boss_of_yrs.set(Some(boss));
 
     match reads_blocks::get_all_blocks_for_page(pid).await {

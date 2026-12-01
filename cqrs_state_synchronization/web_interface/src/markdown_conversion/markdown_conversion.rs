@@ -2,31 +2,40 @@
 //! `MyBlockContent` so it can replace the `<textarea>`.
 //!
 //! Boundary:
-//! - `content` is the single source of truth. User typing writes into it; outside changes to it
-//!   are pushed into the editor (minimal diff, caret kept, no echo).
+//! - CodeMirror holds the text. `content` is a MIRROR of it: `on_edit` writes the editor's
+//!   text into `content` and then tells the app, and the app's row signal flows back down
+//!   through the drag container into the same `content` signal. A content change that equals
+//!   `shared_last_text_reported_by_editor` is our own echo and does nothing.
+//! - The only way Rust text enters the editor is the one-way reconcile rule, applied by the
+//!   page input executor (`page_input_executor/`). This component only *asks* for a reconcile,
+//!   through the page input queue's caller handle, whenever `content` changes to something the
+//!   editor did not report. The old "push content into the editor whenever they differ"
+//!   behaviour is gone: that push racing the user's typing was the fast-typing bug.
 //! - Every callback carries the block id, so the app needs no adapter.
-//! - Key intents (arrows, Enter, Backspace, Delete) are decided in Rust (`keys.rs`) and arrive
-//!   as typed callbacks. JSON never leaves `cm.rs`.
-//! - Carets: there is no focus prop. Once the editor is ready, this component registers a
-//!   handler under its block_id in `complex_state/caret/caret_handlers_registry.rs`.
-//!   `CaretOwner` calls it. The handler syncs the editor text from `content` first, then places
-//!   the caret and focuses. Cleanup unregisters only if the entry is still this mount's own.
+//! - Key intents (arrows, Enter, Backspace, Delete) are decided in Rust (`keys.rs`). While
+//!   window capture is off they arrive as typed callbacks from `CmEditor`; once it is on, the
+//!   executor replays them and this path is not used. JSON never leaves `cm.rs`.
+//! - No caret logic lives here. `complex_state::focus::at_*` pushes a caret destination through
+//!   the page input queue and the executor places it.
+//! - Once `ready`, this component registers an `EditorHandle` so the executor can reach this
+//!   editor without going through the component.
 //! - Cursor positions and offsets are UTF-16 code units.
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use leptos::prelude::*;
 
 use crate::complex_state::BlockInputEvent;
-use crate::complex_state::caret::caret_handlers_registry::{
-    CaretHandler, CaretHandlerToken, plexset_register_caret_handler,
-    plexset_unregister_caret_handler_if_still_mine,
+use crate::complex_state::page_input_queue::editor_handle::EditorHandle;
+use crate::complex_state::page_input_queue::editor_handles_registry::{
+    EditorHandleToken, plexset_register_editor_handle,
+    plexset_unregister_editor_handle_if_still_mine,
 };
-use crate::complex_state::caret::caret_request::CaretPlace;
-use crate::markdown_conversion::cm::{self, CmEditor, Edit, KeyPress, PageTitle};
+use crate::complex_state::page_input_queue::page_input_queue_main::plexget_page_input_queue_caller_handle;
+use crate::markdown_conversion::cm::{self, CmEditor, Edit, PageTitle};
 use crate::markdown_conversion::edit::apply_changes;
-use crate::markdown_conversion::keys::{self, Intent};
+use crate::markdown_conversion::keys::Intent;
 
 static NEXT_EDITOR_ID: AtomicUsize = AtomicUsize::new(1);
 
@@ -44,7 +53,8 @@ pub fn MarkdownConversion(
     #[prop(optional, into)] placeholder: Option<String>,
     #[prop(optional)] on_link_click: Option<Callback<(String, String)>>,
     /// Fires with the UTF-16 caret offset whenever the caret moves while this editor has focus.
-    #[prop(optional)] on_caret_moved: Option<Callback<usize>>,
+    #[prop(optional)]
+    on_caret_moved: Option<Callback<usize>>,
     #[prop(optional, into)] titles: Option<Signal<HashMap<String, PageTitle>>>,
     #[prop(optional, into)] class: Option<String>,
 ) -> impl IntoView {
@@ -54,20 +64,56 @@ pub fn MarkdownConversion(
     );
     // Flips to true once the editor exists. Effects below wait on it.
     let ready = RwSignal::new(false);
-    // Set when Enter was pressed on an empty block (not consumed); read by the next edit.
-    let was_enter = StoredValue::new(false);
+
+    // Shared with the EditorHandle. The executor never sees MarkdownConversion.
+    let shared_last_text_reported_by_editor: Arc<Mutex<String>> =
+        Arc::new(Mutex::new(content.get_untracked()));
+    let shared_was_enter_flag: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
+
+    // The one place a structural Intent runs its four callbacks. The
+    // EditorHandle wraps it for the executor's run_intent.
+    //
+    // EnterWithoutSplit is NOT handled here. It is not a structural intent: the
+    // executor sets shared_was_enter_flag on the handle and replays Enter. That
+    // keeps this closure free of any reactive handle, so calling it after the
+    // block unmounts cannot touch a disposed value.
+    let dispatch_intent: Arc<dyn Fn(Intent) + Send + Sync> = {
+        let block_id = block_id.clone();
+        let content = content.clone();
+        Arc::new(move |intent: Intent| match intent {
+            Intent::NavUp => on_navigate.run((block_id.clone(), false)),
+            Intent::NavDown => on_navigate.run((block_id.clone(), true)),
+            Intent::Split { before, after } if !is_title => {
+                on_split.run((block_id.clone(), before, after))
+            }
+            Intent::MergeUp if !is_title => {
+                let text = content.get_untracked();
+                if text.is_empty() {
+                    on_delete_request.run(block_id.clone());
+                } else {
+                    on_merge_with_above.run((block_id.clone(), text));
+                }
+            }
+            _ => {}
+        })
+    };
 
     // User typed: apply the changes to `content` (pure Rust), tell the app (old -> new).
     let on_edit = {
         let content = content.clone();
         let block_id = block_id.clone();
         let editor_id = editor_id.clone();
+        let shared_last_text = shared_last_text_reported_by_editor.clone();
+        let shared_was_enter = shared_was_enter_flag.clone();
         Callback::new(move |edit: Edit| {
-            let was_enter_val = was_enter.get_value();
-            was_enter.set_value(false);
+            // Set by the executor around a replayed Enter on a block whose
+            // content was empty or whitespace-only.
+            let was_enter_val = shared_was_enter.swap(false, Ordering::Relaxed);
             let old = content.get_untracked();
             let mut new = apply_changes(&old, &edit.changes);
-            // Safety net: the editor is the truth for what the user typed.
+            // Canary: the editor is the truth for what the user typed. A log here
+            // means Rust and the editor disagreed while typing, which is exactly
+            // the bug the page input queue is built to make impossible.
             let editor_text = cm::get_text(&editor_id);
             if editor_text != new {
                 leptos::logging::error!(
@@ -78,6 +124,17 @@ pub fn MarkdownConversion(
             if new == old {
                 return;
             }
+            // Written BEFORE content.set, so the reconcile trigger reads this
+            // change as our own echo (content == last reported => do nothing).
+            // The lock is dropped before content.set runs, because a subscriber
+            // of content is allowed to make cm:: calls.
+            match shared_last_text.lock() {
+                Ok(mut g) => *g = new.clone(),
+                Err(e) => leptos::logging::error!(
+                    "err_msg=shared_last_text_reported_by_editor lock poisoned: {e}, \
+                     method=on_edit, file=markdown_conversion/markdown_conversion.rs"
+                ),
+            }
             content.set(new.clone());
             on_input.run(BlockInputEvent {
                 block_id: block_id.clone(),
@@ -86,38 +143,6 @@ pub fn MarkdownConversion(
                 was_enter: was_enter_val,
                 cursor_pos: edit.head,
             });
-        })
-    };
-
-    // Key pressed: Rust decides what it means and whether the editor must ignore it.
-    let on_key = {
-        let content = content.clone();
-        let block_id = block_id.clone();
-        let editor_id = editor_id.clone();
-        Callback::new(move |k: KeyPress| -> bool {
-            let Some(d) = keys::decide(&k.key, k.anchor, k.head, k.doc_len, k.ranges, is_title, || {
-                cm::get_text(&editor_id)
-            }) else {
-                return false;
-            };
-            match d.intent {
-                Intent::NavUp => on_navigate.run((block_id.clone(), false)),
-                Intent::NavDown => on_navigate.run((block_id.clone(), true)),
-                Intent::Split { before, after } if !is_title => {
-                    on_split.run((block_id.clone(), before, after))
-                }
-                Intent::MergeUp if !is_title => {
-                    let text = content.get_untracked();
-                    if text.is_empty() {
-                        on_delete_request.run(block_id.clone());
-                    } else {
-                        on_merge_with_above.run((block_id.clone(), text));
-                    }
-                }
-                Intent::EnterWithoutSplit => was_enter.set_value(true),
-                _ => {}
-            }
-            d.consume
         })
     };
 
@@ -133,17 +158,40 @@ pub fn MarkdownConversion(
     });
     let ready_cb = Callback::new(move |_: ()| ready.set(true));
 
-    // content changed from outside (server sync) -> push into the editor.
+    // content changed from outside (remote merge, split, merge, link insert) ->
+    // ask the executor to reconcile. A change that equals the last text the
+    // editor reported is our own echo and does nothing. The push itself is the
+    // reconcile rule's job; this Effect never calls cm::set_text.
     {
         let content = content.clone();
-        let id = editor_id.clone();
+        let block_id = block_id.clone();
+        let shared_last_text = shared_last_text_reported_by_editor.clone();
         Effect::new(move |_| {
             let new_text = content.get();
             if !ready.get() {
                 return;
             }
-            if cm::get_text(&id) != new_text {
-                cm::set_text(&id, &new_text);
+            let last_reported = match shared_last_text.lock() {
+                Ok(g) => g.clone(),
+                Err(e) => {
+                    leptos::logging::error!(
+                        "err_msg=shared_last_text_reported_by_editor lock poisoned: {e}, \
+                         method=reconcile_trigger_effect, \
+                         file=markdown_conversion/markdown_conversion.rs"
+                    );
+                    return;
+                }
+            };
+            if new_text == last_reported {
+                return;
+            }
+            match plexget_page_input_queue_caller_handle() {
+                Some(caller) => caller.push_reconcile_block_with_content(block_id.clone(), 0),
+                None => leptos::logging::error!(
+                    "err_msg=page input queue is not initialized, \
+                     method=reconcile_trigger_effect, \
+                     file=markdown_conversion/markdown_conversion.rs"
+                ),
             }
         });
     }
@@ -187,10 +235,14 @@ pub fn MarkdownConversion(
         });
     }
 
-    install_caret_handler_registration(
+    install_editor_handle_registration(
         block_id.clone(),
         editor_id.clone(),
+        is_title,
         content.clone(),
+        shared_last_text_reported_by_editor,
+        shared_was_enter_flag,
+        dispatch_intent,
         ready,
     );
 
@@ -204,7 +256,6 @@ pub fn MarkdownConversion(
                 id=editor_id.clone()
                 initial=initial
                 on_edit=on_edit
-                on_key=on_key
                 initial_titles=init_titles
                 on_link_click=link_cb
                 on_ready=ready_cb
@@ -214,15 +265,20 @@ pub fn MarkdownConversion(
     }
 }
 
-/// Registers this block's caret handler once the editor is ready; unregisters on cleanup, but
-/// only if the registry entry is still this mount's own (same block id may be re-mounted).
-fn install_caret_handler_registration(
+/// Registers this block's `EditorHandle` once the editor is ready; unregisters on cleanup, but
+/// only if the registry entry is still this mount's own.
+#[allow(clippy::too_many_arguments)]
+fn install_editor_handle_registration(
     block_id: String,
     editor_id: String,
+    is_title: bool,
     content: ArcRwSignal<String>,
+    shared_last_text_reported_by_editor: Arc<Mutex<String>>,
+    shared_was_enter_flag: Arc<AtomicBool>,
+    run_intent: Arc<dyn Fn(Intent) + Send + Sync>,
     ready: RwSignal<bool>,
 ) {
-    let my_token: Arc<Mutex<Option<CaretHandlerToken>>> = Arc::new(Mutex::new(None));
+    let my_token: Arc<Mutex<Option<EditorHandleToken>>> = Arc::new(Mutex::new(None));
 
     {
         let block_id = block_id.clone();
@@ -231,39 +287,41 @@ fn install_caret_handler_registration(
             if !ready.get() {
                 return;
             }
-            let handler = make_caret_handler(editor_id.clone(), content.clone());
-            let token = plexset_register_caret_handler(block_id.clone(), handler);
-            *my_token.lock().unwrap() = Some(token);
+            let handle = Arc::new(EditorHandle::new(
+                editor_id.clone(),
+                block_id.clone(),
+                is_title,
+                content.clone(),
+                shared_last_text_reported_by_editor.clone(),
+                shared_was_enter_flag.clone(),
+                run_intent.clone(),
+            ));
+            let token = plexset_register_editor_handle(block_id.clone(), handle);
+            match my_token.lock() {
+                Ok(mut g) => *g = Some(token),
+                Err(e) => leptos::logging::error!(
+                    "err_msg=editor handle token lock poisoned: {e}, \
+                     method=install_editor_handle_registration, \
+                     file=markdown_conversion/markdown_conversion.rs"
+                ),
+            }
         });
     }
 
     on_cleanup(move || {
-        if let Some(token) = my_token.lock().unwrap().take() {
-            plexset_unregister_caret_handler_if_still_mine(&block_id, token);
+        let token = match my_token.lock() {
+            Ok(mut g) => g.take(),
+            Err(e) => {
+                leptos::logging::error!(
+                    "err_msg=editor handle token lock poisoned: {e}, \
+                     method=install_editor_handle_registration cleanup, \
+                     file=markdown_conversion/markdown_conversion.rs"
+                );
+                None
+            }
+        };
+        if let Some(token) = token {
+            plexset_unregister_editor_handle_if_still_mine(&block_id, token);
         }
     });
-}
-
-/// (1) sync editor text from `content` if they differ, (2) place caret + focus + scroll.
-/// `At(n)` beyond the editor's length returns false (CaretOwner retries next frame) unless
-/// `is_last_try`, then it clamps.
-fn make_caret_handler(editor_id: String, content: ArcRwSignal<String>) -> CaretHandler {
-    Arc::new(move |place: CaretPlace, is_last_try: bool| -> bool {
-        let wanted = content.get_untracked();
-        let mut editor_text = cm::get_text(&editor_id);
-        if editor_text != wanted {
-            cm::set_text(&editor_id, &wanted);
-            editor_text = wanted;
-        }
-        let len = editor_text.encode_utf16().count();
-        let pos = match place {
-            CaretPlace::Start => 0,
-            CaretPlace::End => len,
-            CaretPlace::At(n) if n > len && !is_last_try => return false,
-            CaretPlace::At(n) => n.min(len),
-        };
-        cm::set_selection(&editor_id, pos, pos);
-        cm::focus_keep_caret(&editor_id);
-        true
-    })
 }

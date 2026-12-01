@@ -24,12 +24,12 @@
 //! native-tested (`c t` at workspace root). The reactive modules are
 //! not tested; the example apps are the manual test.
 
+pub mod complex_state;
 pub mod finish_handle;
 pub mod make_sketches_out_of_two_pages;
 pub mod map_caret_across_edit;
 pub mod reorder_rows_by_drag_math;
 pub mod segs_for_highlighting;
-pub mod complex_state;
 pub mod the_diff_viewer;
 pub mod the_drag_session_state;
 pub mod the_edit_state_of_one_block_of_text;
@@ -37,19 +37,17 @@ pub mod the_frozen_viewer_for_one_mount;
 pub mod the_public_types;
 pub mod the_pure_function_that_builds_the_output;
 
+pub use complex_state::visual_row_order;
 pub use finish_handle::FinishHandle;
 pub use make_sketches_out_of_two_pages::make_sketches_out_of_two_pages;
 pub use map_caret_across_edit::map_caret_across_edit;
 pub use reorder_rows_by_drag_math::{
-    apply_row_move_event, build_row_move_event,
-    insertion_slot_for_dragged_center, RowMoveEvent,
+    RowMoveEvent, apply_row_move_event, build_row_move_event, insertion_slot_for_dragged_center,
 };
-pub use segs_for_highlighting::{segs_for_a_line, Segment};
-pub use complex_state::visual_row_order;
+pub use segs_for_highlighting::{Segment, segs_for_a_line};
 pub use the_diff_viewer::DiffViewer;
 pub use the_edit_state_of_one_block_of_text::BlockEditState;
 pub use the_public_types::{
-    Block, LoveLetter, LoveLetterSketch, PageBlocksForTheViewer, PickedSide,
-    ViewerOutput,
+    Block, LoveLetter, LoveLetterSketch, PageBlocksForTheViewer, PickedSide, ViewerOutput,
 };
 pub use the_pure_function_that_builds_the_output::output_right_side_blocks_in_visual_order;

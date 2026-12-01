@@ -2,10 +2,7 @@ use leptos::prelude::*;
 use leptos::reactive::spawn_local;
 use shared_internals::ClientCommand;
 
-use crate::{
-    leptos_components::small_components::popup::show_popup,
-    complex_state::router_handle,
-};
+use crate::{complex_state::router_handle, leptos_components::small_components::popup::show_popup};
 
 #[component]
 pub fn WipeServerButton() -> impl IntoView {

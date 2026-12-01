@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use error_stuff::CqrsErr;
 use futures_channel::oneshot;
-use my_yrs_lib::yrs_wrapper::PositionToInsert;
 use my_yrs_lib::BossOfYrs;
+use my_yrs_lib::yrs_wrapper::PositionToInsert;
 use text_diff::diff_logic::DiffResult;
 
 pub enum PendingWrite {

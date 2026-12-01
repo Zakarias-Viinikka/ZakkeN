@@ -16,7 +16,6 @@ use super::not_lonewolf_view::NotLonewolfView;
 use super::phase::Phase;
 use super::ready_view::ReadyView;
 
-
 #[component]
 pub fn ReconcilePage() -> impl IntoView {
     let phase = RwSignal::new(Phase::Loading);

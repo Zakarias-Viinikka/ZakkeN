@@ -33,10 +33,7 @@ pub async fn update_pages_blob(update_ctx: PagesUpdateCtx) -> Result<(), CqrsErr
     .await
 }
 
-pub async fn update_pages_status(
-    page_id: String,
-    page_is_disabled: bool,
-) -> Result<(), CqrsErr> {
+pub async fn update_pages_status(page_id: String, page_is_disabled: bool) -> Result<(), CqrsErr> {
     set_column_where(
         tbl_pages::TABLE_NAME,
         tbl_pages::PAGE_ID.name,

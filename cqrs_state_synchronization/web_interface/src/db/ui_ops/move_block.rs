@@ -9,7 +9,7 @@ use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db
     add_block_requires_three_db_actions, delete_block_requires_three_db_actions,
     move_block_requires_three_db_actions, run_in_transaction,
 };
-use my_yrs_lib::{yrs_wrapper::PositionToInsert, BossOfYrs};
+use my_yrs_lib::{BossOfYrs, yrs_wrapper::PositionToInsert};
 
 use crate::complex_state::batcher_handle;
 use crate::db::cached_ids::current_user_id;
@@ -27,8 +27,13 @@ pub async fn move_block(
 ) -> Result<(), CqrsErr> {
     batcher_handle::run_exclusive(|| async move {
         let yrs = get_yrs_unblobbed(page_id, current_user_id(), get_time()).await?;
-        let ctx =
-            build_move_block(yrs, block_id, block_id_of_above, block_id_of_below, session_id)?;
+        let ctx = build_move_block(
+            yrs,
+            block_id,
+            block_id_of_above,
+            block_id_of_below,
+            session_id,
+        )?;
         move_block_requires_three_db_actions(ctx).await?;
         Ok(())
     })

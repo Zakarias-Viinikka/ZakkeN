@@ -14,8 +14,15 @@
 //!
 //! Only the merge path toggles it. Every editor reads it.
 //!
-//! Readers: `markdown_conversion/markdown_conversion.rs`, which calls
-//! `cm::set_editable` for its own editor when this changes.
+//! Readers:
+//! - `markdown_conversion/markdown_conversion.rs`, which calls `cm::set_editable`
+//!   for its own editor when this changes.
+//! - `page_input_executor/main_for_applying_queued_page_input_in_order.rs`
+//!   (`wait_while_editing_is_locked`), which holds typed text, key presses and
+//!   structural intents until the merge is done, up to
+//!   EDITING_LOCK_MAX_WAIT_MS. Before the queue existed those keystrokes were
+//!   silently dropped. Caret placement and reconcile do NOT wait: remote merges
+//!   push their text while this is true.
 //!
 //! Writers: `owner_of_interacting_with_server/main_for_applying_love_letter_from_server_to_app.rs`,
 //! which sets it true around the merge and false afterwards, including on the

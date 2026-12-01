@@ -1,6 +1,6 @@
-pub mod pages;
 pub mod every_block;
 pub mod love_letter;
+pub mod pages;
 
 use error_stuff::CqrsErr;
 use protocol::payload::*;

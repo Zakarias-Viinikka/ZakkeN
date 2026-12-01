@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use error_stuff::CqrsErr;
 use my_yrs_lib::yrs_wrapper::create_bookmark;
-use my_yrs_lib::{doc_from_snapshot, BossOfYrs};
+use my_yrs_lib::{BossOfYrs, doc_from_snapshot};
 
 #[derive(uniffi::Record)]
 pub struct MergePlan {
@@ -76,7 +76,10 @@ pub fn build_merge_blob(
     boss.clone()
         .merge_with_snapshot(snapshot_of_edit)
         .map_err(CqrsErr::YrsErrorContainer)?;
-    let new_blob = boss.clone().snapshot().map_err(CqrsErr::YrsErrorContainer)?;
+    let new_blob = boss
+        .clone()
+        .snapshot()
+        .map_err(CqrsErr::YrsErrorContainer)?;
     let (final_blocks, reconcile) = reconcile(&boss, &existing_blocks)?;
     let changed = !reconcile.is_empty();
     Ok(MergePlan {

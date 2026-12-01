@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 
-use crate::complex_state::{batcher_handle, BlockInputEvent};
+use crate::complex_state::{BlockInputEvent, batcher_handle};
 use crate::leptos_components::small_components::popup::show_popup;
 use crate::page_state::OpenPages;
 

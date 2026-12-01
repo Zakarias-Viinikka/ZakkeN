@@ -37,6 +37,9 @@ pub(crate) fn freeze_doc_internals(input: FreezeDocInput) -> Result<BossOfYrs, Y
     }
 
     std::sync::Arc::try_unwrap(boss).map_err(|_| {
-        crate::generic_error!("freeze_doc: unexpected Arc ref count", "freeze_doc_internals")
+        crate::generic_error!(
+            "freeze_doc: unexpected Arc ref count",
+            "freeze_doc_internals"
+        )
     })
 }

@@ -82,7 +82,6 @@ pub fn DragReorderBlackBox(
         });
     }
 
-
     let interval_handle = {
         let state_interval = state.clone();
         set_interval_with_handle(

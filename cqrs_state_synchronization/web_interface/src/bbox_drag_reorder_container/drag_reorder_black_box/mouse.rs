@@ -9,11 +9,7 @@ use super::layout::{BLOCK_W, RECT_H, RECT_W, VACUUM_PROXIMITY, VACUUM_W};
 use super::types::MoveEvent;
 use super::write_back::{clear_drag_visuals, write_back};
 
-pub fn handle_mouse_move(
-    e: ev::MouseEvent,
-    stage_ref: NodeRef<Div>,
-    state: &BlackBoxState,
-) {
+pub fn handle_mouse_move(e: ev::MouseEvent, stage_ref: NodeRef<Div>, state: &BlackBoxState) {
     let Some(stage) = stage_ref.get() else {
         return;
     };
@@ -64,11 +60,7 @@ pub fn handle_mouse_up(
     if let Some(d) = state.drag.get_untracked() {
         let dragged = {
             let inner = state.store.borrow();
-            inner
-                .blocks
-                .iter()
-                .find(|b| b.internal_id == d.id)
-                .cloned()
+            inner.blocks.iter().find(|b| b.internal_id == d.id).cloned()
         };
         if let Some(dragged) = dragged {
             let in_vacuum = mx <= VACUUM_W + VACUUM_PROXIMITY;

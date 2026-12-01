@@ -84,33 +84,41 @@ next login, not before. That is by design; the client may get neither
 half of an edit - the new page state or the letter - if the edit lands
 mid-fetch, which is the pagination case above.
 
-## Fast typing corrupts block text, on both clients
+## Fast typing corrupts block text: fixed on web, open on Android
 
-The most expensive open bug. Type fast enough and press Enter and the text
-that lands is not the text that was typed. Android's cause is known (two
-owners of the same block text, the CodeMirror document and a Kotlin
-shadow, and the shadow gets pushed back into CodeMirror while it lags).
-Web's cause is not settled.
+Fixed on web 2026-12-01 by the page input queue: every keystroke and every
+caret move goes through one ordered queue, and the executor applies each
+item only once its target block's editor is ready. A fast
+"hello"+Enter x10 now yields `Grocery list, Milkhello, hello x9, empty,
+Eggs, Bread, Butter, Coffee beans`. `test_010_typing_matrix.py` still
+fails on its own assertion, which expects ten blocks reading exactly
+`hello`; the block list is the thing to judge by. Full write-up:
+`docs/typing_corruption.md`.
 
-Both are reproduced by tests that exist today: `complete_e2e/tester/tests/
-test_010_typing_matrix.py` for web, `e2e_android_tests/tester/tests/
-test_007_type_in_editor.py` and `test_008_typing_matrix.py` for Android.
-All fail.
+Android still has it: two owners of the same block text (the CodeMirror
+document and a Kotlin shadow) and the shadow gets pushed back into
+CodeMirror while it lags. Reproduced by `test_007_type_in_editor.py` and
+`test_008_typing_matrix.py`, and by the in-app action runner without the
+IME (one block holding `hellohellohello`), which is the same cause through
+a cleaner path. See `android_app/docs/E2E_ACTION_SYSTEM.md`.
 
-Android's action runner also reproduces it without the IME: one block can
-end up holding `hellohellohello` with the blocks after it holding
-fragments, which is the same cause seen through a cleaner path. See
-`android_app/docs/E2E_ACTION_SYSTEM.md`.
-
-The agreed direction is a per-page input queue on web that every intent
-goes through, applied only once its target block exists and its caret is
-where the previous intent left it, and Android then mirroring web's shape.
-Full write-up: `docs/typing_corruption.md`.
+Android's job is to mirror web's shape, which is not a translation: web
+has a `content` signal plus an explicit caret mechanism, Android has a
+Kotlin shadow plus a push whenever the two differ. Mirroring means
+reshaping Android's editor path.
 
 ## Web client gaps
 
 The back button does not re-render without a manual refresh. Cause not
 diagnosed.
+
+The page input queue cannot hold IME composition or dead keys, so those
+still land in whatever is focused. Undo/redo, paste, cut, select-all and
+mouse dragging stay native and can reorder against queued items during a
+transition. Also: `complete_e2e`'s `two_browser_stage` now keeps its two
+browsers for a whole test file and makes fresh contexts per test. Tests
+still share the browser processes, so a crashed renderer affects the rest
+of the file.
 
 The wiki-link autocomplete still inserts the old [[title|id]] form, so
 an autocompleted link displays the title but clicking it fails with an

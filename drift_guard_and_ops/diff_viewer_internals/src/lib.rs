@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use my_yrs_lib::{doc_from_snapshot, BossOfYrs, YrsError};
+use my_yrs_lib::{BossOfYrs, YrsError, doc_from_snapshot};
 
 /// Ordered block texts of the page encoded in `snapshot`.
 ///

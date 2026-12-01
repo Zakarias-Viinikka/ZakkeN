@@ -62,10 +62,12 @@ pub fn create_page(
     let yrs_representation_of_version_status =
         yrs_wrapper::create_bookmark(Arc::clone(&boss_of_yrs))?;
 
-    let title_frac_position =
-        boss_of_yrs.clone().get_frac_position_of_block(two_ids.title_block_id.clone())?;
-    let normal_frac_position =
-        boss_of_yrs.clone().get_frac_position_of_block(two_ids.first_normal_block_id.clone())?;
+    let title_frac_position = boss_of_yrs
+        .clone()
+        .get_frac_position_of_block(two_ids.title_block_id.clone())?;
+    let normal_frac_position = boss_of_yrs
+        .clone()
+        .get_frac_position_of_block(two_ids.first_normal_block_id.clone())?;
 
     let page_id = boss_of_yrs.page_id();
     let insert_page_ctx = PagesInsertCtx {

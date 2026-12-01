@@ -12,12 +12,12 @@
 //! channel. The owner of spontaneous messages lives on the other end
 //! of that channel and decides what each one means.
 
-use server_errors::{ErrorDetails, ServErr};
 use futures::StreamExt;
 #[allow(unused_imports)]
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::channel::oneshot;
 use protocol::serialization::Base64Bytes;
+use server_errors::{ErrorDetails, ServErr};
 use server_protocol::{Message, Request, Response};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -317,7 +317,10 @@ mod tests {
             let drive = async {
                 let got = spontaneous_rx.next().await.expect("one forwarded");
                 match got {
-                    Response::LoveLetterFromServer { letter: got, drift_version } => {
+                    Response::LoveLetterFromServer {
+                        letter: got,
+                        drift_version,
+                    } => {
                         assert_eq!(got.letter_id, 5);
                         assert_eq!(drift_version, "test");
                     }
@@ -346,7 +349,10 @@ mod tests {
             let drive = async {
                 let got = spontaneous_rx.next().await.expect("one forwarded");
                 match got {
-                    Response::TheDriftVersionChanged { drift_version, drift_reason } => {
+                    Response::TheDriftVersionChanged {
+                        drift_version,
+                        drift_reason,
+                    } => {
                         assert_eq!(drift_version, "v2");
                         assert_eq!(drift_reason, "another client wiped");
                     }

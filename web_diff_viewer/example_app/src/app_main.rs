@@ -3,7 +3,7 @@ use block_diff_viewer_leptos::{
 };
 use leptos::prelude::*;
 
-use crate::sample_pages::{sample_pairs, SamplePair};
+use crate::sample_pages::{SamplePair, sample_pairs};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
@@ -145,7 +145,12 @@ enum Phase {
 
 #[component]
 fn SampleViewer(pair: SamplePair, on_back: Callback<()>) -> impl IntoView {
-    let SamplePair { name, description: _, left, right } = pair;
+    let SamplePair {
+        name,
+        description: _,
+        left,
+        right,
+    } = pair;
     let page_id = format!("sample-{name}");
     let left_original = page_from_texts(&page_id, left);
     let right_original = page_from_texts(&page_id, right);

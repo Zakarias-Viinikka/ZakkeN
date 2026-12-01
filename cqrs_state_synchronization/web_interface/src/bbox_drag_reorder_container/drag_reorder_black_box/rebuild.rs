@@ -1,7 +1,5 @@
-use super::layout::{
-    Block, page_x, stage_height, BLOCK_W, PAGE_TOP, PAGE_W, UNMEASURED_HEIGHT,
-};
-use super::rapier_world::{RapierWorld, PAGE_ID_BASE};
+use super::layout::{BLOCK_W, Block, PAGE_TOP, PAGE_W, UNMEASURED_HEIGHT, page_x, stage_height};
+use super::rapier_world::{PAGE_ID_BASE, RapierWorld};
 
 pub fn rebuild_world(rapier: &RapierWorld, blocks: &[Block], page_count: usize) {
     // Each page is one fixed collider spanning the page's column. `page_order`

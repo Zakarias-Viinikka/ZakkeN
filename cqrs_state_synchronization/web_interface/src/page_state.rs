@@ -92,6 +92,30 @@ impl OpenPages {
         None
     }
 
+    /// The blocks of whichever open page holds `block_id`. None when neither does.
+    pub fn get_blocks_for_page_with_specific_block(&self, block_id: &str) -> Option<Vec<BlockRow>> {
+        if self
+            .page1
+            .blocks
+            .get_untracked()
+            .iter()
+            .any(|b| b.block_id == block_id)
+        {
+            return Some(self.page1.blocks.get_untracked());
+        }
+        if let Some(p2) = self.page2.get_untracked() {
+            if p2
+                .blocks
+                .get_untracked()
+                .iter()
+                .any(|b| b.block_id == block_id)
+            {
+                return Some(p2.blocks.get_untracked());
+            }
+        }
+        None
+    }
+
     pub fn page_and_boss_for_block(&self, block_id: &str) -> Option<(Arc<BossOfYrs>, Page)> {
         let page = self.page_for_block(block_id)?;
         let boss = page.boss_of_yrs.get_untracked()?;

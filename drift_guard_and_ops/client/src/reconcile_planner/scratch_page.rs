@@ -6,11 +6,7 @@
 
 use std::sync::Arc;
 
-use my_yrs_lib::{
-    doc_from_snapshot,
-    yrs_wrapper::PositionToInsert,
-    BossOfYrs,
-};
+use my_yrs_lib::{BossOfYrs, doc_from_snapshot, yrs_wrapper::PositionToInsert};
 
 pub fn open_a_scratch_copy_of_the_server_page(
     server_page: Arc<BossOfYrs>,

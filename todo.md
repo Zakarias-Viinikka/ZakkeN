@@ -6,6 +6,8 @@ A list of open items. Each entry is one or two sentences and a path to the doc t
 
 - **Fast typing corrupts block text, on both clients.** Cause known on Android (two owners of the same text; Kotlin pushes a lagging copy back into CodeMirror). Web's cause is not settled. The direction is a per-page input queue that every intent goes through, then Android mirrors web's shape. `docs/typing_corruption.md`.
 
+- **Live check that the layers agree.** Two parts: the client compares a page's yrs doc against its sqlite mirror and reports a disagreement, and the server answers a request asking "is this page the same as yours" so a client can check itself against the truth. Would catch a missed love letter or a stale block row without a test having to look for it.
+
 - **Audit leftovers.** The priority shortlist is closed. Still open from that file: same-page `move_block` loads a fresh boss so the open page's doc never learns about the move, and the unflushed-typing window in `refresh_open_page_if_matches`. `docs/2026_10_31_cqrs_and_server_audit_findings.md`.
 
 - **Server drops edits for already-deleted blocks.** Plan is to hold them and later ask the user "want to look?". `docs/todo_details.md`.

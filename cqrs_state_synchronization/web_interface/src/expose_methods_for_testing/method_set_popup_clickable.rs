@@ -8,20 +8,16 @@
 #[macro_export]
 macro_rules! method_set_popup_clickable {
     () => {
-        let handle = leptos::prelude::window_event_listener_untyped(
-            "set_popup_clickable",
-            move |ev| {
-                if let Ok(custom_ev) =
-                    wasm_bindgen::JsCast::dyn_into::<web_sys::CustomEvent>(ev)
-                {
+        let handle =
+            leptos::prelude::window_event_listener_untyped("set_popup_clickable", move |ev| {
+                if let Ok(custom_ev) = wasm_bindgen::JsCast::dyn_into::<web_sys::CustomEvent>(ev) {
                     if let Some(clickable) = custom_ev.detail().as_bool() {
                         $crate::complex_state::clickable_popups::plexset_popup_clickability(
                             clickable,
                         );
                     }
                 }
-            },
-        );
+            });
         leptos::prelude::on_cleanup(move || {
             handle.remove();
         });

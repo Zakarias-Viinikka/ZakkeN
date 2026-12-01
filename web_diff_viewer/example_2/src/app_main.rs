@@ -9,7 +9,7 @@ use block_diff_viewer_leptos::{LoveLetter, ViewerOutput};
 
 use crate::chooser::Chooser;
 use crate::pick_screen::{PickScreen, PickedSide};
-use crate::placeholder_data::{placeholder_items, PagePair};
+use crate::placeholder_data::{PagePair, placeholder_items};
 use crate::viewer_host::ViewerHost;
 
 #[component]

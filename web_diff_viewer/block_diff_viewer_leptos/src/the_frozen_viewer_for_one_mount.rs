@@ -33,9 +33,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use block_text_diff::{
-    inline_spans, rows_for_two_pages, LeftMarker, Relationship, RightMarker,
-};
+use block_text_diff::{LeftMarker, Relationship, RightMarker, inline_spans, rows_for_two_pages};
 use drift_guard_client::reconcile_planner::turn_all_edits_into_love_letters;
 use generate_love_letters::LoveLetterSketch;
 use leptos::ev;
@@ -46,26 +44,23 @@ use my_yrs_lib::BossOfYrs;
 use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 
-use crate::finish_handle::FinishHandle;
-use crate::make_sketches_out_of_two_pages::make_sketches_out_of_two_pages;
-use crate::map_caret_across_edit::map_caret_across_edit;
-use crate::reorder_rows_by_drag_math::{
-    apply_row_move_event, build_row_move_event,
-    insertion_slot_for_dragged_center,
-};
-use crate::segs_for_highlighting::segs_for_a_line;
 use crate::complex_state::drag_in_progress_feedback::{
     DragInProgressFeedback, DropEdge, DropIndicator,
 };
 use crate::complex_state::visual_row_order::create_visual_row_order;
+use crate::finish_handle::FinishHandle;
+use crate::make_sketches_out_of_two_pages::make_sketches_out_of_two_pages;
+use crate::map_caret_across_edit::map_caret_across_edit;
+use crate::reorder_rows_by_drag_math::{
+    apply_row_move_event, build_row_move_event, insertion_slot_for_dragged_center,
+};
+use crate::segs_for_highlighting::segs_for_a_line;
 use crate::the_drag_session_state::{
-    auto_scroll_if_pointer_is_near_the_edge, read_pointer_y,
-    read_row_rects_in_content_coords, read_scroll_top, DragSession,
+    DragSession, auto_scroll_if_pointer_is_near_the_edge, read_pointer_y,
+    read_row_rects_in_content_coords, read_scroll_top,
 };
 use crate::the_edit_state_of_one_block_of_text::BlockEditState;
-use crate::the_public_types::{
-    PageBlocksForTheViewer, PickedSide, ViewerOutput,
-};
+use crate::the_public_types::{PageBlocksForTheViewer, PickedSide, ViewerOutput};
 use crate::the_pure_function_that_builds_the_output::output_right_side_blocks_in_visual_order;
 
 /// Minimum vertical movement in CSS pixels before a mousedown counts as
@@ -86,12 +81,8 @@ pub(crate) fn TheFrozenViewerForOneMount(
     // Which side sits on the left (discarded) vs right (kept, editable).
     let (left_blocks, right_blocks) = match (&server_page, kept_side) {
         (None, _) => (Vec::new(), client_page.blocks.clone()),
-        (Some(sp), PickedSide::Mine) => {
-            (sp.blocks.clone(), client_page.blocks.clone())
-        }
-        (Some(sp), PickedSide::Server) => {
-            (client_page.blocks.clone(), sp.blocks.clone())
-        }
+        (Some(sp), PickedSide::Mine) => (sp.blocks.clone(), client_page.blocks.clone()),
+        (Some(sp), PickedSide::Server) => (client_page.blocks.clone(), sp.blocks.clone()),
     };
     let left_texts: Vec<String> = left_blocks.iter().map(|b| b.text.clone()).collect();
     let right_texts: Vec<String> = right_blocks.iter().map(|b| b.text.clone()).collect();
@@ -104,8 +95,7 @@ pub(crate) fn TheFrozenViewerForOneMount(
     let visual_order = create_visual_row_order((0..rows.len()).collect());
     let scroll_body_ref = NodeRef::<Div>::new();
     let drag_feedback = DragInProgressFeedback::new();
-    let drag_session: StoredValue<Option<DragSession>, LocalStorage> =
-        StoredValue::new_local(None);
+    let drag_session: StoredValue<Option<DragSession>, LocalStorage> = StoredValue::new_local(None);
 
     let show_original: RwSignal<bool> = RwSignal::new(false);
     let effective_order: Memo<Vec<usize>> = {
@@ -157,11 +147,7 @@ pub(crate) fn TheFrozenViewerForOneMount(
         Memo::new(move |_| {
             states_for_count
                 .iter()
-                .filter(|s| {
-                    s.as_ref()
-                        .map(|sig| sig.get().is_edited())
-                        .unwrap_or(false)
-                })
+                .filter(|s| s.as_ref().map(|sig| sig.get().is_edited()).unwrap_or(false))
                 .count()
         })
     };
@@ -214,18 +200,12 @@ pub(crate) fn TheFrozenViewerForOneMount(
                         .map(|sig| sig.get_untracked().current().to_string())
                 },
             );
-            let love_letters = match (
-                server_page_arc.as_ref(),
-                server_page_boss_at_mount.as_ref(),
-            ) {
+            let love_letters = match (server_page_arc.as_ref(), server_page_boss_at_mount.as_ref())
+            {
                 (Some(sp), Some(boss)) => {
                     let sketches = make_sketches_out_of_two_pages(sp, &kept_blocks);
-                    turn_all_edits_into_love_letters(
-                        boss.clone(),
-                        &sketches,
-                        &kept_blocks,
-                    )
-                    .unwrap_or_default()
+                    turn_all_edits_into_love_letters(boss.clone(), &sketches, &kept_blocks)
+                        .unwrap_or_default()
                 }
                 (None, _) => vec![build_a_love_letter(
                     LoveLetterSketch::CreateNewPage {
@@ -236,7 +216,10 @@ pub(crate) fn TheFrozenViewerForOneMount(
                 )],
                 (Some(_), None) => Vec::new(),
             };
-            output.set(ViewerOutput { kept_blocks, love_letters });
+            output.set(ViewerOutput {
+                kept_blocks,
+                love_letters,
+            });
             if let Some(cb) = on_finished {
                 cb.run(());
             }
@@ -285,8 +268,8 @@ pub(crate) fn TheFrozenViewerForOneMount(
             let scroll_html: &web_sys::HtmlElement = scroll_el.as_ref();
             let scroll_top_now = read_scroll_top(scroll_html);
 
-            let dy = (pointer_y - session.start_pointer_y)
-                + (scroll_top_now - session.start_scroll_top);
+            let dy =
+                (pointer_y - session.start_pointer_y) + (scroll_top_now - session.start_scroll_top);
 
             if !session.moved && dy.abs() < DRAG_THRESHOLD_Y {
                 drag_session.set_value(Some(session));
@@ -294,7 +277,9 @@ pub(crate) fn TheFrozenViewerForOneMount(
             }
             if !session.moved {
                 session.moved = true;
-                drag_feedback.dragged_row_id.set(Some(session.dragged_row_id));
+                drag_feedback
+                    .dragged_row_id
+                    .set(Some(session.dragged_row_id));
             }
             drag_feedback.dragged_translate_y.set(dy);
             drag_session.set_value(Some(session.clone()));
@@ -386,9 +371,7 @@ pub(crate) fn TheFrozenViewerForOneMount(
 
             if let Some(slot) = final_slot {
                 let current_order = visual_order.get_untracked();
-                if let Some(event) =
-                    build_row_move_event(&current_order, dragged_row_id, slot)
-                {
+                if let Some(event) = build_row_move_event(&current_order, dragged_row_id, slot) {
                     let new_order = apply_row_move_event(&current_order, &event);
                     visual_order.set(new_order);
                 }
@@ -1120,8 +1103,12 @@ fn bar_class_for_left_marker(m: LeftMarker) -> &'static str {
         // also edited the text — then the blue edit bar shows next to
         // the purple strip. A pure move (identical text) has no bar
         // column, just the purple strip.
-        LeftMarker::MovedAway { identical: true, .. } => "",
-        LeftMarker::MovedAway { identical: false, .. } => "dv-bar-edit",
+        LeftMarker::MovedAway {
+            identical: true, ..
+        } => "",
+        LeftMarker::MovedAway {
+            identical: false, ..
+        } => "dv-bar-edit",
     }
 }
 
@@ -1133,7 +1120,11 @@ fn bar_class_for_right_marker(m: RightMarker) -> &'static str {
         // On the destination side, a moved block is not an insert —
         // the text existed all along, it just lives at a new address.
         // Bar column empty unless the move also edited the text.
-        RightMarker::MovedHere { identical: true, .. } => "",
-        RightMarker::MovedHere { identical: false, .. } => "dv-bar-edit",
+        RightMarker::MovedHere {
+            identical: true, ..
+        } => "",
+        RightMarker::MovedHere {
+            identical: false, ..
+        } => "dv-bar-edit",
     }
 }

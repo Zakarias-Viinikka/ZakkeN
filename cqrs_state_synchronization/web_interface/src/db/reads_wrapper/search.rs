@@ -2,17 +2,13 @@ use client_table_blueprints::tbl_every_block_in_existence::{
     self, CONTENT, ID_OF_PAGE_I_BELONG_TO, IS_TITLE, MY_ID_AS_GIVEN_BY_YRS, PAGE_IS_DISABLED,
 };
 use protocol::error::DbError;
-use protocol::payload::{
-    GetDataIn, JoinType, SearchFts5In, SelectArgument, SelectArguments,
-};
+use protocol::payload::{GetDataIn, JoinType, SearchFts5In, SelectArgument, SelectArguments};
 use web_internal_db::db_helper;
 
 use super::destruct::{destruct_entire_get_all_menu_pages, destruct_id};
 use crate::complex_state::LocalPages;
 
 pub async fn search_page_titles(text_to_lookup: &str) -> Result<Vec<LocalPages>, DbError> {
-
-
     // FTS5 trigram MATCH requires at least three characters per search term.
     // Shorter terms use a normal read and Rust substring matching.
     if text_to_lookup.trim().is_empty()
@@ -114,4 +110,3 @@ fn title_matches_query(title: &str, query: &str) -> bool {
         .map(|word| word.to_lowercase())
         .all(|word| lowercase_title.contains(word.as_str()))
 }
-

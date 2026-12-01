@@ -84,7 +84,11 @@ pub fn apply_move(
 
         let dest_order = &all_orders[dest_page];
         let pos = dest_order.iter().position(|&i| i == moved_id).unwrap_or(0);
-        let above_id = if pos > 0 { Some(dest_order[pos - 1]) } else { None };
+        let above_id = if pos > 0 {
+            Some(dest_order[pos - 1])
+        } else {
+            None
+        };
         let below_id = if pos + 1 < dest_order.len() {
             Some(dest_order[pos + 1])
         } else {

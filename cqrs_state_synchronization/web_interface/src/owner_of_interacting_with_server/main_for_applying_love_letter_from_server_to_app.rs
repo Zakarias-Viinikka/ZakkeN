@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use data_builder_for_operations_that_need_to_be_correct::{
-    build_merge_blob, build_merge_disable, build_merge_new_page, FinalBlock,
+    FinalBlock, build_merge_blob, build_merge_disable, build_merge_new_page,
 };
 use error_stuff::CqrsErr;
 use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db::page_executor::apply_merge_plan;
@@ -10,7 +10,7 @@ use love_letter::LoveLetter;
 use my_yrs_lib::BossOfYrs;
 use protocol::error::DbError;
 
-use crate::complex_state::{batcher_handle, BlockRow};
+use crate::complex_state::{BlockRow, batcher_handle};
 use crate::db::cached_ids::{self, try_current_user_id};
 use crate::db::reads_wrapper::{blocks as reads_blocks, pages as reads_pages};
 use crate::page_state::OpenPages;
@@ -38,10 +38,7 @@ pub struct ApplyOutcome {
     pub changed: bool,
 }
 
-pub async fn apply_letter(
-    open: OpenPages,
-    letter: LoveLetter,
-) -> Result<ApplyOutcome, ApplyError> {
+pub async fn apply_letter(open: OpenPages, letter: LoveLetter) -> Result<ApplyOutcome, ApplyError> {
     if !crate::owner_of_interacting_with_server::sync_may_run() {
         return Err(ApplyError::Gated);
     }
@@ -125,7 +122,11 @@ async fn apply_blob(
             )?;
             let final_out = plan.final_blocks.clone();
             apply_merge_plan(plan).await?;
-            Ok(Some(refresh_open_page_if_matches(open, &pid_for_refresh, final_out)))
+            Ok(Some(refresh_open_page_if_matches(
+                open,
+                &pid_for_refresh,
+                final_out,
+            )))
         }
         .await;
         crate::complex_state::editing_lock::plexset_editing_locked(false);
@@ -185,10 +186,7 @@ async fn apply_new_page(
     })
 }
 
-async fn apply_disable(
-    open: OpenPages,
-    page_id: String,
-) -> Result<ApplyOutcome, ApplyError> {
+async fn apply_disable(open: OpenPages, page_id: String) -> Result<ApplyOutcome, ApplyError> {
     let exists = reads_pages::page_exists(page_id.clone()).await?;
     if !exists {
         return Err(ApplyError::UnknownPage(page_id));
@@ -273,13 +271,9 @@ pub(crate) async fn pick_boss_for_page(
     }
 
     let user_id = cached_ids::try_current_user_id()?;
-    let boss = reads_pages::get_yrs_unblobbed(
-        page_id.to_string(),
-        user_id,
-        crate::get_time(),
-    )
-    .await
-    .map_err(CqrsErr::DbErrorContainer)?;
+    let boss = reads_pages::get_yrs_unblobbed(page_id.to_string(), user_id, crate::get_time())
+        .await
+        .map_err(CqrsErr::DbErrorContainer)?;
     Ok(Some(boss))
 }
 
@@ -300,13 +294,8 @@ pub(crate) async fn pick_boss_for_page(
 /// `expected` is the doc the merge ran against. If the open page is no longer
 /// holding that same doc, something already replaced it and there is nothing to
 /// discard.
-fn discard_the_open_pages_doc(
-    open: &OpenPages,
-    page_id: &str,
-    expected: Arc<BossOfYrs>,
-) {
-    static ALREADY_SHOWN: std::sync::atomic::AtomicBool =
-        std::sync::atomic::AtomicBool::new(false);
+fn discard_the_open_pages_doc(open: &OpenPages, page_id: &str, expected: Arc<BossOfYrs>) {
+    static ALREADY_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
     let Some(page) = open.page_by_id(page_id) else {
         // Not the open page, so the doc that was merged into was a throwaway

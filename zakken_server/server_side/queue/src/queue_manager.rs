@@ -42,7 +42,8 @@ impl QueueManager {
             Priority::Important => &self.important_tx,
             Priority::Normal => &self.normal_tx,
         };
-        tx.send(job).map_err(|e| format!("queue is closed: {}", e))?;
+        tx.send(job)
+            .map_err(|e| format!("queue is closed: {}", e))?;
 
         Ok(reply_rx)
     }

@@ -1,4 +1,4 @@
-use smart_frac_index::frac_core as frac_core;
+use smart_frac_index::frac_core;
 use yrs::{Array, ArrayRef, ReadTxn};
 
 use super::block_lookup::{frac_position_at, frac_position_by_id};
@@ -88,7 +88,11 @@ fn lowest_frac_position<T: ReadTxn>(array: &ArrayRef, txn: &T) -> Result<String,
 fn highest_frac_position<T: ReadTxn>(array: &ArrayRef, txn: &T) -> Result<String, YrsError> {
     let mut highest: Option<String> = None;
     for frac in every_frac_position(array, txn)? {
-        if highest.as_deref().map(|h| frac.as_str() > h).unwrap_or(true) {
+        if highest
+            .as_deref()
+            .map(|h| frac.as_str() > h)
+            .unwrap_or(true)
+        {
             highest = Some(frac);
         }
     }
@@ -109,7 +113,9 @@ fn every_frac_position<T: ReadTxn>(array: &ArrayRef, txn: &T) -> Result<Vec<Stri
         let Ok(block_map) = block.cast::<yrs::MapRef>() else {
             continue;
         };
-        if let Some(frac) = super::block_lookup::string_field(&block_map, txn, super::keys::FRAC_POSITION_KEY) {
+        if let Some(frac) =
+            super::block_lookup::string_field(&block_map, txn, super::keys::FRAC_POSITION_KEY)
+        {
             out.push(frac);
         }
     }

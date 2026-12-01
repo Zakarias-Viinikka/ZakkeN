@@ -5,9 +5,8 @@
 
 use leptos::prelude::*;
 
-use block_diff_viewer_leptos::PickedSide;
 use block_diff_viewer_leptos::Block;
-
+use block_diff_viewer_leptos::PickedSide;
 
 #[component]
 pub fn PickWhichSideWinsScreen(

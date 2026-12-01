@@ -1,3 +1,8 @@
+//! Backspace at position 0 of a non-empty block: merge it into the block above.
+//!
+//! Every return path ends with exactly one caret call (see on_split.rs for why),
+//! and the focus call always comes after the rows have been updated, including
+//! the paths that awaited a delete.
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -13,22 +18,28 @@ pub fn install(open: OpenPages) -> Callback<(String, String)> {
         let page = open.page1;
         let blocks = page.blocks.get_untracked();
         let Some(above) = block_above(&blocks, &block_id) else {
+            // Nothing above: the first block. Nothing to merge into.
+            focus::stay();
             return;
         };
         if above.is_title {
+            // The title is not an ordinary block; it never absorbs a merge.
+            focus::stay();
             return;
         }
         let above_id = above.block_id.clone();
         let above_content = above.content.clone();
         let Some(boss) = page.boss_of_yrs.get_untracked() else {
             leptos::logging::error!("on_merge_with_above: no boss for block {}", block_id);
+            show_popup(format!("merge failed: no open page has block {block_id}"));
+            focus::stay();
             return;
         };
         let session_id = current_session_id();
 
         spawn_local(async move {
             if above_content.is_empty() {
-                delete_above_and_clear_row(boss, above_id, page, session_id).await;
+                delete_above_and_clear_row(boss, above_id, page, block_id, session_id).await;
                 return;
             }
             append_into_above_and_delete_this(
@@ -49,18 +60,22 @@ async fn delete_above_and_clear_row(
     boss: std::sync::Arc<my_yrs_lib::BossOfYrs>,
     above_id: String,
     page: crate::page_state::Page,
+    block_id: String,
     session_id: String,
 ) {
-    if let Err(e) =
-        crate::db::ui_ops::delete_block(boss, above_id.clone(), session_id).await
-    {
+    if let Err(e) = crate::db::ui_ops::delete_block(boss, above_id.clone(), session_id).await {
         leptos::logging::error!("merge: delete empty above failed: {:?}", e);
         show_popup(format!("merge: delete empty above failed: {e:?}"));
+        focus::stay();
         return;
     }
     page.blocks.update(|rows| {
         rows.retain(|b| b.block_id != above_id);
     });
+    // The current block is still mounted and still focused, and its caret is
+    // where the user left it. Nothing to move.
+    let _ = block_id;
+    focus::stay();
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -78,11 +93,10 @@ async fn append_into_above_and_delete_this(
     let diff = text_diff::diff_logic::get_diff(&above_content, &new_above);
     batcher_handle::push_edit(boss.clone(), above_id.clone(), diff);
 
-    if let Err(e) =
-        crate::db::ui_ops::delete_block(boss, block_id.clone(), session_id).await
-    {
+    if let Err(e) = crate::db::ui_ops::delete_block(boss, block_id.clone(), session_id).await {
         leptos::logging::error!("merge: delete current failed: {:?}", e);
         show_popup(format!("merge: delete current failed: {e:?}"));
+        focus::stay();
         return;
     }
 

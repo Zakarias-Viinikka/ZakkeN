@@ -7,7 +7,7 @@ use crate::leptos_components::small_components::popup::{PopupKind, show_popup_as
 
 use super::black_box_state::BlackBoxState;
 use super::cascade::release_pass;
-use super::layout::{Block, Phase, commit, UNMEASURED_HEIGHT};
+use super::layout::{Block, Phase, UNMEASURED_HEIGHT, commit};
 use super::rebuild::rebuild_world;
 use super::types::PageInput;
 use super::write_back::{clear_drag_visuals, write_back};
@@ -131,10 +131,7 @@ pub(crate) fn sync_from_props(
     full_rebuild(state, &incoming_pages, &incoming_blocks, incoming_pids);
 }
 
-fn single_block_change(
-    incoming: &[Vec<String>],
-    current: &[Vec<String>],
-) -> Option<SingleChange> {
+fn single_block_change(incoming: &[Vec<String>], current: &[Vec<String>]) -> Option<SingleChange> {
     if incoming.len() != current.len() {
         return None;
     }
@@ -179,7 +176,11 @@ fn detect_single_extra(
             return None;
         }
     }
-    if j == shorter.len() { extra.map(wrap) } else { None }
+    if j == shorter.len() {
+        extra.map(wrap)
+    } else {
+        None
+    }
 }
 
 fn fast_delete(
@@ -229,7 +230,10 @@ fn fast_add(
     incoming_blocks: &[BlockRow],
     incoming_pids: Vec<String>,
 ) {
-    let Some(added_row) = incoming_blocks.iter().find(|b| b.block_id == added_block_id) else {
+    let Some(added_row) = incoming_blocks
+        .iter()
+        .find(|b| b.block_id == added_block_id)
+    else {
         return;
     };
 

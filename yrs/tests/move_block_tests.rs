@@ -66,7 +66,11 @@ fn move_to_middle_and_back_restores_original_order() {
         block_id_of_below: Some(block_ids[1].as_str()),
     });
     let result = read_block_ids(ReadBlockIds { boss: &boss });
-    let expected_result = vec![block_ids[0].clone(), block_ids[2].clone(), block_ids[1].clone()];
+    let expected_result = vec![
+        block_ids[0].clone(),
+        block_ids[2].clone(),
+        block_ids[1].clone(),
+    ];
     assert_eq!(result, expected_result);
 
     move_block(MoveBlock {
@@ -76,7 +80,11 @@ fn move_to_middle_and_back_restores_original_order() {
         block_id_of_below: None,
     });
     let result = read_block_ids(ReadBlockIds { boss: &boss });
-    let expected_result = vec![block_ids[0].clone(), block_ids[1].clone(), block_ids[2].clone()];
+    let expected_result = vec![
+        block_ids[0].clone(),
+        block_ids[1].clone(),
+        block_ids[2].clone(),
+    ];
     assert_eq!(result, expected_result);
 }
 
@@ -91,7 +99,11 @@ fn move_block_to_last_then_to_first() {
         block_id_of_below: None,
     });
     let result = read_block_ids(ReadBlockIds { boss: &boss });
-    let expected_result = vec![block_ids[1].clone(), block_ids[2].clone(), block_ids[0].clone()];
+    let expected_result = vec![
+        block_ids[1].clone(),
+        block_ids[2].clone(),
+        block_ids[0].clone(),
+    ];
     assert_eq!(result, expected_result);
 
     move_block(MoveBlock {
@@ -101,7 +113,11 @@ fn move_block_to_last_then_to_first() {
         block_id_of_below: Some(block_ids[1].as_str()),
     });
     let result = read_block_ids(ReadBlockIds { boss: &boss });
-    let expected_result = vec![block_ids[0].clone(), block_ids[1].clone(), block_ids[2].clone()];
+    let expected_result = vec![
+        block_ids[0].clone(),
+        block_ids[1].clone(),
+        block_ids[2].clone(),
+    ];
     assert_eq!(result, expected_result);
 }
 

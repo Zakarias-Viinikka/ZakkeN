@@ -19231,6 +19231,13 @@
     { key: "Enter", run: acceptCompletion }
   ];
   var completionKeymapExt = /* @__PURE__ */ Prec.highest(/* @__PURE__ */ keymap.computeN([completionConfig], (state) => state.facet(completionConfig).defaultKeymap ? [completionKeymap] : []));
+  function completionStatus(state) {
+    let cState = state.field(completionState, false);
+    return cState && cState.active.some((a) => a.isPending) ? "pending" : cState && cState.active.some(
+      (a) => a.state != 0
+      /* State.Inactive */
+    ) ? "active" : null;
+  }
 
   // node_modules/@lezer/markdown/dist/index.js
   var CompositeBlock = class _CompositeBlock {
@@ -20395,7 +20402,7 @@
       });
     }
   };
-  var Element = class {
+  var Element2 = class {
     /**
     @internal
     */
@@ -20443,7 +20450,7 @@
     }
   };
   function elt(type, from, to, children) {
-    return new Element(type, from, to, children);
+    return new Element2(type, from, to, children);
   }
   var EmphasisUnderscore = { resolve: "Emphasis", mark: "EmphasisMark" };
   var EmphasisAsterisk = { resolve: "Emphasis", mark: "EmphasisMark" };
@@ -20791,7 +20798,7 @@
         if (open.type.mark)
           content2.push(this.elt(open.type.mark, start, open.to));
         for (let k = j + 1; k < i; k++) {
-          if (this.parts[k] instanceof Element)
+          if (this.parts[k] instanceof Element2)
             content2.push(this.parts[k]);
           this.parts[k] = null;
         }
@@ -20808,7 +20815,7 @@
       let result = [];
       for (let i = from; i < this.parts.length; i++) {
         let part = this.parts[i];
-        if (part instanceof Element)
+        if (part instanceof Element2)
           result.push(part);
       }
       return result;
@@ -20877,8 +20884,8 @@
         eI++;
       if (eI < elts.length && elts[eI].from < mark.from) {
         let e = elts[eI];
-        if (e instanceof Element)
-          elts[eI] = new Element(e.type, e.from, e.to, injectMarks(e.children, [mark]));
+        if (e instanceof Element2)
+          elts[eI] = new Element2(e.type, e.from, e.to, injectMarks(e.children, [mark]));
       } else {
         elts.splice(eI++, 0, mark);
       }
@@ -23119,7 +23126,7 @@
   var IncompleteTag = 14;
   var IncompleteCloseTag = 15;
   var commentContent$1 = 59;
-  var Element2 = 21;
+  var Element3 = 21;
   var TagName = 23;
   var Attribute = 24;
   var AttributeName = 25;
@@ -23246,7 +23253,7 @@
       return startTagTerms.indexOf(term) > -1 ? new ElementContext(tagNameAfter(input, 1) || "", context) : context;
     },
     reduce(context, term) {
-      return term == Element2 && context ? context.parent : context;
+      return term == Element3 && context ? context.parent : context;
     },
     reuse(context, node, stack, input) {
       let type = node.type.id;
@@ -23410,7 +23417,7 @@
       if (id2 == ScriptText) return maybeNest(node, input, script);
       if (id2 == StyleText) return maybeNest(node, input, style);
       if (id2 == TextareaText) return maybeNest(node, input, textarea);
-      if (id2 == Element2 && other.length) {
+      if (id2 == Element3 && other.length) {
         let n = node.node, open = n.firstChild, tagName = open && findTagName(open, input), attrs2;
         if (tagName) for (let tag of other) {
           if (tag.tag == tagName && (!tag.attrs || tag.attrs(attrs2 || (attrs2 = getAttrs2(open, input))))) {
@@ -26467,7 +26474,84 @@
     return { from: match.from, options, validFor: /^\[\[[^\]\r\n]*$/ };
   }
 
+  // src/input_capture.js
+  var enabled = false;
+  var REPORTED_KEYS = /* @__PURE__ */ new Set([
+    "Enter",
+    "Backspace",
+    "Delete",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Home",
+    "End"
+  ]);
+  function typedTextFor(e) {
+    if (e.isComposing || e.keyCode === 229) return null;
+    if ([...e.key].length !== 1) return null;
+    if (e.metaKey) return null;
+    if (e.ctrlKey && !e.altKey) return null;
+    return e.key;
+  }
+  function editorIdFor(target) {
+    if (!(target instanceof Element)) return null;
+    const el = target.closest("[data-cm-editor-id]");
+    return el ? el.getAttribute("data-cm-editor-id") : null;
+  }
+  function dispatchInput(detail) {
+    window.dispatchEvent(
+      new CustomEvent("cm_input", { detail: JSON.stringify(detail) })
+    );
+  }
+  function onWindowKeydown(e) {
+    if (!enabled) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    const id2 = editorIdFor(e.target);
+    if (!id2) return;
+    const text = typedTextFor(e);
+    if (text !== null) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      dispatchInput({ kind: "typed_text", id: id2, text });
+      return;
+    }
+    if (REPORTED_KEYS.has(e.key)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      dispatchInput({
+        kind: "key_press",
+        id: id2,
+        key: e.key,
+        shift: e.shiftKey,
+        ctrl: e.ctrlKey,
+        alt: e.altKey,
+        meta: e.metaKey
+      });
+    }
+  }
+  function onWindowPointerdown(e) {
+    if (!enabled) return;
+    const id2 = editorIdFor(e.target);
+    if (!id2) return;
+    dispatchInput({ kind: "pointer_down", id: id2 });
+  }
+  var attached = false;
+  function attachInputCapture() {
+    if (attached) return;
+    attached = true;
+    window.addEventListener("keydown", onWindowKeydown, true);
+    window.addEventListener("pointerdown", onWindowPointerdown, true);
+  }
+  function setInputCaptureEnabled(value) {
+    enabled = !!value;
+  }
+  function inputCaptureIsEnabled() {
+    return enabled;
+  }
+
   // src/editor.js
+  attachInputCapture();
   var editors = /* @__PURE__ */ new Map();
   var fromRust = Annotation.define();
   function emit(id2, kind, payload) {
@@ -26488,13 +26572,14 @@
     }
     return { from: prefix, to: a.length - suffix, insert: b.slice(prefix, b.length - suffix) };
   }
-  var REPORTED_KEYS = ["ArrowUp", "ArrowDown", "Enter", "Backspace", "Delete"];
+  var REPORTED_KEYS2 = ["ArrowUp", "ArrowDown", "Enter", "Backspace", "Delete"];
   function keyReporter(id2) {
     return Prec.high(
       keymap.of(
-        REPORTED_KEYS.map((key) => ({
+        REPORTED_KEYS2.map((key) => ({
           key,
           run(view) {
+            if (inputCaptureIsEnabled()) return false;
             const sel = view.state.selection;
             const proceed = emit(id2, "key", {
               key,
@@ -26552,6 +26637,7 @@
         }),
         parent: container
       });
+      view.dom.dataset.cmEditorId = id2;
       editors.set(id2, { view, editableCompartment, placeholderCompartment });
     },
     // Replace the document with newText using ONE minimal change, so CM keeps the caret.
@@ -26636,6 +26722,51 @@
       rec.view.dispatch({
         effects: setTitlesEffect.of(titlesJson ? JSON.parse(titlesJson) : {})
       });
+    },
+    setInputCaptureEnabled(value) {
+      setInputCaptureEnabled(!!value);
+    },
+    getSnapshot(id2) {
+      const rec = editors.get(id2);
+      if (!rec) return [0, 0, 0, 1];
+      const sel = rec.view.state.selection;
+      return [sel.main.anchor, sel.main.head, rec.view.state.doc.length, sel.ranges.length];
+    },
+    insertTextAtSelection(id2, text) {
+      const rec = editors.get(id2);
+      if (!rec) return;
+      const str = String(text == null ? "" : text);
+      const sel = rec.view.state.selection;
+      rec.view.dispatch({
+        changes: { from: sel.main.from, to: sel.main.to, insert: str },
+        selection: { anchor: sel.main.from + str.length },
+        userEvent: "input.type",
+        scrollIntoView: true
+      });
+    },
+    replayKeyToCm(id2, key, shift2, ctrl, alt, meta2) {
+      const rec = editors.get(id2);
+      if (!rec) return false;
+      const event = new KeyboardEvent("keydown", {
+        key,
+        shiftKey: !!shift2,
+        ctrlKey: !!ctrl,
+        altKey: !!alt,
+        metaKey: !!meta2,
+        bubbles: true,
+        cancelable: true
+      });
+      try {
+        return runScopeHandlers(rec.view, event, "editor");
+      } catch (e) {
+        return false;
+      }
+    },
+    completionOpen(id2) {
+      const rec = editors.get(id2);
+      if (!rec) return false;
+      const status = completionStatus(rec.view.state);
+      return !!status && status.state === "active";
     },
     // ---- test-driving hooks ----------------------------------------------
     // Used by the Android debug action runner (e2e_android_tests). Every one of

@@ -14,7 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use generate_love_letters::{generate_sketches, Block, LoveLetterSketch};
+use generate_love_letters::{Block, LoveLetterSketch, generate_sketches};
 use smart_frac_index::frac_core::{key_after, key_at_start, key_before, key_between};
 
 use crate::the_public_types::PageBlocksForTheViewer;
@@ -39,10 +39,7 @@ fn alive_filter(server_page: &PageBlocksForTheViewer, kept_blocks: &[Block]) -> 
         .iter()
         .map(|b| (b.block_id.as_str(), b))
         .collect();
-    let title_id: Option<&str> = server_page
-        .blocks
-        .first()
-        .map(|b| b.block_id.as_str());
+    let title_id: Option<&str> = server_page.blocks.first().map(|b| b.block_id.as_str());
 
     kept_blocks
         .iter()
@@ -51,9 +48,7 @@ fn alive_filter(server_page: &PageBlocksForTheViewer, kept_blocks: &[Block]) -> 
                 return true;
             }
             match server_by_id.get(kb.block_id.as_str()) {
-                Some(server_block) => {
-                    !(kb.text.is_empty() && !server_block.text.is_empty())
-                }
+                Some(server_block) => !(kb.text.is_empty() && !server_block.text.is_empty()),
                 None => !kb.text.is_empty(),
             }
         })
@@ -113,12 +108,8 @@ fn assign_fracs_so_only_out_of_order_blocks_move(
                 (Some(l), Some(r)) => {
                     key_between(&l, &r).expect("smart_frac_index::key_between failed")
                 }
-                (Some(l), None) => {
-                    key_after(&l).expect("smart_frac_index::key_after failed")
-                }
-                (None, Some(r)) => {
-                    key_before(&r).expect("smart_frac_index::key_before failed")
-                }
+                (Some(l), None) => key_after(&l).expect("smart_frac_index::key_after failed"),
+                (None, Some(r)) => key_before(&r).expect("smart_frac_index::key_before failed"),
                 (None, None) => key_at_start(),
             };
             last_survivor_frac = Some(result[i].frac_position.clone());
@@ -202,10 +193,7 @@ mod tests {
         let kept = vec![block("a", "hi", "80"), block("b", "world", "81")];
         let sketches = make_sketches_out_of_two_pages(&server, &kept);
         assert_eq!(sketches.len(), 1);
-        assert!(matches!(
-            sketches[0],
-            LoveLetterSketch::EditBlock { .. }
-        ));
+        assert!(matches!(sketches[0], LoveLetterSketch::EditBlock { .. }));
     }
 
     #[test]
@@ -259,12 +247,12 @@ mod tests {
     fn blank_kept_text_on_the_first_block_is_not_a_remove() {
         let server = page(
             "p",
-            vec![block("title", "My Title", "80"), block("body", "hello", "81")],
+            vec![
+                block("title", "My Title", "80"),
+                block("body", "hello", "81"),
+            ],
         );
-        let kept = vec![
-            block("title", "", "80"),
-            block("body", "hello", "81"),
-        ];
+        let kept = vec![block("title", "", "80"), block("body", "hello", "81")];
         let sketches = make_sketches_out_of_two_pages(&server, &kept);
         let removes = sketches
             .iter()

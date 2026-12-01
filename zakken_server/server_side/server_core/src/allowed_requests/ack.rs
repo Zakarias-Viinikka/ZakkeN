@@ -1,7 +1,7 @@
 use db_core::db::operations_love_letters;
 use db_wrapper::android_mascot::LiveForever;
-use server_errors::ServErr;
 use protocol::serialization::{Convert, ok_serialized};
+use server_errors::ServErr;
 use server_protocol::AckPayload;
 
 pub fn acknowledge_letter(
@@ -12,15 +12,17 @@ pub fn acknowledge_letter(
     let payload = match AckPayload::un_payloadify(&msg_content) {
         Ok(p) => p,
         Err(e) => {
-            let wrapped: Result<(), ServErr> =
-                Err(ServErr::BadCode(format!("couldn't read ack payload: {e:?}")));
+            let wrapped: Result<(), ServErr> = Err(ServErr::BadCode(format!(
+                "couldn't read ack payload: {e:?}"
+            )));
             return wrapped.to_payload();
         }
     };
 
     let Some(user_name) = sender else {
-        let wrapped: Result<(), ServErr> =
-            Err(ServErr::RejectedBecause("ack without a logged-in user".to_string()));
+        let wrapped: Result<(), ServErr> = Err(ServErr::RejectedBecause(
+            "ack without a logged-in user".to_string(),
+        ));
         return wrapped.to_payload();
     };
 

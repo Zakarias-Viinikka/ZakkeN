@@ -34,10 +34,7 @@ pub async fn create_new_page() -> Result<(), CqrsErr> {
     Ok(())
 }
 
-pub async fn disable_page(
-    page_id: String,
-    session_id: String,
-) -> Result<(), CqrsErr> {
+pub async fn disable_page(page_id: String, session_id: String) -> Result<(), CqrsErr> {
     let should_kick = batcher_handle::run_exclusive(|| async move {
         if get_page_is_disabled(page_id.clone()).await? {
             return Ok(false);

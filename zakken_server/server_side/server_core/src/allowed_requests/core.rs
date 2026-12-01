@@ -9,10 +9,9 @@ use server_protocol::{Request, UnsentLetter};
 use std::sync::{Arc, Mutex};
 
 use super::{
-    import_pages,
     ack, get_all_yrs_pages, get_current_drift, get_my_unsent_letters, get_page_fingerprints,
-    get_pages_by_ids, get_reconcile_version, login, reconcile_letters, register, send_love_letter,
-    wipe_dataset,
+    get_pages_by_ids, get_reconcile_version, import_pages, login, reconcile_letters, register,
+    send_love_letter, wipe_dataset,
 };
 
 pub fn err_bytes(e: ServErr) -> Vec<u8> {
@@ -32,7 +31,9 @@ pub fn err_bytes(e: ServErr) -> Vec<u8> {
 /// Poisoning is not recovered from. A guard is still obtainable with
 /// `into_inner`, but the panic may have left the connection mid-transaction, and
 /// handing that to the next request is how a bad state gets written to disk.
-pub fn lock_db(state: &Arc<Mutex<LiveForever>>) -> Result<std::sync::MutexGuard<'_, LiveForever>, ServErr> {
+pub fn lock_db(
+    state: &Arc<Mutex<LiveForever>>,
+) -> Result<std::sync::MutexGuard<'_, LiveForever>, ServErr> {
     state.lock().map_err(|poisoned| {
         ServErr::ServerError(ErrorDetails {
             err_msg: format!(

@@ -107,10 +107,7 @@ pub fn get_page(liver: &LiveForever, page_id: &str) -> Result<Option<StoredPage>
     }))
 }
 
-fn get_pages(
-    liver: &LiveForever,
-    arguments: SelectArguments,
-) -> Result<Vec<StoredPage>, DbError> {
+fn get_pages(liver: &LiveForever, arguments: SelectArguments) -> Result<Vec<StoredPage>, DbError> {
     let out = liver.get_data(GetDataIn {
         table_name: tbl_pages::TABLE_NAME.to_string(),
         arguments,

@@ -1,6 +1,7 @@
 //! Main for inserting a link to an existing page into a block, at a UTF-16 position.
 //! Same path as any other edit: diff -> batcher (db/sync), then the row (the editor follows),
-//! then ask `CaretOwner` for the caret right after the link.
+//! then ask for the caret right after the link (focus::at_pos, through the page
+//! input queue).
 use leptos::prelude::*;
 
 use crate::complex_state::{batcher_handle, focus};

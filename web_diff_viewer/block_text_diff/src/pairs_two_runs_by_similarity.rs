@@ -227,7 +227,11 @@ mod tests {
 
     #[test]
     fn walk_order_is_consistent() {
-        let old = ["alpha one two three", "beta one two three", "gamma one two three"];
+        let old = [
+            "alpha one two three",
+            "beta one two three",
+            "gamma one two three",
+        ];
         let new = ["alpha one two three", "gamma one two three"];
         let steps = align(&old, &new);
         // Every old index appears exactly once in order, every new index

@@ -8,7 +8,6 @@ use leptos::prelude::*;
 
 use block_diff_viewer_leptos::PickedSide;
 
-
 #[component]
 pub fn NothingSelectedPanel(
     #[prop(into)] default_picked: Signal<Option<PickedSide>>,

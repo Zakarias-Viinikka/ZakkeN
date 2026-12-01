@@ -70,8 +70,5 @@ pub fn pages_columns() -> Vec<ColumnDef> {
 }
 
 pub fn seen_server_letters_columns() -> Vec<ColumnDef> {
-    vec![
-        id_column(),
-        not_null_col(ColumnType::Integer, "letter_id"),
-    ]
+    vec![id_column(), not_null_col(ColumnType::Integer, "letter_id")]
 }

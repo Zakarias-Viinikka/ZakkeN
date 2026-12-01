@@ -9,6 +9,11 @@ pub fn key_between(a: &str, b: &str) -> Result<String, FracIndexError> {
     let mid = Fracindex::builder()
         .between(&pa, &pb)
         .build()
-        .map_err(|e| err(format!("no room between {a:?} and {b:?}: {e:?}"), "key_between"))?;
+        .map_err(|e| {
+            err(
+                format!("no room between {a:?} and {b:?}: {e:?}"),
+                "key_between",
+            )
+        })?;
     Ok(bytes_to_hex(&mid.to_bytes()))
 }
