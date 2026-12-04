@@ -44,7 +44,7 @@ What's not done:
 
 Editor-related entries elsewhere in this file (and in `AI_READ_THIS.md`) that describe the pre-CM6 code:
 - The FIXED 2026-11-19 entries about `EditableBlock.onValueChange`, `Shift+Enter`, and non-collapsed `selection.collapsed` fall-through to `BasicTextField` describe code that no longer exists. The *rules* they encode still apply, but the entry points are now `markdown_conversion/keys.kt` + `handleKeyIntent` + `PageSession.onInput`. `BasicTextField`, `onValueChange`, and the `Key.Enter` preview handler are gone.
-- `BlockRow.focusRequester` still exists but nothing in `EditableBlock` uses it. `PageSession.onBackspaceAtStart` and `onDeleteBlock` still call `focusRequester.requestFocus()` inside `runCatching`; those are harmless no-ops now (focus is applied via `pendingFocus` -> `Cm.setSelection` + `Cm.focusKeepCaret`). Not fixed; not in scope for section 1.
+- `BlockRow.focusRequester` still exists but nothing in `EditableBlock` uses it. `PageSession.onBackspaceAtStart` and `onDeleteBlock` still call `focusRequester.requestFocus()` inside `runCatching`; those are harmless no-ops now (focus is applied by `page_input_executor/PlaceCaretInBlockOnceItsEditorIsReady.kt`). Not fixed.
 - `PageSession.onMultiLineInput` still exists; nothing in the CM6 editor path calls it. Multi-line paste is text inside the same block on the CM6 side; the old code that split into new blocks is only reachable from headless calls (if at all).
 - Editor `FocusRequester` references in `AI_READ_THIS.md` are updated to the `Cm.setSelection` / `Cm.focusKeepCaret` shape.
 
@@ -365,7 +365,7 @@ The old guess (combineGetdiffResults deleting what it hasn't inserted) was wrong
 
 ### Caret jumps to wrong location for a split second after a split — FIXED
 
-Cause was the ordering in `EditableBlock`'s `LaunchedEffect(session.pendingFocus.value)`: `webView.requestFocus()` ran before `Cm.setSelection`. Android's WebView places its own caret on focus gain, then our `Cm.setSelection` landed a frame later — the flash was between the two.
+Cause was the ordering in the old `pendingFocus` effect: `webView.requestFocus()` ran before `Cm.setSelection`. Android's WebView places its own caret on focus gain, then our `Cm.setSelection` landed a frame later — the flash was between the two. The ordering rule still holds; it now lives in `page_input_executor/PlaceCaretInBlockOnceItsEditorIsReady.kt`, which sets the selection, then focuses, then reads the selection back.
 
 Fixed by reordering: `Cm.setSelection` + `Cm.focusKeepCaret` first, then `webView.requestFocus()` / `requestFocusFromTouch()`. The WebView landing after CM has focus doesn't override anything.
 
@@ -394,7 +394,7 @@ Not verified on device since the swap; compile-only. Editor actions to check aft
 
 Everything described here is uncommitted in the working tree.
 
-### `helol` — fast typing can scramble the mirror (CAUSE FOUND 2026-12-01, not fixed)
+### `helol` — fast typing can scramble the mirror (FIXED 2026-12-01)
 
 Reproducer: open a page on the emulator, focus its body block, then
 `adb shell input text "hello"`. Measured 2026-12-01: 3 of 5 runs stored
@@ -422,12 +422,26 @@ Ruled out: the CodeMirror side (every event arrived in order and
 `text_diff` (the corrupt strings were already corrupt in the Kotlin shadow
 before any diff was computed).
 
-The fix is not a patch to the current shape. It is one owner for the text;
-see `docs/typing_corruption.md` for the direction and the web queue plan.
+The fix is web's shape: one owner for the text. Android now mirrors
+`complex_state/page_input_queue` and `page_input_executor` one file per
+file. The push is gone (`EditableBlock` has no
+`LaunchedEffect(row.textFieldValue.text)`), the `changes` event writes the
+row, and the reconcile item is the only thing that writes into the editor,
+under the two-part rule in `queued_input.rs`. `syncedWithCm` and
+`lastKnownText` are replaced by one mark per block,
+`lastTextReportedByEditor`. The two Android-only pieces are described in
+the "Editor text has one owner" entry in `INVENTED_ON_ANDROID.md`.
 
-The `E2EChanges` `Log.i` lines in `EditableBlock.kt`, the return value from
-`setText` in `cm.kt` and `editor.js`, and the `onEnter` line in
-`PageSession.onEnter` are all temporary and kept until the fix lands.
+`test_008` (the deterministic reproducer, 6 gaps x 10 iterations) passes.
+`test_007` (real IME) now logs clean typing — `h`, `he`, `hel`, `hello` in
+the `E2EChanges` log, with the "rust text != editor text, using editor
+text" canary firing and the editor winning — and no longer fails on text.
+It fails at page creation in the harness; see the entries below.
+
+Still temporary: the `E2EChanges` `Log.i` lines in `EditableBlock.kt`, the
+return value from `setText` in `cm.kt` and `editor.js`, and the `onEnter`
+line in `PageSession.onEnter`. `test_008` reads the `E2EChanges` tail into
+its failure output, so those lines earn their keep now.
 
 ### `focus_block` replies before the WebView has focus — FIXED 2026-12-01
 
@@ -444,11 +458,16 @@ from `test_007`, which is now a fifteen-round loop.
 The action system itself is described in `E2E_ACTION_SYSTEM.md`. What is
 unfinished about it:
 
-- `test_006_command_bus.py` was updated for contract 2 and the new command
-  list but has not been rerun since.
-- The rewritten `test_007` (fifteen rounds, real IME, `await_block_text`,
-  `editor_state` convergence, no sleeps) has never been run.
-- The full suite has not been run since the action system landed.
+- The full suite has been run (2026-12-01): 11 passed, 1 failed, 352 s.
+- `test_006_command_bus.py` passes with contract 2, and `test_008` passes.
+- `test_007` (fifteen rounds, real IME) gets through round 0 and fails in
+  round 1 at `ui.create_page`, before it reaches the editor: "the New Page
+  dialog never showed a text field", with the screen holding the nav row's
+  context menu (`Rename AI typing 0`, `Hide AI typing 0`). The tap aimed at
+  `+ New Page` landed on the row. That is the harness: opening a page costs
+  about two `uiautomator dump` calls, creating one about five, at 1.1-1.9 s
+  each because the accessibility service waits for the UI to go idle before
+  it serialises. That cost is most of the 352 s, not the typing.
 - `E2eActionRunner.settleBudgetMs()` is dead code and `resetCounters()` is
   never called.
 - The `noop` branch in `EditableBlock.handleChanges` now calls
@@ -459,3 +478,38 @@ unfinished about it:
   mid-text, Delete, Move, the combined run, the debounce-boundary run and a
   menu-path test are unwritten, and the matrix does not cover Enter into an
   empty block (`keys.kt` routes that through `EnterWithoutSplit`).
+
+## 2026-12-01 e2e harness vs the no-screen rule
+
+Rule, from Zakke: no test reads the screen. Not `uiautomator`, not a
+screenshot, not the accessibility tree — not in test logic and not in
+failure output. A test that would need to see the screen asks him instead.
+
+Where the tree stands against it:
+
+- Seven tests drive the app through `support/android/ui.py` (`test_002`
+  through `test_008`). Only `test_008`'s typing runs on the command bus.
+- `failure_summary.py`'s `### SCREEN` line and `screen_line()` read the
+  device, so the failure output breaks the rule as well.
+- Nothing calls `artifacts.capture()`. No screenshot is written.
+
+Cost of that path, measured 2026-12-01: one `uiautomator dump` takes
+1.1-1.9 s, because the accessibility service waits for the UI to go idle
+before it serialises and a blinking caret never does. Creating a page
+costs about five dumps, opening one about two, leaving one about two. That
+is most of the suite's 352 s, and it is why a tap aimed at `+ New Page`
+landed on the nav row's context menu instead.
+
+### The failure report
+
+`support/android/failure_summary.py`. One report per failed test, printed
+by `pytest_terminal_summary` after the traceback rather than inside it: a
+typing test logs hundreds of lines, and a reason buried among them is not
+a reason. Every line carries a fixed prefix — `### FAIL`, `### WEB`,
+`### SCREEN`, `### APP`, `### POPUP`, `### CRASH` — so `grep '^### FAIL'`
+gives the reason and `grep '^### '` the whole report.
+
+It is built in `pytest_runtest_makereport`, not from a fixture. That is
+where the exception exists: pytest does not throw a test's failure into a
+generator fixture, so an `except` around a fixture's `yield` never runs.
+That is why `artifacts/` was always empty.

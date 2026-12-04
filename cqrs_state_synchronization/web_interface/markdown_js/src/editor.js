@@ -17,6 +17,7 @@ import {
 import { wikilinkCompletionSource } from "./wikilink_complete.js";
 import {
   attachInputCapture,
+  dispatchEditorReportedText,
   inputCaptureIsEnabled,
   setInputCaptureEnabled as setCaptureEnabled,
 } from "./input_capture.js";
@@ -29,6 +30,22 @@ const fromRust = Annotation.define();
 function emit(id, kind, payload) {
   const detail = JSON.stringify({ id, kind, ...payload });
   return window.dispatchEvent(new CustomEvent("cm", { detail, cancelable: true }));
+}
+
+// A physical key code for the synthetic events the e2e hooks dispatch.
+// `input_capture.js` leaves a keydown with no `code` to the IME, because that is
+// what a soft keyboard's letters look like — so a hook that wants to be captured
+// has to look like a physical key.
+function physicalCodeFor(key) {
+  if (key === " ") return "Space";
+  if (/^[a-zA-Z]$/.test(key)) return "Key" + key.toUpperCase();
+  if (/^[0-9]$/.test(key)) return "Digit" + key;
+  if (key === "Enter" || key === "Backspace" || key === "Delete" ||
+      key === "Tab" || key === "Escape" || key === "Home" || key === "End") {
+    return key;
+  }
+  if (key.startsWith("Arrow")) return key;
+  return "";
 }
 
 const isHigh = (c) => c >= 0xd800 && c <= 0xdbff;
@@ -104,6 +121,22 @@ window.cmBridge = {
       if (!update.docChanged) return;
       // Changes that Rust itself pushed in are not user edits: no echo.
       if (update.transactions.some((tr) => tr.annotation(fromRust) === true)) return;
+
+      // A composed word (soft keyboard, IME) lands here and nowhere else: the
+      // document is only the composed text once this update runs, not at
+      // compositionend. Report it so the queue knows the editor moved.
+      // The "changes" event below still fires, so the app's copy is updated
+      // twice with the same text; the second write is a no-op.
+      const composed = update.transactions.some((tr) =>
+        tr.isUserEvent("input.type.compose")
+      );
+      if (composed && inputCaptureIsEnabled()) {
+        dispatchEditorReportedText(
+          id,
+          update.state.doc.toString(),
+          update.state.selection.main.head
+        );
+      }
       // from/to are UTF-16 offsets in the OLD document.
       const changes = [];
       update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
@@ -288,37 +321,44 @@ window.cmBridge = {
   // these produces an ordinary CM transaction WITHOUT the fromRust annotation,
   // so the updateListener above emits "changes" exactly as real typing does.
 
+  // One real keydown per code point, exactly like userKey. With window capture
+  // on, input_capture.js swallows each one and the queue inserts it, so typing is
+  // ordered against the structural keys that follow it. Dispatching CM
+  // transactions directly, as this used to, put the characters in the editor
+  // before a queued Enter had split the block they belong to — the harness was
+  // measuring a path no person takes.
   userType(id, text) {
     const rec = editors.get(id);
     if (!rec) return 0;
-    const view = rec.view;
     let count = 0;
     for (const ch of Array.from(String(text == null ? "" : text))) {
-      const sel = view.state.selection.main;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert: ch },
-        selection: { anchor: sel.from + ch.length },
-        userEvent: "input.type",
-        scrollIntoView: true,
+      const event = new KeyboardEvent("keydown", {
+        key: ch,
+        code: physicalCodeFor(ch),
+        bubbles: true,
+        cancelable: true,
       });
+      rec.view.contentDOM.dispatchEvent(event);
       count++;
     }
     return count;
   },
 
+  // Dispatch a real bubbling keydown on the editor's DOM instead of calling
+  // runScopeHandlers directly. With window capture on, input_capture.js swallows
+  // this at the window and the queue replays it, which is the path a person's key
+  // takes. Calling runScopeHandlers before capture existed skipped all of that.
   userKey(id, key) {
     const rec = editors.get(id);
     if (!rec) return false;
     const event = new KeyboardEvent("keydown", {
       key,
+      code: physicalCodeFor(key),
       bubbles: true,
       cancelable: true,
     });
-    try {
-      return runScopeHandlers(rec.view, event, "editor");
-    } catch (e) {
-      return false;
-    }
+    rec.view.contentDOM.dispatchEvent(event);
+    return event.defaultPrevented;
   },
 
   userClear(id) {

@@ -91,12 +91,13 @@ a preBuild Gradle task and inside build_and_install.sh.
 ## Editing
 
 Fast typing corrupts block text (2026-12-01). The cause is known: Android
-keeps a Kotlin copy of each block's text and pushes it into CodeMirror,
+kept a Kotlin copy of each block's text and pushed it into CodeMirror,
 while web lets the `content` signal own it and only pushes when the editor
-genuinely differs. The fix is to reshape Android to mirror web, after web's
-input-queue redesign lands. See `docs/typing_corruption.md`. Until then the
-`E2EChanges` log lines in `EditableBlock.kt` and `PageSession.onEnter` are
-deliberately still in the tree.
+genuinely differs. Fixed 2026-12-01 by mirroring web's page input queue:
+`complex_state/page_input_queue/` and `page_input_executor/`, one file per
+file. See `docs/typing_corruption.md`. The `E2EChanges` log lines in
+`EditableBlock.kt` and `PageSession.onEnter` are still in the tree because
+`test_008` reads them into its failure output.
 
 The editor is CM6 in a per-block WebView, mirroring web's
 markdown_conversion: edit.kt applies changes, keys.kt decides, cm.kt is

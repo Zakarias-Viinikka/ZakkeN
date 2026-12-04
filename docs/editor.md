@@ -3,7 +3,8 @@
 Written 2026-11-29 from the docs it replaces. The last real check was
 2026-11-25. Treat it as possibly stale. Touched 2026-12-01 to point at
 `docs/typing_corruption.md` from the typing-flow section and to note the
-Android copy of the CM6 bundle.
+Android copy of the CM6 bundle, and again to record that the typing flow is
+fixed and mirrored on Android.
 
 Everything here is under
 cqrs_state_synchronization/web_interface/, relative to that root unless
@@ -229,13 +230,13 @@ directly.
 
 ## Typing flow
 
-The flow below is the intended path and the one that works for slow
-input. Under fast input it corrupts the text on both clients; see
-`docs/typing_corruption.md` for the evidence and the direction of the
-fix. The short version: a block's text must have one owner. `content`
-is meant to be that owner, and it is on the typing path, but the caret
-and the newly-created block are separate state that the next keystroke
-can outrun.
+The flow below works for slow and fast input since 2026-12-01; before that
+it corrupted the text under fast input on both clients. See
+`docs/typing_corruption.md` for the evidence and what was fixed. The rule it
+came out of: a block's text has one owner, `content`, and the caret and the
+newly-created block are state the next keystroke must not outrun, which is
+what the queue is for. Android mirrors the same flow in
+`complex_state/page_input_queue/` and `page_input_executor/`.
 
 User input is captured at the window in the capture phase by
 markdown_js/src/input_capture.js, which swallows whitelisted keys and

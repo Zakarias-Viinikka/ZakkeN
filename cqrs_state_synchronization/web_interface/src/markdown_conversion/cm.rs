@@ -317,6 +317,16 @@ pub enum RawInput {
         #[serde(rename = "id")]
         editor_id: String,
     },
+    /// The editor committed text on its own (IME composition, a soft
+    /// keyboard's word commit). The text is already in the editor by the time
+    /// this fires; the item is a report, not a command. The executor sets the
+    /// app's copy from it instead of inserting anything.
+    EditorReportedText {
+        #[serde(rename = "id")]
+        editor_id: String,
+        text: String,
+        caret: usize,
+    },
 }
 
 /// Register the app-lifetime listener for "cm_input". Call once at app start.

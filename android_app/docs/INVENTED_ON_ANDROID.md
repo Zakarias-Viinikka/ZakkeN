@@ -211,7 +211,7 @@ To verify: N/A, presentation only. Never let ghosts into `rows` or the batcher.
 
 ### Cursor and selection preserved synchronously during block merge
 
-Android: when merging blocks or deleting empty blocks via `onBackspaceAtStart`, `above.textFieldValue` has its `selection` set immediately to `joinOffset` / `targetOffset` synchronously, before `focusRequester.requestFocus()` is called and before the old block is removed. In `EditableBlock`, `pendingFocus` sets the cursor and attempts `requestFocus()` immediately on the first frame rather than only inside `withFrameNanos`, eliminating caret update lag on Enter and preventing Backspace repeat from stalling or landing at offset 0.
+Android: when merging blocks or deleting empty blocks via `onBackspaceAtStart`, `above.textFieldValue` has its `selection` set immediately to `joinOffset` / `targetOffset` synchronously, before the old block is removed. The caret itself is placed by the queue (`PlaceCaretInBlockOnceItsEditorIsReady`), which calls `Cm.setSelection` and then requests Android focus, rather than waiting for a later frame.
 
 Reference location: `editor/PageSession.kt` (`onBackspaceAtStart`), `MainPages/ViewPage/EditableBlock.kt`.
 
@@ -269,10 +269,10 @@ Reference location: `android_app/app/src/main/java/z/zndroid/markdown_conversion
 To verify: nothing in section 1 is checked on a device yet (2026-11-25). Typing, Enter split/merge, Backspace merge, arrow nav, block height and wikilink click all need a phone run before this entry can be trusted to describe working code.
 ---
 ### JS thread -> Compose Main thread handoff for key decisions
-Android: `CmHost.postEvent` runs on the WebView JS thread. It must answer "consume or not" synchronously (that boolean goes to `preventDefault`), but cannot safely call `session.onXxx` from that thread. Each composed block keeps `lastKnownText = AtomicReference(row.textFieldValue.text)` updated in the changes handler (JS thread), so a key decision can be made against CM's text at the instant the key fired; the actual `session.onXxx` runs inside `scope.launch { ... }` on Main. `cm.kt` posts every `evaluateJavascript` back to the UI thread via `webView.post { ... }`.
-Web: single-threaded; `on_key`'s `Callback::run` executes on the same thread as the decision.
+Android: `CmHost.postEvent` runs on the WebView JS thread, and `session.onXxx` cannot be called from it, so the `changes` handler runs inside `scope.launch { ... }` on Main. Since 2026-12-01 keys no longer travel this way while window capture is on: `input_capture.js` swallows them and the queue's executor decides against a snapshot taken at apply time. The `CmEvent.Key` branch that calls `decide` and `handleKeyIntent` is kept only for an editor whose capture is off. `cm.kt` posts every `evaluateJavascript` back to the UI thread via `webView.post { ... }`.
+Web: single-threaded; `on_key`'s `Callback::run` executes on the same thread as the decision, and there is no second path.
 Reference location: `android_app/app/src/main/java/z/zndroid/MainPages/ViewPage/EditableBlock.kt`, `.../markdown_conversion/cm.kt`.
-To verify: type and press Enter fast; the AtomicReference can be behind an outside `setText` for at most one keystroke. Recovery is the next keystroke; a lost char or a stale split offset would be the symptom.
+To verify: with capture on, type and press Enter fast; every key should show as a queue item in the `PageInputExecutor` log and none as a `CmEvent.Key`.
 ---
 ### WebView height measured from `scrollHeight`
 Android: CM6 renders with `overflow: visible` and no fixed height. `Cm.getContentHeight(id)` reads `document.getElementById('host').scrollHeight` in CSS px, `EditableBlock` uses that (+4) as the WebView's Compose height. CSS px == Compose dp here because `editor_host.html` sets `<meta name="viewport" content="width=device-width, initial-scale=1, ...">` and Android's WebView default density matches.
@@ -358,21 +358,36 @@ This is Android-only. Web has the same concept but as a separate crate; Android 
 
 `android_app/launch_emulator.sh` boots the e2e AVD (`emulator-5554`), waits for `sys.boot_completed`, verifies ABI, sets 720x1600 @ 280 dpi. Idempotent: if `emulator-5554` is already up, only the resize check runs. Same style as `install_on_emulator.sh` (checks the emulator serial, no prompt, clear failure text). The boot command inside it copies the one-liner from `docs/emulator_setup_guide.md` verbatim; change it there, then here.
 
-## 2026-12-01 Editor text has two owners (a bug, not an invention)
+## 2026-12-01 Editor text has one owner (the two-owner bug is fixed)
 
-Not a deliberate difference, recorded here because it is the one place
-Android diverges from web in a way that breaks: Android keeps a Kotlin copy
-of each block's text and pushes it into CodeMirror, and web does not.
+Was the one place Android diverged from web in a way that broke: Android
+kept a Kotlin copy of each block's text and pushed it into CodeMirror, so
+during a typing burst the copy lagged and the push moved CodeMirror's
+document and caret backwards. That is the corruption written up in
+`../../../docs/typing_corruption.md`.
 
-Web's `markdown_conversion.rs` owns the text in the `content` signal and
-pushes into CM6 only when `cm::get_text` differs from it. Android keeps
-`row.textFieldValue.text` plus an `AtomicReference` of what CM6 holds, and
-a Compose effect pushes the row into CM6 whenever they differ. During a
-typing burst the Kotlin copy lags, so the push can move CodeMirror's
-document and caret backwards.
+Fixed by mirroring web's page input queue, one file per file, including one
+file per item kind in `page_input_executor/`. `EditableBlock` no longer has
+a `LaunchedEffect` that writes `row.textFieldValue.text` into CM6; the
+`changes` event writes the row, and the reconcile item is the only thing
+that writes into the editor. `syncedWithCm` and `lastKnownText` are gone;
+one mark per block, `lastTextReportedByEditor`, replaces them.
 
-That is the corruption in `../../../docs/typing_corruption.md`. The
-intended end state is web's shape, not this one.
+Two pieces are Android-only and easy to break:
+
+`ApplyEditorReportedText` writes nothing. Web's report moves
+`last_text_reported`; here the report arrives *before* the `changes` event
+that follows it, so moving the mark would make `handleChanges` read the
+incoming change against a copy the app has not applied yet and drop it as
+stale. That is the corruption the queue exists to remove. So the item
+traces and returns.
+
+Every read across the bridge is nullable and can time out
+(`CM_BRIDGE_READ_TIMEOUT_MS`, 2 s), because `Cm.getText` / `getSelection` /
+`getSnapshot` post to the WebView instead of returning synchronously like
+web's `cm.rs`. No caller may read a null as an empty string: an empty block
+and an editor that did not answer are different things, and writing the
+second back as the first destroys text.
 
 ## 2026-12-01 E2E command bus over broadcasts
 

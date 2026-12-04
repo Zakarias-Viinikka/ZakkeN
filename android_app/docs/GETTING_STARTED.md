@@ -9,9 +9,9 @@ Android app for note-taking over yrs CRDT pages. Rust crates behind uniffi (SQLi
 ## Read in this order
 
 1. `AI_READ_THIS.md` — reference for the whole codebase. Skim. Come back to it as a lookup.
-2. `MISSING_AND_STALE.md` — known gaps. Especially before touching migrations or sync. The two 2026-11-25 CM6 editor bugs are fixed (2026-11-30); the entry is kept for the shape of the failure. The `helol` entry is now diagnosed; see `../../../docs/typing_corruption.md`.
+2. `MISSING_AND_STALE.md` — known gaps. Especially before touching migrations or sync. The two 2026-11-25 CM6 editor bugs are fixed (2026-11-30); the entry is kept for the shape of the failure. The `helol` entry is fixed (2026-12-01) by mirroring web's page input queue; see `../../../docs/typing_corruption.md`.
 3. `INVENTED_ON_ANDROID.md` — every place Android intentionally differs from web. You will hit one of these and try to "fix" it otherwise.
-4. `../../../docs/typing_corruption.md` — read before touching the editor input path. Fast typing corrupts block text on both clients and the fix is a redesign, not a patch.
+4. `../../../docs/typing_corruption.md` — read before touching the editor input path. Fast typing used to corrupt block text; Android's fix is web's page input queue, mirrored file for file.
 5. `E2E_ACTION_SYSTEM.md` — read before writing or debugging anything that drives the editor from a test.
 
 ## Task → relevant files
@@ -128,13 +128,15 @@ Entry: `lab/`, `android_labs/` (outside this repo). Not mounted in the app. See 
 
 ## Editor: state as of 2026-12-01
 
-Fast typing corrupts block text. Both clients do it; Android's cause is
-known and is two owners of the same text (the CM6 document and Kotlin's
-shadow), and the fix is a redesign that mirrors web, not a patch. Before
-touching `EditableBlock` or `PageSession`'s input path, read
-`../../../docs/typing_corruption.md`. The temporary `E2EChanges` log lines
-in those files are there for that investigation and should stay until it
-lands.
+Fast typing no longer corrupts block text. The cause was two owners of the
+same text (the CM6 document and Kotlin's shadow); the fix is web's page
+input queue, mirrored file for file in `complex_state/page_input_queue/`
+and `page_input_executor/`, with one owner: CM6. Before touching
+`EditableBlock` or `PageSession`'s input path, read
+`../../../docs/typing_corruption.md` and the "Editor text has one owner"
+entry in `INVENTED_ON_ANDROID.md`. The temporary `E2EChanges` log lines in
+those files are read by `test_008`'s failure output and stay until the
+investigation is fully closed.
 
 Driving the editor from an e2e test goes through `E2E_ACTION_SYSTEM.md`,
 not raw adb commands: per-broadcast latency (~100-200 ms) cannot make two

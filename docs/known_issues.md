@@ -95,12 +95,11 @@ fails on its own assertion, which expects ten blocks reading exactly
 `hello`; the block list is the thing to judge by. Full write-up:
 `docs/typing_corruption.md`.
 
-Android still has it: two owners of the same block text (the CodeMirror
-document and a Kotlin shadow) and the shadow gets pushed back into
-CodeMirror while it lags. Reproduced by `test_007_type_in_editor.py` and
-`test_008_typing_matrix.py`, and by the in-app action runner without the
-IME (one block holding `hellohellohello`), which is the same cause through
-a cleaner path. See `android_app/docs/E2E_ACTION_SYSTEM.md`.
+Android had it for the same reason in a different shape: two owners of the
+same block text (the CodeMirror document and a Kotlin shadow) and the shadow
+pushed back into CodeMirror while it lagged. Fixed 2026-12-01 by mirroring
+web's page input queue, so CodeMirror owns the text on both clients. See
+`docs/typing_corruption.md` and `android_app/docs/INVENTED_ON_ANDROID.md`.
 
 Android's job is to mirror web's shape, which is not a translation: web
 has a `content` signal plus an explicit caret mechanism, Android has a
@@ -112,8 +111,9 @@ reshaping Android's editor path.
 The back button does not re-render without a manual refresh. Cause not
 diagnosed.
 
-The page input queue cannot hold IME composition or dead keys, so those
-still land in whatever is focused. Undo/redo, paste, cut, select-all and
+The page input queue cannot hold IME composition: the letters land in
+whatever is focused, and the queue only learns about the commit afterwards.
+Dead keys produce no event at all and stay invisible to it. Undo/redo, paste, cut, select-all and
 mouse dragging stay native and can reorder against queued items during a
 transition. Also: `complete_e2e`'s `two_browser_stage` now keeps its two
 browsers for a whole test file and makes fresh contexts per test. Tests
@@ -196,3 +196,6 @@ works. The "start over fresh" bug todo.md lists did not reproduce.
 The app cannot reach the harness without a debug-only broadcast receiver:
 there is one lonewolf receiver, logcat only, and no way to read the
 connection state back out.
+
+## 
+- **Wipe then reset gives "name already taken".** Small bug, not started.

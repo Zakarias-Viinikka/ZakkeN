@@ -166,7 +166,7 @@ deleting and reinserting.
 All in editor.md, except one thing worth saying here: fast typing plus
 Enter corrupts block text on web the same way it does on Android, though
 by a different mechanism (Android's is a second copy of the text being
-pushed back into CodeMirror; web's is input arriving before the block or
-caret it targets exists). The direction decided 2026-12-01 is a per-page
-input queue that every keystroke, key and caret move goes through. See
-`docs/typing_corruption.md`.
+pushed back into CodeMirror; web's was input arriving before the block or
+caret it targets exists). Fixed 2026-12-01 by a per-page input queue that
+every keystroke, key and caret move goes through, now mirrored on Android.
+See `docs/typing_corruption.md`.

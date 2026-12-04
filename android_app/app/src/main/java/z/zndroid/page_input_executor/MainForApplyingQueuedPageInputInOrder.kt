@@ -1,0 +1,441 @@
+package z.zndroid.page_input_executor
+
+import android.util.Log
+import kotlinx.coroutines.withTimeoutOrNull
+import z.zndroid.complex_state.page_input_queue.CaretDestination
+import z.zndroid.complex_state.page_input_queue.ExecutorHandle
+import z.zndroid.complex_state.page_input_queue.ExecutorMessage
+import z.zndroid.complex_state.page_input_queue.ItemOutcome
+import z.zndroid.complex_state.page_input_queue.KeyModifiers
+import z.zndroid.complex_state.page_input_queue.QueuedInput
+import z.zndroid.complex_state.page_input_queue.getEditorHandleByEditorId
+import z.zndroid.complex_state.page_input_queue.nowMs
+import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
+
+/**
+ * Main for the page input executor: the one task that applies queued user input
+ * to editors, strictly in capture order, one item in flight at a time.
+ *
+ * Mirror of
+ * cqrs_state_synchronization/web_interface/src/page_input_executor/main_for_applying_queued_page_input_in_order.rs.
+ *
+ * Spawned once from main, next to the queue that feeds it. Nothing in the app
+ * moves a keyboard or a caret while an item is being applied, so "one item in
+ * flight" is what makes the ordering true rather than merely likely.
+ *
+ * `currentTarget`: the block id the next item applies to. Set when a caret
+ * placement completes and when a pointerdown item is applied, cleared on
+ * [ExecutorMessage.QueueWentIdle], so a stale target cannot outlive a burst.
+ *
+ * Android difference from web, and the reason this file has more timeouts than
+ * web's: every editor call on Android is asynchronous. A read answers through a
+ * callback that can arrive after the next item would have started. Every such
+ * wait here is bounded, and hitting the bound is reported, never silent. There
+ * is no polling.
+ */
+const val EDITOR_READY_TIMEOUT_MS: Long = 2000
+const val STRUCTURAL_DESTINATION_TIMEOUT_MS: Long = 1000
+const val FOCUS_VERIFY_MAX_FRAMES: Int = 5
+const val RECONCILE_MAX_ATTEMPTS: Int = 5
+
+/** Log one line per item. Off by default; flip to true when tracing a burst. */
+const val TRACE_PAGE_INPUT: Boolean = false
+
+suspend fun runExecutor(executorHandle: ExecutorHandle) {
+    var currentTarget: String? = null
+    var pending: ExecutorMessage? = null
+
+    while (true) {
+        val message = pending ?: run {
+            val next = executorHandle.receiveNextMessage()
+            if (next == null) {
+                Log.e(
+                    "PageInputExecutor",
+                    "err_msg=page input queue owner is gone, method=runExecutor, " +
+                        "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+                )
+                return
+            }
+            next
+        }
+        pending = null
+
+        when (message) {
+            is ExecutorMessage.ApplyThisItem -> {
+                val result = applyOneItem(message.item, currentTarget, executorHandle)
+                currentTarget = result.target
+
+                // A structural item's reply was consumed and applied inside
+                // awaitStructuralDestination. Anything left here belongs to a
+                // non-structural item (a typed character, a pointerdown) and runs
+                // now, before the ack. Anything else goes back to the outer loop.
+                while (true) {
+                    val extra = executorHandle.tryReceiveNextMessage() ?: break
+                    if (extra is ExecutorMessage.CaretDestinationForTheItemThatIsInFlight) {
+                        currentTarget = applyCaretDestination(extra.destination) ?: currentTarget
+                    } else {
+                        pending = extra
+                        break
+                    }
+                }
+
+                executorHandle.tellTheQueueOwnerTheCurrentItemIsFullyApplied(result.outcome)
+            }
+            is ExecutorMessage.CaretDestinationForTheItemThatIsInFlight -> {
+                currentTarget = applyCaretDestination(message.destination) ?: currentTarget
+            }
+            is ExecutorMessage.QueueWentIdle -> {
+                currentTarget = null
+            }
+        }
+    }
+}
+
+/**
+ * What applying one item produced. [target] null means "leave `current_target`
+ * as it was"; a non-null value replaces it.
+ */
+private data class AppliedItem(val target: String?, val outcome: ItemOutcome)
+
+private suspend fun applyOneItem(
+    item: QueuedInput,
+    currentTarget: String?,
+    executorHandle: ExecutorHandle,
+): AppliedItem {
+    val started = nowMs()
+    val result = when (item) {
+        is QueuedInput.PlaceCaret -> {
+            when (placeCaretInBlockOnceItsEditorIsReady(item.blockId, item.place)) {
+                PlaceCaretResult.Placed ->
+                    AppliedItem(item.blockId, ItemOutcome.Finished)
+                PlaceCaretResult.TargetEditorNeverBecameReady ->
+                    AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
+            }
+        }
+
+        is QueuedInput.ReconcileBlockWithContent ->
+            AppliedItem(null, applyReconcile(item.blockId, item.attemptsSoFar))
+
+        is QueuedInput.TypedText -> {
+            val blockId = resolveTargetBlockId(currentTarget, item.physicalEditorId)
+            if (blockId == null) {
+                AppliedItem(null, dropForMissingTarget("typed_text", item.physicalEditorId))
+            } else {
+                val handle = waitForTargetHandle("typed_text", blockId)
+                if (handle == null) {
+                    AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
+                } else {
+                    applyTypedTextToTheTargetEditor(handle, item.text)
+                    AppliedItem(null, ItemOutcome.Finished)
+                }
+            }
+        }
+
+        is QueuedInput.KeyPress -> {
+            val blockId = resolveTargetBlockId(currentTarget, item.physicalEditorId)
+            if (blockId == null) {
+                AppliedItem(null, dropForMissingTarget("key_press", item.physicalEditorId))
+            } else {
+                val handle = waitForTargetHandle("key_press", blockId)
+                if (handle == null) {
+                    AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
+                } else {
+                    applyOneKeyPress(handle, item.key, item.modifiers, executorHandle)
+                }
+            }
+        }
+
+        is QueuedInput.EditorReportedText -> {
+            val blockId = resolveTargetBlockId(currentTarget, item.physicalEditorId)
+            if (blockId == null) {
+                AppliedItem(
+                    null,
+                    dropForMissingTarget("editor_reported_text", item.physicalEditorId),
+                )
+            } else {
+                val handle = waitForTargetHandle("editor_reported_text", blockId)
+                if (handle == null) {
+                    AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
+                } else {
+                    applyEditorReportedText(handle, item.text, item.caret)
+                    AppliedItem(null, ItemOutcome.Finished)
+                }
+            }
+        }
+
+        is QueuedInput.UserPointedAtEditor -> {
+            val (blockId, outcome) = applyUserPointedAtEditor(item.physicalEditorId)
+            AppliedItem(blockId, outcome)
+        }
+    }
+
+    if (TRACE_PAGE_INPUT) {
+        Log.i(
+            "PageInputExecutor",
+            "[page input] seq=${item.seq} kind=${item.kindName()} " +
+                "target=${result.target ?: currentTarget} outcome=${result.outcome} " +
+                "ms_since_capture=${nowMs() - started}",
+        )
+    }
+    return result
+}
+
+/**
+ * The target rule: `currentTarget` when set, otherwise the block that the editor
+ * the input physically happened in belongs to. Never a third choice, and never
+ * "some other editor that happens to be mounted" — applying input to the wrong
+ * block is the bug, not the fallback.
+ */
+private fun resolveTargetBlockId(currentTarget: String?, physicalEditorId: String): String? {
+    if (currentTarget != null) return currentTarget
+    return getEditorHandleByEditorId(physicalEditorId)?.blockId
+}
+
+/**
+ * Wait for that block's editor, then apply. A block that never mounts is a
+ * failure: the queue drops the rest and the user is told, rather than the
+ * characters landing somewhere they were not typed.
+ */
+private suspend fun waitForTargetHandle(kind: String, blockId: String): z.zndroid.complex_state.page_input_queue.EditorHandle? {
+    val handle = waitForEditorHandle(blockId, EDITOR_READY_TIMEOUT_MS)
+    if (handle == null) {
+        Log.e(
+            "PageInputExecutor",
+            "page input executor: block $blockId never registered its editor within " +
+                "$EDITOR_READY_TIMEOUT_MS ms while applying $kind",
+        )
+        z.zndroid.components.GlobalPopupManager.showError(
+            "Typing could not be delivered: the block it was meant for never became ready. " +
+                "The rest of what you typed in that burst was dropped.",
+        )
+    }
+    return handle
+}
+
+/**
+ * The structural item is not finished until its caret destination arrives.
+ * A timeout counts as "stay" and logs the block and intent, because a structural
+ * action that never says where the caret goes would stall the queue.
+ */
+private suspend fun awaitStructuralDestination(
+    executorHandle: ExecutorHandle,
+    blockId: String,
+    intent: z.zndroid.markdown_conversion.Intent,
+): CaretDestination? {
+    val destination = withTimeoutOrNull(STRUCTURAL_DESTINATION_TIMEOUT_MS) {
+        while (true) {
+            when (val next = executorHandle.receiveNextMessage()) {
+                is ExecutorMessage.CaretDestinationForTheItemThatIsInFlight -> return@withTimeoutOrNull next.destination
+                is ExecutorMessage.ApplyThisItem -> Log.w(
+                    "PageInputExecutor",
+                    "page input executor: unexpected item while waiting for the destination of " +
+                        "$intent on block $blockId; ignoring it",
+                )
+                is ExecutorMessage.QueueWentIdle -> Log.w(
+                    "PageInputExecutor",
+                    "page input executor: queue went idle while waiting for the destination of " +
+                        "$intent on block $blockId",
+                )
+                null -> {
+                    Log.e(
+                        "PageInputExecutor",
+                        "err_msg=queue owner is gone while waiting for a caret destination, " +
+                            "method=awaitStructuralDestination, " +
+                            "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+                    )
+                    return@withTimeoutOrNull null
+                }
+            }
+        }
+        @Suppress("UNREACHABLE_CODE")
+        null
+    }
+    if (destination == null) {
+        Log.w(
+            "PageInputExecutor",
+            "page input executor: block $blockId did not answer with a caret destination for " +
+                "$intent within $STRUCTURAL_DESTINATION_TIMEOUT_MS ms; leaving the caret where it is",
+        )
+    }
+    return destination
+}
+
+/** Places a caret destination and reports which block it landed in, or null if it did not. */
+private suspend fun applyCaretDestination(destination: CaretDestination): String? =
+    when (destination) {
+        is CaretDestination.PlaceCaretAt ->
+            if (placeCaretInBlockOnceItsEditorIsReady(destination.blockId, destination.place) ==
+                PlaceCaretResult.Placed
+            ) {
+                destination.blockId
+            } else {
+                null
+            }
+        is CaretDestination.StayWhereYouAre -> null
+    }
+
+/**
+ * Apply one key press: snapshot, then decide against that snapshot.
+ *
+ * Order is the whole point of this function. `decide` is never called at capture
+ * time, because the state it acts on is the state the key will land in.
+ */
+private suspend fun applyOneKeyPress(
+    handle: z.zndroid.complex_state.page_input_queue.EditorHandle,
+    key: String,
+    modifiers: KeyModifiers,
+    executorHandle: ExecutorHandle,
+): AppliedItem {
+    val snapshot = handle.snapshot()
+    if (snapshot == null) {
+        Log.e(
+            "PageInputExecutor",
+            "err_msg=block ${handle.blockId} never answered with a snapshot before a key press, " +
+                "method=applyOneKeyPress, " +
+                "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+        )
+        return AppliedItem(null, ItemOutcome.Finished)
+    }
+
+    // A local suspend function, not a lambda: a plain lambda cannot call a
+    // suspend function, and `replayKey` suspends because its answer comes back
+    // through the bridge.
+    suspend fun replay() {
+        handle.replayKey(key, modifiers)
+    }
+
+    // The autocomplete popup keeps its own keys.
+    if (key == "Enter" || key == "ArrowUp" || key == "ArrowDown") {
+        if (handle.completionOpen()) {
+            replay()
+            return AppliedItem(null, ItemOutcome.Finished)
+        }
+    }
+
+    // `decide` wants the text only for Enter on a non-empty non-title block, and
+    // that is the only case worth a bridge read.
+    val textForDecision: String? =
+        if (key == "Enter" && !handle.isTitle && snapshot.docLen != 0) {
+            handle.currentText()
+        } else {
+            null
+        }
+
+    val decision = z.zndroid.markdown_conversion.decide(
+        key = key,
+        anchor = snapshot.anchor,
+        head = snapshot.head,
+        docLen = snapshot.docLen,
+        ranges = snapshot.ranges,
+        isTitle = handle.isTitle,
+        text = {
+            textForDecision ?: run {
+                Log.w(
+                    "PageInputExecutor",
+                    "page input executor: block ${handle.blockId} needed its text for a decision " +
+                        "but the read was not pre-fetched; using the app's copy",
+                )
+                handle.appText()
+            }
+        },
+    )
+
+    if (decision == null) {
+        replay()
+        return AppliedItem(null, ItemOutcome.Finished)
+    }
+
+    return when (val intent = decision.intent) {
+        // Not consumed, so CodeMirror inserts the newline itself. Web sets a
+        // `was_enter` flag around the replay so the resulting edit carries it;
+        // Android's `session.onInput` has no such flag, so there is nothing to
+        // set here.
+        is z.zndroid.markdown_conversion.Intent.EnterWithoutSplit -> {
+            replay()
+            AppliedItem(null, ItemOutcome.Finished)
+        }
+        else -> {
+            // The block may unmount between the lookup and this call.
+            if (!handle.isStillRegistered()) {
+                Log.w(
+                    "PageInputExecutor",
+                    "page input executor: block ${handle.blockId} unmounted before its intent " +
+                        "could run; dropping the intent",
+                )
+                return AppliedItem(null, ItemOutcome.Finished)
+            }
+            handle.runIntent(intent)
+            // The item is not finished until its caret destination is placed or
+            // it says stay. Everything queued behind it waits.
+            val destination = awaitStructuralDestination(executorHandle, handle.blockId, intent)
+            if (destination == null) {
+                AppliedItem(handle.blockId, ItemOutcome.Finished)
+            } else {
+                AppliedItem(applyCaretDestination(destination), ItemOutcome.Finished)
+            }
+        }
+    }
+}
+
+/**
+ * Reconcile, re-queueing while the editor is ahead, up to
+ * [RECONCILE_MAX_ATTEMPTS]. After that the editor wins: the app's copy and the
+ * mark are both set from the editor's text and the giving-up is logged loudly,
+ * because otherwise the app and the editor stay diverged forever.
+ */
+private suspend fun applyReconcile(blockId: String, attemptsSoFar: Int): ItemOutcome {
+    val handle = z.zndroid.complex_state.page_input_queue.getEditorHandle(blockId)
+        ?: return ItemOutcome.Finished // not mounted; it pulls the text when it mounts
+
+    return when (reconcileEditorTextWithContentWhenContentChangedFromOutside(handle)) {
+        is ReconcileOutcome.EditorIsAhead -> {
+            val nextAttempt = attemptsSoFar + 1
+            if (nextAttempt > RECONCILE_MAX_ATTEMPTS) {
+                val editorText = handle.currentText()
+                if (editorText == null) {
+                    Log.e(
+                        "PageInputExecutor",
+                        "err_msg=block $blockId gave up reconciling but never answered with its " +
+                            "text, method=applyReconcile, " +
+                            "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+                    )
+                } else {
+                    handle.setLastTextReportedByEditor(editorText)
+                    handle.setAppText(editorText)
+                }
+                Log.e(
+                    "PageInputExecutor",
+                    "page input executor: giving up reconciling block $blockId after " +
+                        "$RECONCILE_MAX_ATTEMPTS attempts; the editor wins",
+                )
+            } else {
+                val caller = z.zndroid.complex_state.page_input_queue
+                    .plexgetPageInputQueueCallerHandle()
+                if (caller == null) {
+                    Log.e(
+                        "PageInputExecutor",
+                        "err_msg=page input queue is not initialized, method=applyReconcile, " +
+                            "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+                    )
+                } else {
+                    caller.pushReconcileBlockWithContent(blockId, nextAttempt)
+                }
+            }
+            ItemOutcome.Finished
+        }
+        else -> ItemOutcome.Finished
+    }
+}
+
+private fun dropForMissingTarget(kind: String, physicalEditorId: String): ItemOutcome {
+    Log.e(
+        "PageInputExecutor",
+        "page input executor: $kind for editor $physicalEditorId has no reachable block; " +
+            "dropping it and everything queued behind it",
+    )
+    z.zndroid.components.GlobalPopupManager.showError(
+        "Typing could not be delivered: the block it was typed in is gone. " +
+            "The rest of what you typed in that burst was dropped.",
+    )
+    return ItemOutcome.FailedAndQueuedInputShouldBeDropped
+}

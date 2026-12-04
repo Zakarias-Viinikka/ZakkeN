@@ -15,7 +15,7 @@
 
 use std::time::Duration;
 
-use leptos::prelude::Set;
+use leptos::prelude::{GetUntracked, Set};
 
 use crate::complex_state::page_input_queue::editor_handle::EditorHandle;
 use crate::complex_state::page_input_queue::editor_handles_registry::{
@@ -203,6 +203,26 @@ async fn apply_one_item(
         QueuedInput::UserPointedAtEditor {
             physical_editor_id, ..
         } => apply_user_pointed_at_editor(physical_editor_id, current_target).await,
+
+        QueuedInput::EditorReportedText {
+            physical_editor_id,
+            text,
+            caret,
+            ..
+        } => match resolve_target_block_id(current_target, physical_editor_id) {
+            Some(block_id) => match wait_for_target_handle("editor_reported_text", &block_id).await
+            {
+                Some(handle) => {
+                    if !wait_while_editing_is_locked(&handle.block_id).await {
+                        ItemOutcome::Finished
+                    } else {
+                        apply_editor_reported_text(&handle, text, *caret)
+                    }
+                }
+                None => ItemOutcome::FailedAndQueuedInputShouldBeDropped,
+            },
+            None => drop_for_missing_target("editor_reported_text", physical_editor_id),
+        },
     };
 
     if TRACE_PAGE_INPUT {
@@ -351,6 +371,38 @@ async fn apply_caret_destination(
         }
         CaretDestination::StayWhereYouAre => {}
     }
+}
+
+/// The editor committed text on its own. This is the one item that carries the
+/// editor's text INTO the app, so it writes the mirror and the last-reported
+/// mark and inserts nothing. Doing the opposite — inserting the text — would
+/// double a word the soft keyboard already typed.
+///
+/// On web the same commit also produced a "changes" event, so `on_edit` has
+/// usually already moved the mirror and this is a no-op that only has to be
+/// consistent. It still sets the mark, so a commit that beat its change event
+/// here cannot make the reconcile rule push stale Rust text back.
+fn apply_editor_reported_text(
+    handle: &EditorHandle,
+    text: &str,
+    caret: usize,
+) -> ItemOutcome {
+    if let Err(e) = handle.set_last_text_reported_by_editor(text.to_string()) {
+        leptos::logging::error!("{e}");
+        return ItemOutcome::Finished;
+    }
+    if handle.content.get_untracked() != text {
+        handle.content.set(text.to_string());
+    }
+    if TRACE_PAGE_INPUT {
+        leptos::logging::log!(
+            "[page input] editor reported {} chars in block {} with caret {}",
+            text.encode_utf16().count(),
+            handle.block_id,
+            caret
+        );
+    }
+    ItemOutcome::Finished
 }
 
 async fn apply_user_pointed_at_editor(

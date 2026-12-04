@@ -81,8 +81,9 @@ async fn socket_task<S, F>(
                 // should try again". Failed maps to Offline in the app.
                 on_conn_status(ConnStatus::Failed);
             }
-            Err(e) => {
-                web_sys::console::warn_1(&format!("connect {url}: {e}").into());
+            Err(_) => {
+                // Expected whenever the server is down. The retry task keeps
+                // trying, and Failed is how the app finds out.
                 on_conn_status(ConnStatus::Failed);
             }
         }
@@ -90,7 +91,11 @@ async fn socket_task<S, F>(
 }
 
 async fn open_and_wait(url: &str) -> Result<WebSocket, String> {
-    let ws = WebSocket::new(url).map_err(|e| format!("{e:?}"))?;
+    let ws = WebSocket::new(url).map_err(|e| {
+        let msg = format!("{e:?}");
+        web_sys::console::error_1(&format!("couldn't create WebSocket for {url}: {msg}").into());
+        msg
+    })?;
     loop {
         match ws.ready_state() {
             WebSocket::OPEN => return Ok(ws),

@@ -92,6 +92,22 @@ pub enum QueuedInput {
         captured_at: f64,
         physical_editor_id: String,
     },
+    /// The editor committed text on its own (IME composition on a soft
+    /// keyboard). The text is ALREADY in the editor, so this is a report from
+    /// the editor, not a command to it: the executor writes the app's copy from
+    /// it and never inserts anything.
+    ///
+    /// Its opposite number is `ReconcileBlockWithContent`, which carries the
+    /// app's text into the editor. Same two texts, opposite direction. Keeping
+    /// them separate is what stops a committed word from being inserted twice.
+    EditorReportedText {
+        seq: u64,
+        captured_at: f64,
+        physical_editor_id: String,
+        text: String,
+        /// UTF-16 offset of the caret after the commit.
+        caret: usize,
+    },
     /// An instruction to the executor: put the caret somewhere. Comes from
     /// `complex_state::focus::at_start/at_end/at_pos`, which every structural
     /// callback and main_for_inserting_link_to_existing_page call.
@@ -118,6 +134,7 @@ impl QueuedInput {
             QueuedInput::TypedText { seq, .. }
             | QueuedInput::KeyPress { seq, .. }
             | QueuedInput::UserPointedAtEditor { seq, .. }
+            | QueuedInput::EditorReportedText { seq, .. }
             | QueuedInput::PlaceCaret { seq, .. }
             | QueuedInput::ReconcileBlockWithContent { seq, .. } => *seq,
         }
@@ -128,6 +145,7 @@ impl QueuedInput {
             QueuedInput::TypedText { captured_at, .. }
             | QueuedInput::KeyPress { captured_at, .. }
             | QueuedInput::UserPointedAtEditor { captured_at, .. }
+            | QueuedInput::EditorReportedText { captured_at, .. }
             | QueuedInput::PlaceCaret { captured_at, .. }
             | QueuedInput::ReconcileBlockWithContent { captured_at, .. } => *captured_at,
         }
@@ -139,6 +157,7 @@ impl QueuedInput {
             QueuedInput::TypedText { .. } => "typed_text",
             QueuedInput::KeyPress { .. } => "key_press",
             QueuedInput::UserPointedAtEditor { .. } => "user_pointed_at_editor",
+            QueuedInput::EditorReportedText { .. } => "editor_reported_text",
             QueuedInput::PlaceCaret { .. } => "place_caret",
             QueuedInput::ReconcileBlockWithContent { .. } => "reconcile_block_with_content",
         }

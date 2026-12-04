@@ -31,6 +31,16 @@
     try { consumed = !!window.CmHost.postEvent(ev.detail); } catch (e) { consumed = false; }
     if (consumed) ev.preventDefault();
   });
+
+  // Android-only: the capture half of the page input queue. "cm_input" carries
+  // input that input_capture.js swallowed (or reported) before CodeMirror saw
+  // it. It is inert until something calls cmBridge.setInputCaptureEnabled(true).
+  // Nothing is returned: capture has already decided, and the queue applies the
+  // item when its target block is ready.
+  window.addEventListener("cm_input", function (ev) {
+    if (!window.CmHost) return;
+    try { window.CmHost.postInput(ev.detail); } catch (e) { /* logged in Kotlin */ }
+  });
 </script>
 </body>
 </html>

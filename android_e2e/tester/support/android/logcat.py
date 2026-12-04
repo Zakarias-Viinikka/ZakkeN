@@ -48,8 +48,14 @@ def dump(lines=4000):
 def popups():
     """Every GlobalPopup logged since the buffer was cleared, as
     (kind, message) with kind 'info' or 'error'."""
+    return popups_from(dump())
+
+
+def popups_from(text):
+    """popups() for a dump the caller already has. A failure summary reads
+    the log once and asks it several questions."""
     found = []
-    for line in dump().splitlines():
+    for line in text.splitlines():
         match = _POPUP_LINE.match(line.strip())
         if not match:
             continue

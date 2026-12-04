@@ -14,9 +14,12 @@ finding about the editor, not about the harness.
 The loop matters: fast typing lands `helol` or `hlloe` in the mirror roughly
 one run in two, so a single iteration misses it half the time.
 
-STATUS 2026-12-01: written but never run, then known to fail on the same
-corruption. The cause is a redesign of the editor's text ownership, not a
-patch to this path; see `docs/typing_corruption.md` at the repo root."""
+STATUS 2026-12-01: the typing half is fixed and passes when it gets that
+far — the `E2EChanges` log reads `h`, `he`, `hel`, `hello` with the editor
+winning the canary. It currently fails before reaching the editor, at
+`ui.create_page`, because that goes through `uiautomator` and the tap lands
+on the nav row's context menu instead of the button. That is the harness,
+not this test; see `android_app/docs/MISSING_AND_STALE.md`."""
 
 from support import world
 from support.android import adb, logcat, ui

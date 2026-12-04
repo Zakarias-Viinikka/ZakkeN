@@ -17,9 +17,28 @@
 // - An item applies to the target the queue has chosen, not to whatever is
 //   focused when the item is finally applied.
 //
-// NOT captured: IME composition and dead keys (they cannot be held and still
-// land in the focused editor), and undo/redo, paste, cut and select-all (native
-// shortcuts out of the queue's scope).
+// Composition is a different shape, and it is NOT captured here. A phone soft
+// keyboard does not send h-e-l-l-o as five keydowns; it sends them as
+// composition, and the letters land in the editor the way they always did.
+//
+// A composition cannot be read at `compositionend`: CodeMirror does not commit
+// the composed text during that event, it schedules a flush (a microtask, or a
+// delayed one on Chrome Android). A listener here would read the document as it
+// was before the commit.
+//
+// So the composition report is emitted from editor.js's update listener, where
+// the change carries `input.type.compose` and the document is already the
+// composed text. It arrives through the same "cm_input" window event as
+// everything else, as kind "editor_reported_text".
+//
+// That item is a REPORT from the editor, not a command to it: the text is
+// already in the editor, so the executor brings the app's copy in line from it
+// instead of inserting anything. Its opposite number is
+// "reconcile_block_with_content", which carries the app's text into the editor.
+//
+// NOT captured: dead keys (no composition event, and they cannot be held),
+// and undo/redo, paste, cut and select-all (native shortcuts out of the
+// queue's scope).
 
 let enabled = false;
 
@@ -37,11 +56,24 @@ const REPORTED_KEYS = new Set([
 
 // Single code point, no Ctrl/Meta. Ctrl+Alt together is AltGr on some layouts,
 // so treat it as a printable character even though ctrlKey is set.
+// True from compositionstart until compositionend. A soft keyboard can deliver
+// the first characters of a word as ordinary keydowns BEFORE it announces
+// composition, so `isComposing` alone is not enough: by the time the browser says
+// "composition", those keys have already been claimed here and the IME then
+// delivers the same letters again inside the composed text.
+let composing = false;
+
 function typedTextFor(e) {
-  if (e.isComposing || e.keyCode === 229) return null;
+  if (composing || e.isComposing || e.keyCode === 229) return null;
   if ([...e.key].length !== 1) return null;
   if (e.metaKey) return null;
   if (e.ctrlKey && !e.altKey) return null;
+  // A soft keyboard's keydown has an empty `code`; a physical key always has one
+  // ("KeyH", "Digit1", "Space"). Letters it is about to compose must be left to
+  // the IME, because they cannot be held and replayed. This is what keeps a
+  // phone's letters native while Enter and Backspace — which carry real codes —
+  // still go through the queue.
+  if (!e.code) return null;
   return e.key;
 }
 
@@ -101,6 +133,16 @@ export function attachInputCapture() {
   attached = true;
   window.addEventListener("keydown", onWindowKeydown, true);
   window.addEventListener("pointerdown", onWindowPointerdown, true);
+  window.addEventListener("compositionstart", () => { composing = true; }, true);
+  window.addEventListener("compositionend", () => { composing = false; }, true);
+}
+
+// Emitted by editor.js's update listener when a change carries
+// input.type.compose. Kept here so there is one place that knows the shape of
+// a "cm_input" event.
+export function dispatchEditorReportedText(id, text, caret) {
+  if (!enabled) return;
+  dispatchInput({ kind: "editor_reported_text", id, text, caret });
 }
 
 export function setInputCaptureEnabled(value) {

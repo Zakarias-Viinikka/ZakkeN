@@ -12,5 +12,6 @@ pub mod method_reset_to_version_0;
 pub mod method_set_popup_clickable;
 pub mod method_set_port;
 pub mod method_show_popup;
+pub mod method_verify_page1;
 pub mod method_wipe_local_and_pull_from_server;
 pub mod method_wipe_server;

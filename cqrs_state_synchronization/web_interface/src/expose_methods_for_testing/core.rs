@@ -26,5 +26,6 @@ macro_rules! expose_methods_main {
         $crate::method_read_client_state!();
         $crate::method_read_conn_state!();
         $crate::method_enter_lonewolf!();
+        $crate::method_verify_page1!();
     };
 }

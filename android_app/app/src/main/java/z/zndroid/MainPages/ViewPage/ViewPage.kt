@@ -47,7 +47,11 @@ import z.zndroid.db.reads.getPageBlob
 import z.zndroid.db.reads.isMainMenuPage
 import z.zndroid.editor.OpenPageRegistry
 import z.zndroid.editor.PageSession
-import z.zndroid.editor.PendingFocus
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import z.zndroid.complex_state.page_input_queue.focusAtPos
+import z.zndroid.complex_state.page_input_queue.focusAtStart
+import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
 import z.zndroid.log.ViewPageLogs
 import z.zndroid.MainPages.special_menu.SpecialMenu
 import z.zndroid.MainPages.special_menu.interceptDoubleTap
@@ -130,7 +134,7 @@ fun ViewPage(
             OpenPageRegistry.register(newSession)
 
             if (newSession.rows.size == 2 && newSession.rows[1].textFieldValue.text.isEmpty()) {
-                newSession.pendingFocus.value = PendingFocus(newSession.rows[1].blockId, 0)
+                focusAtStart(newSession.rows[1].blockId)
             }
             ViewPageLogs.logPageLoadSuccess(pageId, newSession.rows.size)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -250,17 +254,80 @@ fun ViewPage(
             }
         }
     }
+    // Written the way web's main_for_inserting_link_to_existing_page.rs writes it:
+    // compute the new text, push the edit, update the block, then ask for the
+    // caret. Nothing writes into the editor directly — the reconcile rule carries
+    // the new text in, and the queue places the caret.
+    suspend fun insertWikilinkAtCursor(
+        currentSession: PageSession,
+        blockId: String,
+        linkText: String,
+    ) {
+        val handle = z.zndroid.complex_state.page_input_queue.getEditorHandle(blockId)
+        val caller = plexgetPageInputQueueCallerHandle()
+        if (handle == null || caller == null) {
+            android.util.Log.e(
+                "ViewPage",
+                "err_msg=block $blockId has no editor handle, so the link was not inserted, " +
+                    "method=insertWikilinkAtCursor, file=MainPages/ViewPage/ViewPage.kt",
+            )
+            return
+        }
+        val currentText = handle.currentText()
+        if (currentText == null) {
+            android.util.Log.e(
+                "ViewPage",
+                "err_msg=block $blockId never answered with its text, so the link was not " +
+                    "inserted, method=insertWikilinkAtCursor, " +
+                    "file=MainPages/ViewPage/ViewPage.kt",
+            )
+            return
+        }
+        val selection = handle.selection()
+        if (selection == null) {
+            android.util.Log.e(
+                "ViewPage",
+                "err_msg=block $blockId never answered with its selection, so the link was not " +
+                    "inserted, method=insertWikilinkAtCursor, " +
+                    "file=MainPages/ViewPage/ViewPage.kt",
+            )
+            return
+        }
+        val (anchor, head) = selection
+        val lo = minOf(anchor, head).coerceIn(0, currentText.length)
+        val hi = maxOf(anchor, head).coerceIn(0, currentText.length)
+        val newText = currentText.substring(0, lo) + linkText + currentText.substring(hi)
+        val caret = lo + linkText.length
+
+        val idx = currentSession.rows.indexOfFirst { it.blockId == blockId }
+        if (idx < 0) {
+            android.util.Log.e(
+                "ViewPage",
+                "err_msg=block $blockId is not in the session, so the link was not inserted, " +
+                    "method=insertWikilinkAtCursor, file=MainPages/ViewPage/ViewPage.kt",
+            )
+            return
+        }
+        currentSession.onInput(idx, TextFieldValue(newText, selection = TextRange(caret)))
+        caller.pushReconcileBlockWithContent(blockId, 0)
+        focusAtPos(blockId, caret)
+    }
+
     if (showSpecialMenu) {
         SpecialMenu(
             onDismiss = { showSpecialMenu = false },
             onFinishLinkingToExistingPage = { match ->
                 val target = focusedBlockId
                     ?: session?.rows?.firstOrNull { !it.isTitle }?.blockId
-                if (target != null) {
-                    z.zndroid.markdown_conversion.Cm.insertAtCursor(
-                        target,
-                        "[[${match.title}|${match.pageId}]]"
-                    )
+                val currentSession = session
+                if (target != null && currentSession != null) {
+                    coroutineScope.launch {
+                        insertWikilinkAtCursor(
+                            currentSession,
+                            target,
+                            "[[${match.title}|${match.pageId}]]",
+                        )
+                    }
                 }
                 showSpecialMenu = false
             }

@@ -10,7 +10,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
 import z.zndroid.Storage.SessionManager
+import z.zndroid.complex_state.page_input_queue.plexsetPageInputQueueCallerHandle
+import z.zndroid.complex_state.page_input_queue.spawnTaskAndGetHandles
+import z.zndroid.page_input_executor.runExecutor
 import z.zndroid.sync.owner_of_interacting_with_server.connectToSocket
 import z.zndroid.sync.owner_of_interacting_with_server.loadNeedsReconcile
 
@@ -24,13 +28,23 @@ class MainApplication : Application() {
         ensureBlueprintsInitialized()
         ensureServerLinkInitialized()
 
+        // The page input queue and its executor. One queue, one executor, for the
+        // whole app: an item cannot land on a block the queue did not choose, and
+        // one executor means "one item in flight" is a fact rather than a hope.
+        // Both exist before any page is composed, because a block registers an
+        // editor handle the moment its editor is ready.
+        val (queueCallerHandle, queueExecutorHandle) = spawnTaskAndGetHandles()
+        plexsetPageInputQueueCallerHandle(queueCallerHandle)
+        val appScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        appScope.launch { runExecutor(queueExecutorHandle) }
+
         // Initialize the database once for the entire app lifecycle on a
         // background thread. If init fails, readyDeferred completes
         // exceptionally, so awaitReady() below throws instead of hanging.
         // The exception is logged rather than allowed to kill the process:
         // every DB call will return NotReady and the UI can show a popup.
-        val appScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        appScope.launch {
+        val dbInitScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        dbInitScope.launch {
             try {
                 DbManager.init(this@MainApplication)
                 DbManager.awaitReady()
@@ -43,6 +57,19 @@ class MainApplication : Application() {
             } catch (e: Throwable) {
                 Log.e("MainApplication", "DB init failed; app is running without a database", e)
             }
+        }
+
+        // Turn window-level input capture on. Every editor page is its own
+        // WebView and therefore its own JS context, so this reaches the ones that
+        // exist and `Cm.create` turns it on for the ones that come later.
+        z.zndroid.markdown_conversion.Cm.setInputCaptureEnabled(true)
+
+        if (plexgetPageInputQueueCallerHandle() == null) {
+            Log.e(
+                "MainApplication",
+                "err_msg=page input queue caller handle was not stored, " +
+                    "method=onCreate, file=MainApplication.kt",
+            )
         }
     }
 }

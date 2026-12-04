@@ -57,9 +57,9 @@ spawn one.
 ## Scrolling to a block
 
 `PageScroll.scrollToBlock(blockId, density)` asks the engine for the block's
-y and scrolls the page's `ScrollState` there. It is called from the
-per-block `pendingFocus` effect, after two frame yields, and nowhere else -
-there is no page-level scroll effect. `EditableBlock` still accepts a
+y and scrolls the page's `ScrollState` there. It is called after a caret has
+been placed, from the block that received it, and nowhere else - there is no
+page-level scroll effect. `EditableBlock` still accepts a
 `listState` and calls `animateScrollToItem` when one is passed, but
 `ViewPage` passes `pageScroll` instead; that `LazyListState` path is left
 over from before the engine.

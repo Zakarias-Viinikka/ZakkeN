@@ -21,5 +21,6 @@ pub mod new_local_block_id;
 pub mod page_input_executor;
 pub mod page_state;
 
+pub mod live_verification;
 pub mod markdown_conversion;
 pub mod owner_of_interacting_with_server;

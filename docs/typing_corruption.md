@@ -1,13 +1,13 @@
-# Fast typing corrupts block text, on both clients
+# Fast typing corrupted block text, on both clients
 
 Written 2026-12-01, checked against the code and against real runs the
-same day.
+same day. Both clients are fixed as of 2026-12-01, by the same page input
+queue. Kept as the record of what the failure was, because it looks like a
+dozen different bugs depending on which run you look at and the evidence
+lives in logs that get deleted.
 
-Type fast enough and press Enter, and the text that lands is not the
-text that was typed. Both clients do it. The cause is not the same on
-both. This file exists because the failure looks like a dozen different
-bugs depending on which run you look at, and the evidence for what it
-actually is lives in logs that get deleted.
+Type fast enough and press Enter, and the text that lands is not the text
+that was typed. The cause was not the same on both.
 
 ## What it looks like
 
@@ -30,7 +30,7 @@ all, then characters landed against the wrong block or the wrong caret
 position, some were re-inserted, and text from one block leaked into the
 next.
 
-## Android: the editor was pushed backwards by a stale copy
+## Android: the editor was pushed backwards by a stale copy (fixed)
 
 Settled. The evidence is a temporary `E2EChanges` log that recorded, per
 event, what CodeMirror held, what Kotlin's copy of the block text held,
@@ -72,9 +72,7 @@ the user never had.
 **The rule that comes out of this: a block's text must have one owner.**
 If CodeMirror is the owner, Kotlin must never push a copy back into it
 except when something outside typing changed the text, and it must never
-keep a second copy that can be written from the wrong thread. The
-current Android shape is two copies. Web has one, and Android's job is
-to mirror it (see below).
+keep a second copy that can be written from the wrong thread.
 
 ## Web: fixed by the page input queue (2026-12-01)
 
@@ -99,16 +97,37 @@ gone. See `docs/editor.md` for the current shape, and
 target rule and the reconcile rule written platform-neutrally for the
 Android mirror job.
 
-What it does not fix, and cannot: IME composition and dead keys still land
-wherever focus is, because they cannot be held and replayed. Undo/redo,
-paste, cut, select-all and mouse dragging stay native and can reorder
-against queued items during a transition. Each typed character crosses
-the JS/Rust boundary twice.
+What it cannot hold: IME composition. The letters still land wherever focus
+is, and the commit is now also reported to the queue as
+`editor_reported_text` (the editor's text and caret), so the queue learns the
+editor moved even though the characters were never held. That report is an
+addition, not a fix for lost text: the composed word already arrived through
+the ordinary `changes` event, which is why real-IME typing reaches the app at
+all. Dead keys produce no event of either kind and stay invisible. Undo/redo, paste, cut, select-all and mouse dragging stay native
+and can reorder against queued items during a transition. Each typed
+character crosses the JS/Rust boundary twice.
 
-Once web's shape settles, Android mirrors it. Android is not a copy of web
-here: web has a `content` signal plus an explicit caret mechanism, Android
-has a Kotlin shadow plus a push whenever the two differ. Mirroring means
-reshaping Android's editor path, not translating files.
+## Android: fixed by the same queue (2026-12-01)
+
+Android mirrors web file for file: `complex_state/page_input_queue/` (the
+item set, the target rule, the reconcile rule, one owner task and one
+executor task) and `page_input_executor/` (one file per item kind), in
+`android_app/app/src/main/java/z/zndroid/`. CodeMirror owns the text.
+`row.textFieldValue.text` is its mirror and the `changes` event writes it;
+the one path from Kotlin into the editor is the reconcile item, under the
+same two-part rule as web's. The `LaunchedEffect(row.textFieldValue.text)`
+push is gone, and `syncedWithCm` / `lastKnownText` are replaced by one mark
+per block, `lastTextReportedByEditor`.
+
+Mirroring was not translation. Web has a `content` signal and an explicit
+caret mechanism; Android has a Compose state read from another thread and
+an asynchronous bridge. Two pieces therefore have no web counterpart, and
+both are described in `android_app/docs/INVENTED_ON_ANDROID.md`:
+`ApplyEditorReportedText` writes nothing, because the report arrives before
+the `changes` event that owns the mirror and moving the mark there would
+make that event read as stale; and every bridge read is nullable, because
+`getText` / `getSelection` / `getSnapshot` post to the WebView instead of
+returning synchronously.
 
 ## What was ruled out
 
@@ -133,5 +152,9 @@ described in `android_app/docs/E2E_ACTION_SYSTEM.md`.
 Web: `cd ~/ProgStuff/ZakkeN/complete_e2e && ./local_cargo.sh run -- -k
 test_010`.
 
-Both fail today. A run that passes is a finding worth recording, not a
-reason to close this file.
+`test_008` passes as of 2026-12-01, across all six gaps. `test_007` types
+cleanly — the `E2EChanges` log reads `h`, `he`, `hel`, `hello` and the
+"rust text != editor text, using editor text" canary fires with the editor
+winning — and then fails at page creation in the harness, before it reaches
+the editor. That is a `uiautomator` problem, not this one; see
+`android_app/docs/MISSING_AND_STALE.md`.

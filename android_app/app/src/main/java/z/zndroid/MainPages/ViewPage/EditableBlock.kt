@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
@@ -42,7 +41,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
+import z.zndroid.complex_state.page_input_queue.EditorHandle
+import z.zndroid.complex_state.page_input_queue.EditorHandleToken
+import z.zndroid.complex_state.page_input_queue.KeyModifiers
+import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
+import z.zndroid.complex_state.page_input_queue.registerEditorHandle
+import z.zndroid.complex_state.page_input_queue.unregisterEditorHandleIfStillMine
 import z.zndroid.editor.BlockRow
 import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.PageSession
@@ -50,6 +56,7 @@ import z.zndroid.markdown_conversion.Cm
 import z.zndroid.markdown_conversion.CmEvent
 import z.zndroid.markdown_conversion.Decision
 import z.zndroid.markdown_conversion.Intent
+import z.zndroid.markdown_conversion.RawInput
 import z.zndroid.markdown_conversion.applyChanges
 import z.zndroid.markdown_conversion.decide
 import z.zndroid.markdown_conversion.main_for_on_link_click.mainOnLinkClick
@@ -57,15 +64,25 @@ import z.zndroid.markdown_conversion.main_for_on_link_click.mainOnLinkClick
 /**
  * One block, backed by a CodeMirror 6 editor in a WebView.
  *
- * `row.textFieldValue` is the Kotlin shadow of the CM6 text. Every change
- * from CM6 runs [applyChanges] against that shadow, then goes into
- * `session.onInput`. Outside changes to `row.textFieldValue.text` (server
- * sync, session split/merge/move) are pushed into CM6 with `Cm.setText`,
- * which is a minimal diff (caret preserved, no echo).
+ * CodeMirror holds the text. `row.textFieldValue` is the app's copy of it, written
+ * only after the editor reports, and `row.lastTextReportedByEditor` is the mark the
+ * one-way reconcile rule checks against. Every way text enters or leaves this
+ * editor goes through the page input queue:
  *
- * Android-only differences vs web's `MarkdownConversion` component are
- * documented in INVENTED_ON_ANDROID.md (measured WebView height, JS thread
- * handoff for key decisions, per-block WebView instance).
+ * - keys and typed characters are captured in `input_capture.js`, pushed at the
+ *   queue here, and applied by the executor in `page_input_executor/`;
+ * - outside text (server sync, split, merge) is pushed by whoever wrote it and
+ *   applied by the reconcile rule;
+ * - caret placement is a queue item too, because a caret that moves before the
+ *   block it belongs to exists is the corruption this replaced.
+ *
+ * This composable never decides anything about a key and never pushes text into
+ * the editor. It registers an `EditorHandle` so the executor can reach this editor
+ * without going through Compose.
+ *
+ * Android-only differences vs web's `MarkdownConversion` component are documented
+ * in INVENTED_ON_ANDROID.md (measured WebView height, one WebView per block, the
+ * WebView also having to take Android focus).
  */
 @Composable
 fun EditableBlock(
@@ -105,10 +122,6 @@ fun EditableBlock(
         )
     }
 
-    // Shadow text the JS thread reads synchronously when deciding a key press
-    // and when diffing a change. It lives on the row so the Main-thread
-    // resync path can reset it too; see BlockRow.lastKnownText.
-    val lastKnownText = row.lastKnownText
 
     // WebView: one per block, reused across recompositions.
     val webView = remember(row.blockId) {
@@ -140,9 +153,38 @@ fun EditableBlock(
     // callback stays current if the caller passes a stable lambda over time.
     val latestOnFocused by rememberUpdatedState(onFocused)
 
+    // The token this mount registered its editor handle under. Kept so dispose
+    // can remove only its own registration: the same block id can re-mount, and
+    // a late dispose of a stale mount must not remove the newer one.
+    var handleToken by remember(row.blockId) { mutableStateOf<EditorHandleToken?>(null) }
+
+    // Change events must be applied one at a time, in the order they arrived.
+    //
+    // `handleChanges` suspends: its canary reads the editor through the bridge, so
+    // it is not the synchronous function web's `on_edit` is. Without this lock a
+    // burst of keystrokes starts several handlers that all read the app's copy
+    // before any of them has written it, and every one applies its diff to the
+    // same stale text. On web that cannot happen: the second change cannot be
+    // delivered before the first has been fully handled.
+    val changesInOrder = remember(row.blockId) { kotlinx.coroutines.sync.Mutex() }
+
     // Create once per block id. Events are forwarded through the JS bridge.
     DisposableEffect(row.blockId) {
-        webView.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) latestOnFocused() }
+        webView.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                latestOnFocused()
+                // Every structural action ends by moving Android focus to the
+                // block that should now take typing. Scrolling here means split,
+                // merge, delete and arrow-nav all bring the new block into view,
+                // and it is the only place that scrolls.
+                scope.launch {
+                    runCatching {
+                        if (pageScroll != null) pageScroll.scrollToBlock(row.blockId, density)
+                        else listState?.animateScrollToItem(lazyIndex)
+                    }
+                }
+            }
+        }
         Cm.create(
             webView = webView,
             id = row.blockId,
@@ -150,19 +192,12 @@ fun EditableBlock(
             onEvent = { event ->
                 when (event) {
                     is CmEvent.Changes -> {
-                        val base = lastKnownText.get()
-                        val updated = applyChanges(base, event.changes)
-                        lastKnownText.set(updated)
-                        android.util.Log.i(
-                            "E2EChanges",
-                            "block=${row.blockId} base=${q(base)} changes=" +
-                                event.changes.joinToString(";") { "(${it.from},${it.to},${q(it.insert)})" } +
-                                " head=${event.head} updated=${q(updated)}"
-                        )
                         E2eEditorRegistry.eventReceived()
                         scope.launch {
                             try {
-                                handleChanges(row, session, event, base)
+                                changesInOrder.withLock {
+                                    handleChanges(row, session, event)
+                                }
                             } finally {
                                 // Counted as handled as soon as Main has applied
                                 // it; the measure tail below is not part of it.
@@ -174,7 +209,11 @@ fun EditableBlock(
                         false
                     }
                     is CmEvent.Key -> {
-                        val textNow = lastKnownText.get()
+                        // Only reached while window capture is off. With capture
+                        // on, `input_capture.js` swallows these keys and the
+                        // executor decides and replays them against a snapshot
+                        // taken when the item is applied. Kept so an editor
+                        // without capture still works.
                         val decision: Decision? = decide(
                             key = event.key,
                             anchor = event.anchor,
@@ -182,7 +221,7 @@ fun EditableBlock(
                             docLen = event.docLen,
                             ranges = event.ranges,
                             isTitle = isTitle,
-                            text = { textNow },
+                            text = { row.textFieldValue.text },
                         )
                         if (decision?.consume == true) {
                             E2eEditorRegistry.eventReceived()
@@ -211,57 +250,89 @@ fun EditableBlock(
                     is CmEvent.Selection -> false
                 }
             },
-            onReady = { measureHeight() },
+            onReady = {
+                measureHeight()
+                // Register this block's handle first, so the executor can reach
+                // this editor without going through this composable.
+                val caller = plexgetPageInputQueueCallerHandle()
+                if (caller == null) {
+                    android.util.Log.e(
+                        "EditableBlock",
+                        "err_msg=page input queue is not initialized, so block " +
+                            "${row.blockId} has no editor handle, " +
+                            "method=onReady, file=MainPages/ViewPage/EditableBlock.kt",
+                    )
+                } else {
+                    val handle = EditorHandle(
+                        editorId = row.blockId,
+                        blockId = row.blockId,
+                        isTitle = isTitle,
+                        row = row,
+                        webView = webView,
+                        runIntent = { intent ->
+                            // Runs on the executor's coroutine, not on Main, and
+                            // `PageSession` mutates Compose state.
+                            scope.launch { runStructuralIntent(session, row, intent) }
+                        },
+                    )
+                    handleToken = registerEditorHandle(row.blockId, handle)
+                }
+            },
+            onInput = { raw ->
+                // `input_capture.js` saw this before CodeMirror did. Capture runs
+                // on the JS thread, so this must not touch Compose state; it only
+                // pushes at the queue, which is thread-safe.
+                val caller = plexgetPageInputQueueCallerHandle()
+                if (caller == null) {
+                    android.util.Log.e(
+                        "EditableBlock",
+                        "err_msg=page input queue is not initialized, so a captured " +
+                            "input for block ${row.blockId} was dropped, " +
+                            "method=onInput, file=MainPages/ViewPage/EditableBlock.kt",
+                    )
+                } else {
+                    when (raw) {
+                        is RawInput.TypedText ->
+                            caller.pushTypedText(raw.editorId, raw.text)
+                        is RawInput.KeyPress -> caller.pushKeyPress(
+                            raw.editorId,
+                            raw.key,
+                            KeyModifiers(raw.shift, raw.ctrl, raw.alt, raw.meta),
+                        )
+                        is RawInput.PointerDown ->
+                            caller.pushUserPointedAtEditor(raw.editorId)
+                        is RawInput.EditorReportedText -> caller.pushEditorReportedText(
+                            raw.editorId,
+                            raw.text,
+                            raw.caret,
+                        )
+                    }
+                }
+            },
         )
         E2eEditorRegistry.register(row.blockId, webView)
         onDispose {
             E2eEditorRegistry.unregister(row.blockId)
             webView.setOnFocusChangeListener(null)
+            handleToken?.let { unregisterEditorHandleIfStillMine(row.blockId, it) }
             Cm.destroy(row.blockId)
             webView.post { runCatching { webView.destroy() } }
         }
     }
 
-    // Push outside text changes into CM6. CM's setText is a minimal diff, so
-    // when CM already has the target text this is a cheap no-op.
-    LaunchedEffect(row.textFieldValue.text) {
-        val wanted = row.textFieldValue.text
-        val lastKnownAtPush = lastKnownText.get()
-        Cm.setText(row.blockId, wanted) { report ->
-            android.util.Log.i(
-                "E2EChanges",
-                "block=${row.blockId} setText wanted=${q(wanted)} " +
-                    "lastKnown=${q(lastKnownAtPush)} report=$report"
-            )
-        }
-        lastKnownText.set(wanted)
-        delay(60)
-        measureHeight()
-    }
-
-    // Pending focus: set the selection at the offset CM-side, then focus.
-    LaunchedEffect(session.pendingFocus.value) {
-        val req = session.pendingFocus.value ?: return@LaunchedEffect
-        if (req.blockId != row.blockId) return@LaunchedEffect
-        // Order matters here. `webView.requestFocus()` on a WebView does its
-        // own caret placement as part of gaining Android focus; if it runs
-        // before Cm.setSelection the caret jumps to that internal position
-        // for one frame ("caret twitch after split", 2026-11-25 device bug).
-        // By setting CM's selection and DOM focus first, the WebView gaining
-        // Android focus afterwards finds CM already focused and leaves the
-        // caret where we put it.
-        Cm.setSelection(row.blockId, req.offset, req.offset)
-        Cm.focusKeepCaret(row.blockId)
-        webView.requestFocus()
-        webView.requestFocusFromTouch()
-        session.clearPendingFocus()
-        withFrameNanos { }
-        withFrameNanos { }
-        runCatching {
-            if (pageScroll != null) pageScroll.scrollToBlock(row.blockId, density)
-            else listState?.animateScrollToItem(lazyIndex)
-        }
-    }
+    // There is no "push the app's text into CodeMirror" effect any more. That
+    // effect was the fast-typing corruption: while a keystroke was in flight the
+    // app's copy lagged, and the effect pushed the lagging copy back into the
+    // editor, moving the document and the caret backwards.
+    //
+    // Outside text (remote merge, split, merge) reaches the editor by exactly one
+    // path now: whoever writes `row.textFieldValue.text` also pushes a reconcile
+    // item at the page input queue, and the executor applies the one-way reconcile
+    // rule in `page_input_executor/`. The editor wins when the two disagree.
+    //
+    // Caret placement is likewise not done here. `PageSession`'s structural
+    // methods end by pushing a caret destination at the queue, and the executor
+    // places it once the target block's editor is ready.
 
     val measuredDp = if (webViewHeightDp > 0f) webViewHeightDp.dp else 44.dp
     Row(
@@ -314,19 +385,33 @@ fun EditableBlock(
     }
 }
 
-/**
- * Apply CM6's `changes` to the shadow. Runs on Main. `base` is the text CM
- * had when it emitted the change; if the row has already moved on (remote
- * edit won the race), we discard the local change and let the setText effect
- * bring CM to the row's current text.
- */
+/** Quotes a string for a log line. */
 private fun q(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-private fun handleChanges(
+/**
+ * Apply one `changes` event to the app's copy. Runs on Main.
+ *
+ * This mirrors web's `on_edit` in markdown_conversion.rs exactly, including its
+ * canary:
+ *
+ * 1. diff against the app's copy of the text;
+ * 2. ask the editor what it actually holds;
+ * 3. if the two disagree, the editor wins and its text is used instead.
+ *
+ * Step 3 is why there is no separate "text this change was diffed against" field.
+ * Web gets away without one because its editor calls are synchronous, so the
+ * app's copy is never behind; here the read is a bridge round trip inside this
+ * coroutine, which costs time but changes nothing about which text is right. A
+ * typed character cannot be recovered, remote text can.
+ *
+ * The mark is written BEFORE the app's copy, which is what makes the copy change
+ * read as an echo to the reconcile rule instead of as "someone outside changed
+ * this block".
+ */
+private suspend fun handleChanges(
     row: BlockRow,
     session: PageSession,
     event: CmEvent.Changes,
-    base: String,
 ) {
     val idx = session.rows.indexOfFirst { it === row }
     if (idx < 0) {
@@ -335,20 +420,21 @@ private fun handleChanges(
         return
     }
     val current = row.textFieldValue.text
-    if (current != base) {
-        android.util.Log.i(
-            "E2EChanges",
-            "block=${row.blockId} applied=no reason=stale current=${q(current)} base=${q(base)}"
+    var newText = applyChanges(current, event.changes)
+
+    // The canary. A mismatch means the app's copy and the editor disagreed while
+    // the user was typing, and the editor is the truth for what was typed.
+    val editorText = Cm.getText(row.blockId)
+    if (editorText != null && editorText != newText) {
+        android.util.Log.e(
+            "EditableBlock",
+            "markdown_conversion: rust text != editor text, using editor text. " +
+                "rust=${q(newText)} editor=${q(editorText)} block=${row.blockId}",
         )
-        E2eEditorRegistry.noteStaleDrop()
-        resyncCm(row)
-        return
+        newText = editorText
     }
-    val newText = applyChanges(current, event.changes)
     if (newText == current) {
         android.util.Log.i("E2EChanges", "block=${row.blockId} applied=no reason=noop")
-        E2eEditorRegistry.noteStaleDrop()
-        resyncCm(row)
         return
     }
     val caret = event.head.coerceIn(0, newText.length)
@@ -356,26 +442,37 @@ private fun handleChanges(
         "E2EChanges",
         "block=${row.blockId} applied=yes current=${q(current)} -> ${q(newText)}"
     )
+    row.lastTextReportedByEditor.set(newText)
     session.onInput(idx, TextFieldValue(newText, selection = TextRange(caret)))
-    // CM6 produced this text, so it is what CM holds. Without this the text
-    // effect would see a shadow that differs from its belief and push it
-    // straight back into CM6.
-    row.syncedWithCm = newText
 }
 
 /**
- * Runs on Main after a change had to be dropped. A dropped change leaves CM6
- * holding text this row will never publish, so push the row's text back and
- * record that CM now holds it. Without this the two stay diverged forever:
- * the text effect only fires when the row text changes, and a dropped event
- * does not change it.
+ * Runs a structural Intent through the session's own methods. Called from the
+ * editor handle's `runIntent`, so the executor decides what to run and this only
+ * carries it out.
+ *
+ * Every one of these ends by pushing a caret destination at the page input queue.
+ * The executor is waiting for that destination before it applies the next item, so
+ * a path that forgets it stalls the queue until the timeout.
  */
-private fun resyncCm(row: BlockRow) {
-    val wanted = row.textFieldValue.text
-    Cm.setText(row.blockId, wanted)
-    row.syncedWithCm = wanted
-    row.lastKnownText.set(wanted)
-    android.util.Log.i("E2EChanges", "block=${row.blockId} resync pushed=${q(wanted)}")
+private fun runStructuralIntent(session: PageSession, row: BlockRow, intent: Intent) {
+    val idx = session.rows.indexOfFirst { it === row }
+    if (idx < 0) {
+        android.util.Log.e(
+            "EditableBlock",
+            "err_msg=block ${row.blockId} is not in the session any more, so $intent was not " +
+                "run, method=runStructuralIntent, " +
+                "file=MainPages/ViewPage/EditableBlock.kt",
+        )
+        return
+    }
+    when (intent) {
+        is Intent.NavUp -> session.onArrow(idx, goDown = false)
+        is Intent.NavDown -> session.onArrow(idx, goDown = true)
+        is Intent.Split -> session.onEnter(idx, intent.before.length)
+        is Intent.MergeUp -> session.onBackspaceAtStart(idx)
+        is Intent.EnterWithoutSplit -> Unit
+    }
 }
 
 /** Runs on Main. `anchor`/`head` come from the CM key event. */

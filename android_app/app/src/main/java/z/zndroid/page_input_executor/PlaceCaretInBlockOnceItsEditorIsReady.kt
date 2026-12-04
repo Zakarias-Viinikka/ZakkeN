@@ -1,0 +1,135 @@
+package z.zndroid.page_input_executor
+
+import android.util.Log
+import z.zndroid.complex_state.page_input_queue.CaretPlace
+import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
+import kotlinx.coroutines.delay
+
+/**
+ * Apply one "put the caret in block X at place P" instruction.
+ *
+ * Mirror of
+ * cqrs_state_synchronization/web_interface/src/page_input_executor/place_caret_in_block_once_its_editor_is_ready.rs.
+ *
+ * Waits for the block's `EditorHandle` with [EDITOR_READY_TIMEOUT_MS] — a timeout
+ * is a failure and the caller drops the queue. Reconciles first, then computes
+ * the offset, sets the selection, moves Android focus to the block's WebView, and
+ * verifies the placement landed.
+ *
+ * Offsets are UTF-16. `At(n)` is clamped to the text length, with a log when it
+ * had to be.
+ *
+ * Android differences from web, both load-bearing:
+ *  - `Cm.setSelection` and `Cm.focusKeepCaret` take no callback, so the only way
+ *    to know a placement landed is to read the selection back. That read is the
+ *    completion signal, and it is bounded.
+ *  - The block is its own WebView. Placing CodeMirror's selection does not move
+ *    Android focus, so the IME keeps typing into the old block. The WebView has to
+ *    take Android focus too, and that has to happen AFTER the selection is set,
+ *    or the WebView's own focus handling moves the caret back (the "caret twitch
+ *    after split" device bug, 2026-11-25).
+ */
+sealed class PlaceCaretResult {
+    object Placed : PlaceCaretResult()
+
+    /** The block's editor never became reachable. */
+    object TargetEditorNeverBecameReady : PlaceCaretResult()
+}
+
+suspend fun placeCaretInBlockOnceItsEditorIsReady(
+    blockId: String,
+    place: CaretPlace,
+): PlaceCaretResult {
+    val handle = waitForEditorHandle(blockId, EDITOR_READY_TIMEOUT_MS)
+    if (handle == null) {
+        // A caret request is not input. Nobody typed anything, so nothing is
+        // lost by not placing it, and a burst of typing is not what is behind
+        // this item. Raising the "typing could not be delivered" popup here
+        // would be a lie, and a headless session (a dev check, no open page)
+        // would hit it every time it split or pasted.
+        //
+        // Still a failure for the queue's purposes: the item reports
+        // FailedAndQueuedInputShouldBeDropped so nothing queued behind a caret
+        // that cannot be placed is applied to the wrong block either.
+        Log.w(
+            "PageInputExecutor",
+            "page input executor: block $blockId never registered an editor within " +
+                "$EDITOR_READY_TIMEOUT_MS ms, so no editor exists to place the caret in; " +
+                "the caret stays where it is and the rest of the burst is dropped",
+        )
+        return PlaceCaretResult.TargetEditorNeverBecameReady
+    }
+
+    when (reconcileEditorTextWithContentWhenContentChangedFromOutside(handle)) {
+        is ReconcileOutcome.EditorIsAhead -> Log.e(
+            "PageInputExecutor",
+            "page input executor: block $blockId had unreported text before a caret " +
+                "placement; placing the caret against the editor's own text",
+        )
+        is ReconcileOutcome.Failed -> Log.e(
+            "PageInputExecutor",
+            "page input executor: reconcile failed for block $blockId before placing the caret",
+        )
+        else -> {}
+    }
+
+    val text = handle.currentText()
+    if (text == null) {
+        Log.e(
+            "PageInputExecutor",
+            "err_msg=block $blockId never answered with its text before a caret placement, " +
+                "method=placeCaretInBlockOnceItsEditorIsReady, " +
+                "file=page_input_executor/PlaceCaretInBlockOnceItsEditorIsReady.kt",
+        )
+        return PlaceCaretResult.TargetEditorNeverBecameReady
+    }
+
+    val length = text.length
+    val pos = when (place) {
+        is CaretPlace.Start -> 0
+        is CaretPlace.End -> length
+        is CaretPlace.At -> {
+            val clamped = place.utf16Pos.coerceIn(0, length)
+            if (clamped != place.utf16Pos) {
+                Log.w(
+                    "PageInputExecutor",
+                    "page input executor: caret offset ${place.utf16Pos} is beyond block " +
+                        "$blockId (len $length); clamped",
+                )
+            }
+            clamped
+        }
+    }
+
+    // Selection first, Android focus second. The WebView gaining focus runs its
+    // own caret placement; arriving after CM's selection is set, it finds the
+    // editor already focused and leaves the caret alone.
+    handle.setSelection(pos, pos)
+    handle.focusKeepCaret()
+    handle.requestAndroidFocus()
+
+    var frames = 0
+    while (frames < FOCUS_VERIFY_MAX_FRAMES) {
+        if (handle.hasFocus()) break
+        frames++
+        delay(16)
+    }
+    if (!handle.hasFocus()) {
+        Log.w(
+            "PageInputExecutor",
+            "page input executor: block $blockId still had no focus after " +
+                "$FOCUS_VERIFY_MAX_FRAMES frames; the window may not be focused",
+        )
+    }
+
+    val selection = handle.selection()
+    if (selection == null || selection.first != pos || selection.second != pos) {
+        Log.w(
+            "PageInputExecutor",
+            "page input executor: caret placement in block $blockId read back as " +
+                "$selection, expected ($pos, $pos)",
+        )
+    }
+
+    return PlaceCaretResult.Placed
+}

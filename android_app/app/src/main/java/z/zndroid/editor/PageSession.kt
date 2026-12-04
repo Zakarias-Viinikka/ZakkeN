@@ -14,6 +14,11 @@ import kotlinx.coroutines.withContext
 import rustlib.my_yrs_lib.BossOfYrs
 import rustlib.my_yrs_lib.PositionToInsert
 import rustlib.text_diff.getDiff
+import z.zndroid.complex_state.page_input_queue.CaretDestination
+import z.zndroid.complex_state.page_input_queue.focusAtEnd
+import z.zndroid.complex_state.page_input_queue.focusAtPos
+import z.zndroid.complex_state.page_input_queue.focusAtStart
+import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
 import z.zndroid.db.reads.BlockMirrorRow
 import java.util.UUID
 
@@ -22,24 +27,30 @@ class BlockRow(
     val isTitle: Boolean,
     initialText: String
 ) {
+    /**
+     * The app's copy of this block's text. NOT the owner of it: CodeMirror holds
+     * the text, and this is written only after the editor reports. See
+     * `complex_state/page_input_queue/` and `page_input_executor/`.
+     */
     var textFieldValue by mutableStateOf(TextFieldValue(initialText))
 
     /**
-     * The text CM6 is known to hold (or be about to hold) at the last sync
-     * point. EditableBlock only pushes to CM when [textFieldValue] differs
-     * from this, which is what stops a keyboard edit - already applied by
-     * CM6 - from being echoed back into CM6 with a stale shadow. Maintained
-     * on Main by EditableBlock; see its text effect and handleChanges.
+     * The last text the editor reported, through a `changes` event or an
+     * `editor_reported_text` item. This is the reconcile rule's "did we push
+     * this?" mark: text is pushed into the editor only when
+     * [textFieldValue]'s text differs from this AND the editor's own current
+     * text still equals this.
+     *
+     * It replaces the two marks this row used to carry (`syncedWithCm` and
+     * `lastKnownText`), which were both trying to answer the same question from
+     * different threads. Written on Main by `handleChanges`, before the app's
+     * copy is written, so a change that came from the editor reads as an echo
+     * rather than as "someone outside changed it".
+     *
+     * An AtomicReference because the WebView's JS thread reads it while a
+     * `changes` event is being dispatched.
      */
-    var syncedWithCm: String = initialText
-
-    /**
-     * Text CM6 holds as of the last change event, read on the WebView's JS
-     * thread the instant an event fires (Compose state would be a frame
-     * behind). An AtomicReference because that thread writes it while Main
-     * reads and, on a resync, rewrites it.
-     */
-    val lastKnownText = java.util.concurrent.atomic.AtomicReference(initialText)
+    val lastTextReportedByEditor = java.util.concurrent.atomic.AtomicReference(initialText)
 
     /** Bumped when the user types the first character into an empty body block. EditableBlock plays the indent transition on change. */
     var indentGen by mutableIntStateOf(0)
@@ -48,8 +59,6 @@ class BlockRow(
     var indentPlayedGen = 0
     val focusRequester = FocusRequester()
 }
-
-data class PendingFocus(val blockId: String, val offset: Int)
 
 /**
  * A just-deleted block kept only for its drop animation. It is NOT part of
@@ -67,8 +76,21 @@ class PageSession(
     private val onFailure: () -> Unit
 ) {
     val rows = mutableStateListOf<BlockRow>()
-    val pendingFocus = mutableStateOf<PendingFocus?>(null)
     val ghosts = mutableStateListOf<GhostRow>()
+
+    /**
+     * Where the last structural action asked for the caret to go, as the caret
+     * destination it pushed at the page input queue. Null when the queue is not
+     * initialized.
+     *
+     * The queue is what actually places the caret, and only an open page has
+     * editors to place one in. This field exists for the callers that cannot see
+     * a caret at all: the dev checks in `Tests/OpsChecks.kt` drive a session with
+     * no UI and still need to assert that a split or a paste asked for the caret
+     * where it should have. It is not read by the app.
+     */
+    var lastCaretRequest: CaretDestination.PlaceCaretAt? = null
+        private set
     private val batcher = PageBatcher(boss, pageId, isMainMenu, onFailure)
 
     init {
@@ -131,7 +153,7 @@ class PageSession(
             text = head,
             selection = TextRange(head.length)
         )
-        pendingFocus.value = PendingFocus(newId, 0)
+        lastCaretRequest = focusAtStart(newId)
     }
 
     /**
@@ -198,7 +220,7 @@ class PageSession(
                 selection = TextRange(targetOffset)
             )
         }
-        pendingFocus.value = PendingFocus(targetRow.blockId, targetOffset)
+        lastCaretRequest = focusAtPos(targetRow.blockId, targetOffset)
     }
 
     fun onBackspaceAtStart(rowIndex: Int) {
@@ -214,16 +236,15 @@ class PageSession(
             above.textFieldValue = above.textFieldValue.copy(
                 selection = TextRange(targetOffset)
             )
-            runCatching { above.focusRequester.requestFocus() }
             batcher.pushDelete(row.blockId)
             rows.removeAt(rowIndex)
             spawnGhost(row, above.blockId)
-            pendingFocus.value = PendingFocus(above.blockId, targetOffset)
+            focusAtEnd(above.blockId)
         } else if (above.textFieldValue.text.isEmpty()) {
             batcher.pushDelete(above.blockId)
             rows.removeAt(aboveIndex)
             spawnGhost(above, rows[aboveIndex - 1].blockId)
-            pendingFocus.value = PendingFocus(row.blockId, 0)
+            focusAtStart(row.blockId)
         } else {
             val aboveOld = above.textFieldValue.text
             val joinOffset = aboveOld.length
@@ -239,10 +260,9 @@ class PageSession(
                 text = combined,
                 selection = TextRange(joinOffset)
             )
-            runCatching { above.focusRequester.requestFocus() }
             batcher.pushDelete(row.blockId)
             rows.removeAt(rowIndex)
-            pendingFocus.value = PendingFocus(above.blockId, joinOffset)
+            focusAtPos(above.blockId, joinOffset)
         }
     }
 
@@ -254,20 +274,11 @@ class PageSession(
         if (normalCount <= 1) return
         val focusIdx = (rowIndex - 1).coerceAtLeast(0)
         val focusRow = rows.getOrNull(focusIdx)
-        // Move focus to the surviving block BEFORE removing this one so
-        // the IME never sees a frame with no focused text field (which
-        // is what causes the close-then-reopen flicker). Wrapped in
-        // runCatching because requestFocus throws when the target block
-        // isn't composed yet (offscreen); in that case the pendingFocus
-        // path below still handles it, just with the old flicker.
-        if (focusRow != null) {
-            runCatching { focusRow.focusRequester.requestFocus() }
-        }
         batcher.pushDelete(row.blockId)
         rows.removeAt(rowIndex)
         spawnGhost(row, rows[rowIndex - 1].blockId)
         if (focusRow != null) {
-            pendingFocus.value = PendingFocus(focusRow.blockId, focusRow.textFieldValue.text.length)
+            focusAtEnd(focusRow.blockId)
         }
     }
 
@@ -296,12 +307,12 @@ class PageSession(
     fun onArrow(rowIndex: Int, goDown: Boolean): Boolean {
         if (goDown) {
             val next = rows.getOrNull(rowIndex + 1) ?: return false
-            pendingFocus.value = PendingFocus(next.blockId, 0)
+            focusAtStart(next.blockId)
             return true
         } else {
             if (rowIndex <= 0) return false
             val prev = rows[rowIndex - 1]
-            pendingFocus.value = PendingFocus(prev.blockId, prev.textFieldValue.text.length)
+            focusAtEnd(prev.blockId)
             return true
         }
     }
@@ -338,6 +349,7 @@ class PageSession(
 
     private fun applyRemoteRowsNow(mirrorRows: List<BlockMirrorRow>) {
         val byId = rows.associateBy { it.blockId }
+        val caller = plexgetPageInputQueueCallerHandle()
         val next = mirrorRows.map { m ->
             val row = byId[m.blockId] ?: return@map BlockRow(m.blockId, m.isTitle, m.content)
             val current = row.textFieldValue
@@ -350,6 +362,21 @@ class PageSession(
                         current.selection.end.coerceAtMost(end)
                     )
                 )
+                // The mirror is written first because it is the app's copy of
+                // what the db now holds; getting it into the editor goes through
+                // the reconcile rule and nothing else. The executor decides,
+                // against the editor's text at that moment, whether it is safe to
+                // push: if the editor moved ahead on its own, the editor wins.
+                if (caller == null) {
+                    android.util.Log.e(
+                        "PageSession",
+                        "err_msg=page input queue is not initialized, so block ${m.blockId} " +
+                            "was not reconciled, method=applyRemoteRowsNow, " +
+                            "file=editor/PageSession.kt",
+                    )
+                } else {
+                    caller.pushReconcileBlockWithContent(m.blockId, 0)
+                }
             }
             row
         }
@@ -360,9 +387,6 @@ class PageSession(
         }
     }
 
-    fun clearPendingFocus() {
-        pendingFocus.value = null
-    }
 
     /** True when nothing is queued and no flush is writing. */
     fun isIdle(): Boolean = !batcher.hasPending()

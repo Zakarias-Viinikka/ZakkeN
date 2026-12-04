@@ -41,7 +41,13 @@ def page(browser):
         print(f"### PAGEERROR: {e}")
         pg.js_errors.append(str(e))
     pg.on("pageerror", on_pageerror)
-    pg.on("console", lambda m: print(f"### CONSOLE {m.type}: {m.text}"))
+    def on_console(message):
+        # The page logs a wall of info lines that bury a failure. Errors and
+        # warnings are the ones that mean something; the rest is noise.
+        if message.type in ("error", "warning"):
+            print(f"### CONSOLE {message.type}: {message.text}")
+
+    pg.on("console", on_console)
     yield pg
     context.close()
 
@@ -108,20 +114,42 @@ def _android_crash_check(request):
     if "android" not in request.fixturenames:
         yield
         return
-    from support.android import artifacts, logcat
+    from support.android import logcat
 
     crashes_before = set(logcat.crash_lines())
+    yield
+    # No `except` around the yield: pytest does not throw the test's failure
+    # into a generator fixture, so a handler here would never run and the
+    # screenshot it saved would never be written. The artifact half lives in
+    # pytest_runtest_makereport, which does see the exception.
+    new_crashes = [line for line in logcat.crash_lines() if line not in crashes_before]
+    if new_crashes:
+        raise AssertionError(
+            f"the app crashed during {request.node.name}: " + " ;; ".join(new_crashes[:3])
+        )
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_makereport(item, call):
+    """Build the report at the moment of failure: the device still holds the
+    state that caused it, and the teardown after this would either change
+    that state or replace the exception with its own. A test that never
+    touched the app gets the reason alone, which is all there is."""
+    if call.excinfo is None:
+        return
     try:
-        yield
-    except BaseException:
-        try:
-            artifacts.capture(request.node.name)
-        except Exception:
-            pass
-        raise
-    else:
-        new_crashes = [line for line in logcat.crash_lines() if line not in crashes_before]
-        if new_crashes:
-            raise AssertionError(
-                f"the app crashed during {request.node.name}: " + " ;; ".join(new_crashes[:3])
-            )
+        from support.android import failure_summary
+
+        if not failure_summary.is_a_failure(call.excinfo.value):
+            return
+        failure_summary.remember(item, call.excinfo)
+    except Exception:
+        pass
+
+
+def pytest_terminal_summary(terminalreporter):
+    try:
+        from support.android import failure_summary
+        failure_summary.write_terminal_summary(terminalreporter)
+    except Exception:
+        pass

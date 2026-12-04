@@ -63,6 +63,25 @@ impl CallerHandle {
         }));
     }
 
+    /// The editor committed text on its own and the app's copy has to catch
+    /// up. Opposite direction to `push_reconcile_block_with_content`.
+    pub fn push_editor_reported_text(
+        &self,
+        physical_editor_id: String,
+        text: String,
+        caret: usize,
+    ) {
+        self.send(InputToTheQueueOwner::Input(
+            QueuedInput::EditorReportedText {
+                seq: next_seq(),
+                captured_at: now_ms(),
+                physical_editor_id,
+                text,
+                caret,
+            },
+        ));
+    }
+
     pub fn push_user_pointed_at_editor(&self, physical_editor_id: String) {
         self.send(InputToTheQueueOwner::Input(
             QueuedInput::UserPointedAtEditor {

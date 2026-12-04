@@ -1,8 +1,9 @@
 """Fast typing through the in-app step runner, swept across character gaps.
 
-STATUS 2026-12-01: FAILS, and that failure is the point. It is the
-deterministic reproduction of the fast-typing corruption; see
-`docs/typing_corruption.md` at the repo root. Do not "fix" the test.
+STATUS 2026-12-01: PASSES, across all six gaps. It was written while the
+fast-typing corruption was live and it caught it; the fix is web's page
+input queue, see `docs/typing_corruption.md` at the repo root. A failure
+here means that fix regressed, which is what this test is for.
 
 One broadcast carries a whole script: type "hello" with a given gap between
 code points, press Enter, repeat. Every iteration lands in a new block, so

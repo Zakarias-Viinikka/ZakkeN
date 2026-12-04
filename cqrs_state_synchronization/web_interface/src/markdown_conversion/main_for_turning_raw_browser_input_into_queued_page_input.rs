@@ -59,6 +59,13 @@ pub fn main_for_turning_raw_browser_input_into_queued_page_input() {
         RawInput::PointerDown { editor_id } => {
             caller_handle.push_user_pointed_at_editor(editor_id);
         }
+        RawInput::EditorReportedText {
+            editor_id,
+            text,
+            caret,
+        } => {
+            caller_handle.push_editor_reported_text(editor_id, text, caret);
+        }
     });
 
     cm::install_cm_input_listener(on_input);

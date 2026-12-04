@@ -14,6 +14,7 @@ import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.db.reads.getMenuPages
 import z.zndroid.db.reads.getPageBlob
 import z.zndroid.db.reads.isMainMenuPage
+import z.zndroid.complex_state.page_input_queue.CaretPlace
 import z.zndroid.editor.PageSession
 
 object OpsChecks {
@@ -257,8 +258,12 @@ object OpsChecks {
                     val problems = mutableListOf<String>()
                     session.onInput(1, TextFieldValue("ab", TextRange(2)))
                     session.onMultiLineInput(1, TextFieldValue("aX\r\nY\r\nZb", TextRange(8)))
-                    val pasteFocus = session.pendingFocus.value
-                    if (pasteFocus == null || pasteFocus.blockId != session.rows[3].blockId || pasteFocus.offset != 1) {
+                    val pasteFocus = session.lastCaretRequest
+                    if (pasteFocus == null ||
+                        pasteFocus.blockId != session.rows[3].blockId ||
+                        pasteFocus.place !is CaretPlace.At ||
+                        pasteFocus.place.utf16Pos != 1
+                    ) {
                         problems.add("paste focus expected (row3, 1), got $pasteFocus")
                     }
                     session.onMultiLineInput(3, TextFieldValue("aX", TextRange(2)))
@@ -273,8 +278,12 @@ object OpsChecks {
                         problems.add("expected mirror $expectedContents, got $actualContents")
                     }
                     verifyMirrorAndOrder(pageId, session, problems, "after multiline paste")
-                    val splitFocus = session.pendingFocus.value
-                    if (splitFocus == null || splitFocus.blockId != session.rows[4].blockId || splitFocus.offset != 0) {
+                    val splitFocus = session.lastCaretRequest
+                    if (splitFocus == null ||
+                        splitFocus.blockId != session.rows[4].blockId ||
+                        splitFocus.place !is CaretPlace.At ||
+                        splitFocus.place.utf16Pos != 0
+                    ) {
                         problems.add("split focus expected (row4, 0), got $splitFocus")
                     }
                     if (problems.isNotEmpty()) throw Exception(problems.joinToString("; "))

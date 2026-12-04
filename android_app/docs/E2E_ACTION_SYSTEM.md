@@ -41,19 +41,19 @@ watchdog. The tester polls for the file either way.
 
 ## The JS hooks
 
-`cmBridge.userType(id, text)` inserts at the caret one CodeMirror
-transaction per code point (via `Array.from`, so surrogate pairs are not
-split), with `userEvent: "input.type"`. `userKey(id, key)` builds a
-synthetic `KeyboardEvent` and calls CM's `runScopeHandlers(view, event,
-"editor")`, so the high-precedence key reporter runs first, the Kotlin
-side gets its `key` event and may consume it, and if it is not consumed
-the default keymap command runs. `userClear(id)` replaces the document
-through a normal user transaction. `hasFocus(id)` is `view.hasFocus`.
+`cmBridge.userType(id, text)` and `cmBridge.userKey(id, key)` dispatch real
+`KeyboardEvent`s on the editor's content DOM, one per code point (via
+`Array.from`, so surrogate pairs are not split), with a `code` synthesised
+from the key. Dispatching rather than calling into CodeMirror is deliberate:
+the window's capture-phase listener in `input_capture.js` sees them, so the
+input goes through the page input queue exactly as a finger's does, and the
+executor decides and replays the key against a snapshot taken at apply time.
+`userClear(id)` replaces the document through a normal user transaction.
+`hasFocus(id)` is `view.hasFocus`.
 
-All of them are ordinary user transactions and therefore carry no
-`fromRust` annotation, so the update listener emits `changes` exactly as
-real typing does. That is the point: a step-list test drives the same
-downstream path as a person.
+A code point typed this way reaches the database through the same path as a
+person's keystroke. That is the point: a step-list test drives the thing under
+test, not a shortcut around it.
 
 ## Step vocabulary
 

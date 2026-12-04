@@ -5,10 +5,13 @@ import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
 
 /**
  * The ONLY file that talks to the JS bridge (assets/markdown_web_output/cm_bridge.js
@@ -53,6 +56,7 @@ data class PageTitle(val title: String, val disabled: Boolean)
 object Cm {
     private val webViews = ConcurrentHashMap<String, WebView>()
     private val eventHandlers = ConcurrentHashMap<String, (CmEvent) -> Boolean>()
+    private val inputHandlers = ConcurrentHashMap<String, (RawInput) -> Unit>()
     private val readyIds = ConcurrentHashMap.newKeySet<String>()
     private val pendingOps = ConcurrentHashMap<String, MutableList<() -> Unit>>()
 
@@ -72,16 +76,18 @@ object Cm {
         onEvent: (CmEvent) -> Boolean,
         titles: Map<String, PageTitle> = emptyMap(),
         onReady: (() -> Unit)? = null,
+        onInput: ((RawInput) -> Unit)? = null,
     ) {
         webViews[id] = webView
         eventHandlers[id] = onEvent
+        if (onInput != null) inputHandlers[id] = onInput
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
         webView.overScrollMode = WebView.OVER_SCROLL_NEVER
-        webView.addJavascriptInterface(CmHost(id), "CmHost")
+        webView.addJavascriptInterface(CmHost(id, onInput != null), "CmHost")
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
@@ -89,6 +95,11 @@ object Cm {
                 val js = "cmBridge.createEditor(${jsonQuote(id)}, document.getElementById('host'), " +
                     "${jsonQuote(initial)}, ${jsonQuote(titlesJson)})"
                 view?.evaluateJavascript(js) {
+                    // This page is its own JS context, so capture has to be turned
+                    // on in each one. A key swallowed here is replayed by the
+                    // executor later; until this runs, keys go straight into
+                    // CodeMirror the way they always did.
+                    view.evaluateJavascript("cmBridge.setInputCaptureEnabled(true)", null)
                     synchronized(pendingOps) {
                         readyIds.add(id)
                         pendingOps.remove(id)?.forEach { op -> runCatching { op() } }
@@ -245,24 +256,6 @@ object Cm {
         }
     }
 
-    /**
-     * Insert [text] at the current selection/caret. Uses getText + getSelection to
-     * compute the around-selection text, then setText + setSelection + focusKeepCaret.
-     * Used by the special menu's "link to existing page" flow.
-     */
-    fun insertAtCursor(id: String, text: String) {
-        getText(id) { current ->
-            getSelection(id) { anchor, head ->
-                val lo = minOf(anchor, head).coerceIn(0, current.length)
-                val hi = maxOf(anchor, head).coerceIn(0, current.length)
-                val newText = current.substring(0, lo) + text + current.substring(hi)
-                setText(id, newText)
-                val caret = lo + text.length
-                setSelection(id, caret, caret)
-                focusKeepCaret(id)
-            }
-        }
-    }
 
     fun destroy(id: String) {
         webViews[id]?.let { webView ->
@@ -271,10 +264,155 @@ object Cm {
         }
         webViews.remove(id)
         eventHandlers.remove(id)
+        inputHandlers.remove(id)
         synchronized(pendingOps) {
             readyIds.remove(id)
             pendingOps.remove(id)
         }
+    }
+
+    // ---- page input capture (inert until setInputCaptureEnabled(true)) ----
+    // Mirror of the same section in
+    // cqrs_state_synchronization/web_interface/src/markdown_conversion/cm.rs.
+    //
+    // Android difference, and the reason every read below is suspending:
+    // [withReady] drops a call for an editor that has no WebView WITHOUT ever
+    // invoking its callback. A read that waits for a value therefore has to be
+    // able to answer "no answer" instead of waiting forever, so each one here
+    // resolves to null (or false) on timeout and logs the editor id.
+
+    /** Turn the window capture phase on or off. Called once, from MainApplication. */
+    fun setInputCaptureEnabled(enabled: Boolean) {
+        for (webView in webViews.values) {
+            webView.post {
+                runCatching {
+                    webView.evaluateJavascript(
+                        "cmBridge.setInputCaptureEnabled($enabled)",
+                        null,
+                    )
+                }
+            }
+        }
+    }
+
+    /** (anchor, head, doc_len, ranges) in one bridge call. UTF-16 offsets. */
+    suspend fun getSnapshot(id: String): Snapshot? =
+        awaitBridgeValue(id, "cmBridge.getSnapshot(${jsonQuote(id)})") { raw ->
+            val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
+                ?: return@awaitBridgeValue null
+            Snapshot(
+                anchor = arr.optInt(0, 0),
+                head = arr.optInt(1, 0),
+                docLen = arr.optInt(2, 0),
+                ranges = arr.optInt(3, 1),
+            )
+        }
+
+    /** Insert [text] at the current selection as if typed: the "changes" event fires. */
+    fun insertTextAtSelection(id: String, text: String) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript(
+                "cmBridge.insertTextAtSelection(${jsonQuote(id)}, ${jsonQuote(text)})",
+                null,
+            )
+        }
+    }
+
+    /** Run CodeMirror's own key handlers for this key. true = something handled it. */
+    suspend fun replayKeyToCm(
+        id: String,
+        key: String,
+        shift: Boolean,
+        ctrl: Boolean,
+        alt: Boolean,
+        meta: Boolean,
+    ): Boolean =
+        awaitBridgeValue(
+            id,
+            "cmBridge.replayKeyToCm(${jsonQuote(id)}, ${jsonQuote(key)}, " +
+                "$shift, $ctrl, $alt, $meta)",
+        ) { raw -> raw?.trim() == "true" } ?: false
+
+    /** True while the autocomplete popup is active in this editor. */
+    suspend fun completionOpen(id: String): Boolean =
+        awaitBridgeValue(id, "cmBridge.completionOpen(${jsonQuote(id)})") { raw ->
+            raw?.trim() == "true"
+        } ?: false
+
+    /** Suspending form of [hasFocus]. false when the editor never answered. */
+    suspend fun hasFocus(id: String): Boolean =
+        awaitBridgeValue(id, "cmBridge.hasFocus(${jsonQuote(id)})") { raw ->
+            raw?.trim() == "true"
+        } ?: false
+
+    /** Suspending form of [getText]. null when the editor never answered. */
+    suspend fun getText(id: String): String? =
+        awaitBridgeValue(id, "cmBridge.getText(${jsonQuote(id)})") { raw ->
+            runCatching { JSONTokener(raw).nextValue() }.getOrNull() as? String ?: ""
+        }
+
+    /** Suspending form of [getSelection]. null when the editor never answered. */
+    suspend fun getSelection(id: String): Pair<Int, Int>? =
+        awaitBridgeValue(id, "cmBridge.getSelection(${jsonQuote(id)})") { raw ->
+            val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
+                ?: return@awaitBridgeValue null
+            arr.optInt(0, 0) to arr.optInt(1, 0)
+        }
+
+    /**
+     * Runs one bridge call and waits for its value. null when the editor has no
+     * WebView at all, or when nothing comes back within
+     * [CM_BRIDGE_READ_TIMEOUT_MS].
+     *
+     * The bridge functions answer harmlessly before the editor exists (an empty
+     * string, a zeroed snapshot, false), so this does not gate on
+     * [isReady] — but it does not need to: every caller here waits for the
+     * block's `EditorHandle` to be registered first, and registration happens
+     * after the editor is created.
+     */
+    private suspend fun <T> awaitBridgeValue(
+        id: String,
+        js: String,
+        parse: (String?) -> T?,
+    ): T? {
+        val webView = webViews[id]
+        if (webView == null) {
+            Log.e(
+                TAG,
+                "err_msg=no WebView for editor $id, so the read was dropped, " +
+                    "method=awaitBridgeValue, file=markdown_conversion/cm.kt",
+            )
+            return null
+        }
+        val raw = withTimeoutOrNull(CM_BRIDGE_READ_TIMEOUT_MS) {
+            suspendCancellableCoroutine<String?> { continuation ->
+                webView.post {
+                    runCatching {
+                        webView.evaluateJavascript(js) { value ->
+                            if (continuation.isActive) continuation.resume(value)
+                        }
+                    }.onFailure { e ->
+                        Log.e(
+                            TAG,
+                            "err_msg=bridge call failed: ${e.message}, " +
+                                "method=awaitBridgeValue, file=markdown_conversion/cm.kt",
+                            e,
+                        )
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                }
+            }
+        }
+        if (raw == null) {
+            Log.e(
+                TAG,
+                "err_msg=bridge read for editor $id answered nothing within " +
+                    "$CM_BRIDGE_READ_TIMEOUT_MS ms, method=awaitBridgeValue, " +
+                    "file=markdown_conversion/cm.kt",
+            )
+            return null
+        }
+        return parse(raw)
     }
 
     private fun withReady(id: String, op: (WebView) -> Unit) {
@@ -315,7 +453,30 @@ object Cm {
      * `onEvent`; returns true for consumed key events so `editor_host.html` can
      * call `preventDefault()` synchronously.
      */
-    private class CmHost(private val expectedId: String) {
+    private class CmHost(private val expectedId: String, private val hasInputHandler: Boolean) {
+        /**
+         * The `cm_input` half: input_capture.js saw this before CodeMirror did.
+         * Returns nothing — capture already decided, and the queue applies the
+         * item when its target block is ready. `editor.js` only emits this kind
+         * once capture is enabled.
+         */
+        @JavascriptInterface
+        fun postInput(detailJson: String) {
+            if (!hasInputHandler) return
+            val handler = inputHandlers[expectedId] ?: return
+            val raw = parseRawInput(detailJson) ?: return
+            try {
+                handler(raw)
+            } catch (e: Throwable) {
+                Log.e(
+                    TAG,
+                    "err_msg=onInput failed for ${raw::class.simpleName}, " +
+                        "method=postInput, file=markdown_conversion/cm.kt",
+                    e,
+                )
+            }
+        }
+
         @JavascriptInterface
         fun postEvent(detailJson: String): Boolean {
             val handler = eventHandlers[expectedId] ?: return false
@@ -351,6 +512,97 @@ object Cm {
                 Log.e(TAG, "onEvent failed for kind=${obj.optString("kind")}", e)
                 false
             }
+        }
+    }
+}
+
+
+/** How long one bridge read may take before it is reported as "no answer". */
+const val CM_BRIDGE_READ_TIMEOUT_MS: Long = 2000
+
+/** What [Cm.getSnapshot] returns. UTF-16 offsets. */
+data class Snapshot(
+    val anchor: Int,
+    val head: Int,
+    val docLen: Int,
+    val ranges: Int,
+)
+
+/**
+ * One piece of raw browser input, parsed from the "cm_input" CustomEvent.
+ * Mirror of `RawInput` in cm.rs.
+ *
+ * `editor_reported_text` is a report FROM the editor: a soft keyboard committed
+ * a word and the text is already there. It is not a request to insert anything.
+ */
+sealed class RawInput {
+    data class TypedText(val editorId: String, val text: String) : RawInput()
+
+    data class KeyPress(
+        val editorId: String,
+        val key: String,
+        val shift: Boolean,
+        val ctrl: Boolean,
+        val alt: Boolean,
+        val meta: Boolean,
+    ) : RawInput()
+
+    data class PointerDown(val editorId: String) : RawInput()
+
+    data class EditorReportedText(
+        val editorId: String,
+        val text: String,
+        val caret: Int,
+    ) : RawInput()
+}
+
+/**
+ * Parses one `cm_input` detail JSON. Returns null for an unknown kind, and logs
+ * it: `editor.js` and this function must not silently disagree about the item
+ * set.
+ */
+fun parseRawInput(detailJson: String): RawInput? {
+    val obj = runCatching { JSONObject(detailJson) }.getOrNull()
+    if (obj == null) {
+        Log.e(
+            TAG,
+            "err_msg=unparsable cm_input: $detailJson, method=parseRawInput, " +
+                "file=markdown_conversion/cm.kt",
+        )
+        return null
+    }
+    val id = obj.optString("id")
+    if (id.isEmpty()) {
+        Log.e(
+            TAG,
+            "err_msg=cm_input without an id: $detailJson, method=parseRawInput, " +
+                "file=markdown_conversion/cm.kt",
+        )
+        return null
+    }
+    return when (val kind = obj.optString("kind")) {
+        "typed_text" -> RawInput.TypedText(id, obj.optString("text"))
+        "key_press" -> RawInput.KeyPress(
+            editorId = id,
+            key = obj.optString("key"),
+            shift = obj.optBoolean("shift", false),
+            ctrl = obj.optBoolean("ctrl", false),
+            alt = obj.optBoolean("alt", false),
+            meta = obj.optBoolean("meta", false),
+        )
+        "pointer_down" -> RawInput.PointerDown(id)
+        "editor_reported_text" -> RawInput.EditorReportedText(
+            editorId = id,
+            text = obj.optString("text"),
+            caret = obj.optInt("caret", 0),
+        )
+        else -> {
+            Log.e(
+                TAG,
+                "err_msg=cm_input of unknown kind $kind: $detailJson, " +
+                    "method=parseRawInput, file=markdown_conversion/cm.kt",
+            )
+            null
         }
     }
 }
