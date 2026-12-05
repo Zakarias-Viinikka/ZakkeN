@@ -34,7 +34,9 @@ use crate::complex_state::page_input_queue::editor_handles_registry::{
 };
 use crate::complex_state::page_input_queue::page_input_queue_main::plexget_page_input_queue_caller_handle;
 use crate::markdown_conversion::cm::{self, CmEditor, Edit, PageTitle};
+use crate::db::reads_wrapper::search::get_titles_for_page_ids;
 use crate::markdown_conversion::edit::apply_changes;
+use crate::markdown_conversion::main_for_on_link_click::page_nav::page_ids_in_text;
 use crate::markdown_conversion::keys::Intent;
 
 static NEXT_EDITOR_ID: AtomicUsize = AtomicUsize::new(1);
@@ -55,7 +57,6 @@ pub fn MarkdownConversion(
     /// Fires with the UTF-16 caret offset whenever the caret moves while this editor has focus.
     #[prop(optional)]
     on_caret_moved: Option<Callback<usize>>,
-    #[prop(optional, into)] titles: Option<Signal<HashMap<String, PageTitle>>>,
     #[prop(optional, into)] class: Option<String>,
 ) -> impl IntoView {
     let editor_id = format!(
@@ -196,14 +197,56 @@ pub fn MarkdownConversion(
         });
     }
 
-    if let Some(t_sig) = titles {
+    // Label `[[PageNav|id]]` links with the page's title, visually only. Fires when the editor
+    // is ready (onload) and whenever content changes (a link was inserted). Only ids this
+    // block hasn't looked up yet cause a db read.
+    {
+        let content = content.clone();
         let id = editor_id.clone();
+        let known: Arc<Mutex<HashMap<String, PageTitle>>> = Arc::new(Mutex::new(HashMap::new()));
         Effect::new(move |_| {
-            let map = t_sig.get();
+            let text = content.get();
             if !ready.get() {
                 return;
             }
-            cm::set_titles(&id, &map);
+            let missing: Vec<String> = match known.lock() {
+                Ok(g) => page_ids_in_text(&text)
+                    .into_iter()
+                    .filter(|page_id| !g.contains_key(page_id))
+                    .collect(),
+                Err(_) => return,
+            };
+            if missing.is_empty() {
+                return;
+            }
+            let known = known.clone();
+            let id = id.clone();
+            leptos::reactive::spawn_local(async move {
+                match get_titles_for_page_ids(missing).await {
+                    Ok(found) => {
+                        if found.is_empty() {
+                            return;
+                        }
+                        let snapshot = match known.lock() {
+                            Ok(mut g) => {
+                                for (page_id, title) in found {
+                                    g.insert(
+                                        page_id,
+                                        PageTitle {
+                                            title,
+                                            disabled: false,
+                                        },
+                                    );
+                                }
+                                g.clone()
+                            }
+                            Err(_) => return,
+                        };
+                        cm::set_titles(&id, &snapshot);
+                    }
+                    Err(e) => leptos::logging::error!("link title lookup failed: {:?}", e),
+                }
+            });
         });
     }
 
@@ -247,7 +290,6 @@ pub fn MarkdownConversion(
     );
 
     let initial = content.get_untracked();
-    let init_titles = titles.map(|t| t.get_untracked()).unwrap_or_default();
     let container_class = class.unwrap_or_else(|| "markdown-conversion-box".to_string());
 
     view! {
@@ -256,7 +298,6 @@ pub fn MarkdownConversion(
                 id=editor_id.clone()
                 initial=initial
                 on_edit=on_edit
-                initial_titles=init_titles
                 on_link_click=link_cb
                 on_ready=ready_cb
                 on_caret_moved=caret_cb

@@ -157,13 +157,13 @@ pub fn CmEditor(
     #[prop(into)] id: String,
     #[prop(into)] initial: String,
     on_edit: Callback<Edit>,
-    #[prop(optional)] initial_titles: HashMap<String, PageTitle>,
     #[prop(optional)] on_link_click: Option<Callback<(String, String)>>,
     #[prop(optional)] on_ready: Option<Callback<()>>,
     #[prop(optional)] on_caret_moved: Option<Callback<usize>>,
 ) -> impl IntoView {
     let host_ref = NodeRef::<Div>::new();
-    let titles_json = titles_to_json(&initial_titles);
+    // Titles are filled in after the editor is ready (see MarkdownConversion).
+    let titles_json = "{}".to_string();
 
     // Create the editor once the host div is mounted.
     {

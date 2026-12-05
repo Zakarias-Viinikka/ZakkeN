@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use client_table_blueprints::tbl_every_block_in_existence::{
     self, CONTENT, ID_OF_PAGE_I_BELONG_TO, IS_TITLE, MY_ID_AS_GIVEN_BY_YRS, PAGE_IS_DISABLED,
 };
@@ -5,7 +7,9 @@ use protocol::error::DbError;
 use protocol::payload::{GetDataIn, JoinType, SearchFts5In, SelectArgument, SelectArguments};
 use web_internal_db::db_helper;
 
-use super::destruct::{destruct_entire_get_all_menu_pages, destruct_id};
+use super::destruct::{
+    destruct_entire_get_all_menu_pages, destruct_id, destruct_page_id, destruct_title,
+};
 use crate::complex_state::LocalPages;
 
 pub async fn search_page_titles(text_to_lookup: &str) -> Result<Vec<LocalPages>, DbError> {
@@ -109,4 +113,42 @@ fn title_matches_query(title: &str, query: &str) -> bool {
         .split_whitespace()
         .map(|word| word.to_lowercase())
         .all(|word| lowercase_title.contains(word.as_str()))
+}
+
+/// page id -> title for just the given page ids. Used to label `[[PageNav|id]]` links.
+/// Disabled pages are included on purpose, so a link to one still shows its title.
+pub async fn get_titles_for_page_ids(
+    page_ids: Vec<String>,
+) -> Result<HashMap<String, String>, DbError> {
+    if page_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let out = db_helper::get_data(GetDataIn {
+        table_name: tbl_every_block_in_existence::TABLE_NAME.into(),
+        arguments: SelectArguments::Two {
+            first: SelectArgument::XInY {
+                x: ID_OF_PAGE_I_BELONG_TO.name.to_string(),
+                y: page_ids,
+            },
+            join: JoinType::And,
+            second: SelectArgument::XEqualY {
+                x: IS_TITLE.name.to_string(),
+                y: "true".to_string(),
+            },
+        },
+        columns_to_read: vec![
+            CONTENT.name.to_string(),
+            ID_OF_PAGE_I_BELONG_TO.name.to_string(),
+        ],
+    })
+    .await?;
+    let mut map = HashMap::new();
+    for row in out.rows {
+        let mut cols = row.cols.into_iter();
+        let (Some(title_col), Some(page_id_col)) = (cols.next(), cols.next()) else {
+            return Err(DbError::ColDestructFail("title row missing columns".into()));
+        };
+        map.insert(destruct_page_id(page_id_col)?, destruct_title(title_col)?);
+    }
+    Ok(map)
 }

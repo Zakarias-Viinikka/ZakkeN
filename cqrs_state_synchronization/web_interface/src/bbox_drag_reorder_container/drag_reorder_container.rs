@@ -3,6 +3,7 @@ use super::main_for_inserting_link_to_existing_page::main_for_inserting_link_to_
 use crate::complex_state::{BlockInputEvent, BlockRow, focus};
 use crate::leptos_components::special_menu::core::SpecialMenu;
 use crate::leptos_components::special_menu::internally_shared::TitleMatch;
+use crate::leptos_components::small_components::popup::show_popup;
 use crate::page_state::OpenPages;
 use leptos::ev::{KeyboardEvent, keydown};
 use leptos::prelude::*;
@@ -78,6 +79,21 @@ pub fn DragReorderContainer(
                             at.position_last_selected,
                             picked.page_id,
                         );
+                    }
+                    cb_link_to_new_page=move |title: String| {
+                        let at = last_edit.get_untracked();
+                        special_menu_is_open.set(false);
+                        leptos::reactive::spawn_local(async move {
+                            match crate::db::ui_ops::create_new_page(title).await {
+                                Ok(page_id) => main_for_inserting_link_to_existing_page_at_position(
+                                    open,
+                                    at.block_id,
+                                    at.position_last_selected,
+                                    page_id,
+                                ),
+                                Err(e) => show_popup(format!("Error creating page: {:?}", e)),
+                            }
+                        });
                     }
                 />
             })

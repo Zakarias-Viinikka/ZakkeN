@@ -2,7 +2,7 @@ use leptos::{html, prelude::*};
 use leptos_meta::Stylesheet;
 
 use crate::leptos_components::special_menu::{
-    internally_shared::*, link_to_other::LinkToExistingPageComp,
+    internally_shared::*, link_to_existing::LinkToExistingPageComp, link_to_new::LinkToNewPage,
 };
 
 const KEYWORD_PICKER: &[(&str, MenuOption)] = &[
@@ -13,20 +13,20 @@ const KEYWORD_PICKER: &[(&str, MenuOption)] = &[
 #[component]
 pub fn SpecialMenu(
     cb_finish_linking_to_existing_page: impl Fn(TitleMatch) + Send + 'static + Clone,
+    cb_link_to_new_page: impl Fn(String) + Send + 'static + Clone,
 ) -> impl IntoView {
     let menu_state: RwSignal<Option<MenuOption>> = RwSignal::new(None);
     view!(
         <Stylesheet href="/css/special_menu.css"/>
         <div id="menu_container">
         {
-            move || if let Some(ms) = menu_state.get() {
-                match ms {
+            move || if let Some(mo) = menu_state.get() {
+                match mo {
                     MenuOption::MakeNewPageAndLinkToIt => {
-                        view!(<NewPage ms=menu_state />).into_any()
+                        view!(<LinkToNewPage  cb_finish=cb_link_to_new_page.clone() />).into_any()
                     },
                     MenuOption::LinkToExistingPage => view!(
                         <LinkToExistingPageComp
-                        ms=menu_state
                         cb_finish=cb_finish_linking_to_existing_page.clone()
                         />
                     ).into_any()
@@ -37,11 +37,6 @@ pub fn SpecialMenu(
         }
         </div>
     )
-}
-
-#[component]
-fn NewPage(ms: RwSignal<Option<MenuOption>>) -> impl IntoView {
-    view!("todo")
 }
 
 #[component]

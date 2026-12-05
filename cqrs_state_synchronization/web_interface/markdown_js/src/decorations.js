@@ -35,10 +35,11 @@ const ALLOWED_TREE_NODES = new Set([
 ]);
 
 class WikiLinkWidget extends WidgetType {
-  constructor(command, rest, onLinkClick) {
+  constructor(command, rest, label, onLinkClick) {
     super();
     this.command = command;
     this.rest = rest;
+    this.label = label;
     this.onLinkClick = onLinkClick;
   }
 
@@ -46,14 +47,15 @@ class WikiLinkWidget extends WidgetType {
     return (
       other instanceof WikiLinkWidget &&
       other.command === this.command &&
-      other.rest === this.rest
+      other.rest === this.rest &&
+      other.label === this.label
     );
   }
 
   toDOM() {
     const span = document.createElement("span");
     span.className = "cm-wikilink";
-    span.textContent = this.command;
+    span.textContent = this.label;
     span.title = `${this.command}: ${this.rest}`;
 
     // Prevent CodeMirror from moving caret/focus before click fires.
@@ -113,9 +115,19 @@ function buildDecorations(view, onLinkClick) {
   const decos = [];
   const atomicDecos = [];
 
+  const titles = state.field(titlesField);
+
   for (const link of links) {
+    // PageNav links show the page's current title; everything else shows its command.
+    let label = link.command;
+    if (link.command === "PageNav") {
+      const entry = titles[link.rest.trim()];
+      if (entry && entry.title) {
+        label = String(entry.title);
+      }
+    }
     const widgetDeco = Decoration.replace({
-      widget: new WikiLinkWidget(link.command, link.rest, onLinkClick),
+      widget: new WikiLinkWidget(link.command, link.rest, label, onLinkClick),
     });
     decos.push(widgetDeco.range(link.from, link.to));
     atomicDecos.push(widgetDeco.range(link.from, link.to));

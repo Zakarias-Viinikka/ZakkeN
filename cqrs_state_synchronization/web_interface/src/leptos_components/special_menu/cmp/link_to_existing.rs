@@ -6,7 +6,6 @@ use leptos::{html, prelude::*, reactive::spawn_local};
 
 #[component]
 pub fn LinkToExistingPageComp(
-    ms: RwSignal<Option<MenuOption>>,
     cb_finish: impl Fn(TitleMatch) + Send + 'static + Clone,
 ) -> impl IntoView {
     let txt_field_signal = RwSignal::new("".to_string());

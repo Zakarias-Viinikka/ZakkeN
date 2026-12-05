@@ -14,7 +14,7 @@ export function wikilinkCompletionSource(context) {
         label: cleanTitle || id,
         detail: id,
         apply: (view, _completion, from, to) => {
-          view.dispatch({ changes: { from, to, insert: `[[${cleanTitle}|${id}]]` } });
+          view.dispatch({ changes: { from, to, insert: `[[PageNav|${id}]]` } });
         },
       };
     });

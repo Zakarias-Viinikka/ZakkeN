@@ -26276,19 +26276,20 @@
     "CodeMark"
   ]);
   var WikiLinkWidget = class _WikiLinkWidget extends WidgetType {
-    constructor(command2, rest, onLinkClick) {
+    constructor(command2, rest, label, onLinkClick) {
       super();
       this.command = command2;
       this.rest = rest;
+      this.label = label;
       this.onLinkClick = onLinkClick;
     }
     eq(other) {
-      return other instanceof _WikiLinkWidget && other.command === this.command && other.rest === this.rest;
+      return other instanceof _WikiLinkWidget && other.command === this.command && other.rest === this.rest && other.label === this.label;
     }
     toDOM() {
       const span = document.createElement("span");
       span.className = "cm-wikilink";
-      span.textContent = this.command;
+      span.textContent = this.label;
       span.title = `${this.command}: ${this.rest}`;
       span.addEventListener("mousedown", (e) => {
         e.preventDefault();
@@ -26339,9 +26340,17 @@
     const links = parseLinks(raw);
     const decos = [];
     const atomicDecos = [];
+    const titles = state.field(titlesField);
     for (const link of links) {
+      let label = link.command;
+      if (link.command === "PageNav") {
+        const entry = titles[link.rest.trim()];
+        if (entry && entry.title) {
+          label = String(entry.title);
+        }
+      }
       const widgetDeco = Decoration.replace({
-        widget: new WikiLinkWidget(link.command, link.rest, onLinkClick)
+        widget: new WikiLinkWidget(link.command, link.rest, label, onLinkClick)
       });
       decos.push(widgetDeco.range(link.from, link.to));
       atomicDecos.push(widgetDeco.range(link.from, link.to));
@@ -26467,7 +26476,7 @@
         label: cleanTitle || id2,
         detail: id2,
         apply: (view, _completion, from, to) => {
-          view.dispatch({ changes: { from, to, insert: `[[${cleanTitle}|${id2}]]` } });
+          view.dispatch({ changes: { from, to, insert: `[[PageNav|${id2}]]` } });
         }
       };
     });
