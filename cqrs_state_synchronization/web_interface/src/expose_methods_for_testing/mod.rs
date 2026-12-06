@@ -15,3 +15,4 @@ pub mod method_show_popup;
 pub mod method_verify_page1;
 pub mod method_wipe_local_and_pull_from_server;
 pub mod method_wipe_server;
+pub mod method_wipe_server_and_adopt_me;

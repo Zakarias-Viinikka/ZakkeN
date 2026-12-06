@@ -15,6 +15,7 @@ pub enum ClientCommand {
         letters: Vec<Vec<u8>>,
     },
     ImportPages(ImportPagesPayload),
+    ListExportZips,
 }
 
 pub fn build_request(command: ClientCommand) -> (Request, Vec<u8>) {
@@ -40,6 +41,7 @@ pub fn build_request(command: ClientCommand) -> (Request, Vec<u8>) {
             (Request::ReconcileLetters, payload.to_payload())
         }
         ClientCommand::ImportPages(payload) => (Request::ImportPages, payload.to_payload()),
+        ClientCommand::ListExportZips => (Request::ListExportZips, Vec::new()),
     }
 }
 

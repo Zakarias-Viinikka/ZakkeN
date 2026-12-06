@@ -11,6 +11,12 @@ use std::time::Duration;
 
 const E2E_DB_PATH: &str = "/tmp/zakken_e2e_world.sqlite";
 
+/// The test server's HOME, so an export lands in a throwaway
+/// `Downloads` folder instead of the real one. Export writes
+/// `$HOME/Downloads/zakken_export_<date>.zip`, and a test run must not
+/// overwrite a zip the human actually exported.
+const E2E_HOME_PATH: &str = "/tmp/zakken_e2e_home";
+
 pub struct ServerProcess {
     pub child: tokio::process::Child,
 }
@@ -19,6 +25,7 @@ pub async fn main_for_starting_the_server_process(port: u16) -> Result<ServerPro
     let server_binary = server_binary_path()?;
 
     wipe_previous_test_database();
+    wipe_previous_test_home();
 
     let child = tokio::process::Command::new(&server_binary)
         .arg("zzport")
@@ -27,6 +34,7 @@ pub async fn main_for_starting_the_server_process(port: u16) -> Result<ServerPro
         .arg(E2E_DB_PATH)
         .stdout(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit())
+        .env("HOME", E2E_HOME_PATH)
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| format!("could not spawn {}: {e}", server_binary.display()))?;
@@ -43,6 +51,15 @@ fn wipe_previous_test_database() {
     let _ = std::fs::remove_file(E2E_DB_PATH);
     let _ = std::fs::remove_file(format!("{E2E_DB_PATH}-wal"));
     let _ = std::fs::remove_file(format!("{E2E_DB_PATH}-shm"));
+}
+
+/// Start every run with an empty home, so a zip left by the previous run
+/// can't be mistaken for the one this run exported. `Downloads` is created
+/// because export copies into it and never creates it: a server with no
+/// downloads folder fails the copy instead of making one.
+fn wipe_previous_test_home() {
+    let _ = std::fs::remove_dir_all(E2E_HOME_PATH);
+    let _ = std::fs::create_dir_all(format!("{E2E_HOME_PATH}/Downloads"));
 }
 
 async fn wait_until_port_answers(port: u16, timeout: Duration) -> Result<(), String> {

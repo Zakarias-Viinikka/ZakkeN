@@ -1,5 +1,5 @@
 """The Android app as the harness drives it: lifecycle over adb, a
-command bus to the app (see CONTRACT.md) and the logcat/popup checks.
+command bus to the app and the logcat/popup checks.
 
 Nothing here reads the emulator serial from the environment; every adb
 call goes through support.android.adb.
@@ -14,28 +14,16 @@ import pytest
 from support.android import adb, artifacts, logcat
 from support.db import query
 
-# The app data dir is where run-as writes the override and the command
-# bus's reply files.
 OVERRIDE_PATH = "files/server_url_override"
 OUT_DIR = "files/e2e_out"
 
 from support.timeouts import secs as _default_secs
 
-# Every app-side wait uses the project default of 2 s. Not measured; if a
-# real run shows the launch needs longer, raise it here once and say why.
 OVERRIDE_LINE_TIMEOUT_SECS = _default_secs()
 BUS_REPLY_TIMEOUT_SECS = _default_secs()
 REGISTRATION_TIMEOUT_SECS = _default_secs()
 
-# How often the reply file is checked. A per-command round trip is dominated
-# by adb, but a poll that waits a fifth of a second adds that much to every
-# command in a loop.
 REPLY_POLL_SECS = 0.05
-
-# Commands that run a whole script (or wait for the app to settle) in the app.
-# Their reply budget is the script's own length plus a settle, not one round
-# trip: each in-app step timeout is 2 s (E2eActionRunner) and the settle is up
-# to 8 s.
 _DEFAULT_STEPS_BUDGET_SECS = 20.0
 
 
@@ -61,9 +49,6 @@ class AndroidApp:
     # ---- lifecycle -------------------------------------------------
 
     def fresh_start(self):
-        """Force-stop, wipe the app's data, write the override, add the
-        reverse rule, start the app, and prove it registered a new user on
-        this run's server."""
         self._force_stop()
         adb.shell(f"pm clear {adb.PACKAGE}", check=False)
         adb.shell(
@@ -86,10 +71,6 @@ class AndroidApp:
             self.probe_capabilities()
 
     def restart(self):
-        """Force-stop and start again, keeping the app's data and the
-        override. Re-checks the override file first, because a leftover
-        `pm clear` from a crashed run would leave the app without it and
-        send it at the dev server instead."""
         self._force_stop()
         self._assert_override_written()
         logcat.clear()
@@ -98,7 +79,6 @@ class AndroidApp:
         logcat.wait_for_override_line(self.override_url, OVERRIDE_LINE_TIMEOUT_SECS)
 
     def stop(self):
-        """Removes everything this app adds to the device."""
         remove_override()
         adb.remove_reverse(f"tcp:{self.server_port}")
         self._force_stop()
@@ -106,13 +86,6 @@ class AndroidApp:
     # ---- command bus -----------------------------------------------
 
     def cmd(self, name, _timeout=None, **args):
-        """One adb round trip to the app. Raises CommandError on a
-        rejection, a missing reply, or a dead app process.
-
-        `_timeout` overrides the reply-poll budget for this call only. It is
-        reserved and never sent to the app: the default 2 s assumes a single
-        cheap command, while run_steps and the await_* commands run a whole
-        script in-app and need their own budget."""
         request_id = uuid.uuid4().hex
         args_b64 = _b64({"args": args}) if args else ""
         extras = f"--es cmd {name} --es req {request_id}"
@@ -124,32 +97,31 @@ class AndroidApp:
         )
         reply = self._wait_for_reply(request_id, _timeout)
         if not reply.get("ok"):
-            raise CommandError(
-                name, reply.get("error", "unknown"), reply.get("detail", "")
-            )
+            code = reply.get("error", "unknown")
+            detail = reply.get("detail", "")
+            if code == "unknown_cmd":
+                raise CommandError(
+                    name, code, f"{detail} (unknown command: rebuild debug APK with new commands)"
+                )
+            raise CommandError(name, code, detail)
         return reply.get("data") or {}
 
     def has(self, *names):
         return all(n in self.commands for n in names)
 
     def require(self, *names):
-        """Skips the test if the app did not implement a command.
-        E2E_STRICT_CAPS=1 turns that into a failure, which is what a run
-        with the receiver landed should use."""
         missing = [n for n in names if n not in self.commands]
         if not missing:
             return
         message = (
             f"Android debug command(s) missing: {', '.join(missing)}. "
-            "Implement them per e2e_android_tests/CONTRACT.md."
+            "Implement them per CONTRACT.md."
         )
         if _env_is_strict():
             raise AssertionError(message)
         pytest.skip(message)
 
     def probe_capabilities(self):
-        """One-time session probe. Caches the implemented command set and
-        prints a have/missing table so a test run says what it can do."""
         try:
             data = self.cmd("ping")
         except Exception as e:
@@ -173,6 +145,12 @@ class AndroidApp:
             "kv",
             "enter_lonewolf",
             "outbox",
+            "create_page",
+            "rename_page",
+            "nav_state",
+            "open_page",
+            "go_back",
+            "await_pages",
         )
         have = [c for c in wanted if c in self.commands]
         missing = [c for c in wanted if c not in self.commands]
@@ -193,9 +171,6 @@ class AndroidApp:
         return self.cmd("blocks", page_id=page_id).get("blocks") or []
 
     def focus_block(self, block_id, offset=None):
-        """Focus a block's editor so `adb shell input text` types into it.
-        `offset` places the caret first (UTF-16). Answers only once the view
-        and CM6 hold focus, so no settle sleep is needed before typing."""
         args = {"block_id": block_id}
         if offset is not None:
             args["offset"] = int(offset)
@@ -213,11 +188,37 @@ class AndroidApp:
     def outbox_size(self):
         return self.cmd("outbox").get("unsent_letters")
 
+    def create_page(self, title):
+        return self.cmd("create_page", title=title, _timeout=_DEFAULT_STEPS_BUDGET_SECS).get("page_id")
+
+    def rename_page(self, page_id, title):
+        self.cmd("rename_page", page_id=page_id, title=title, _timeout=_DEFAULT_STEPS_BUDGET_SECS)
+
+    def open_page(self, page_id):
+        return self.cmd("open_page", page_id=page_id, _timeout=_DEFAULT_STEPS_BUDGET_SECS)
+
+    def go_back(self):
+        return self.cmd("go_back", _timeout=_DEFAULT_STEPS_BUDGET_SECS)
+
+    def nav_state(self):
+        return self.cmd("nav_state")
+
+    def await_pages(self, present=(), absent=(), timeout_ms=None):
+        args = {"present": list(present), "absent": list(absent)}
+        if timeout_ms is not None:
+            args["timeout_ms"] = int(timeout_ms)
+        timeout = (timeout_ms / 1000.0 + 5.0) if timeout_ms else _DEFAULT_STEPS_BUDGET_SECS
+        return self.cmd("await_pages", _timeout=timeout, **args)
+
+    def wait_until_connected(self, timeout_secs=10.0):
+        deadline = time.time() + timeout_secs
+        while time.time() < deadline:
+            if self.conn_state() == "Connected":
+                return
+            time.sleep(0.2)
+        raise AssertionError(f"Android never reached 'Connected' state within {timeout_secs}s (current: {self.conn_state()})")
+
     # ---- action system ----------------------------------------------
-    # One broadcast carries a whole step list and the app paces it. Steps are
-    # plain dicts; the builders at the bottom of this file keep tests
-    # readable. Block addressing is "row" (index into the live rows: 0 =
-    # title, 1 = first body, -1 = last) or "id" (a literal block id).
 
     def run_steps(self, steps, page_id, pace="burst", settle=True, _timeout=None):
         if _timeout is None:
@@ -250,21 +251,14 @@ class AndroidApp:
         return self.cmd("editor_state", _timeout=_timeout, page_id=page_id)
 
     def leave_lonewolf_via_reconcile(self):
-        pytest.xfail(
-            "no way out of lonewolf on Android: reconcile is not built, and there is "
-            "no leave_lonewolf command. See CONTRACT.md."
-        )
+        pytest.xfail("no way out of lonewolf on Android")
 
     def hold_write_lock(self):
-        pytest.xfail("the app has no way to hold its WriteLock for a test. See CONTRACT.md.")
+        pytest.xfail("the app has no way to hold its WriteLock")
 
     # ---- internals -------------------------------------------------
 
     def _launch(self):
-        """Starts the activity and returns at once. Every caller waits for
-        a fact it needs (the logcat line, the server row) rather than for a
-        fixed settle, so a fast launch costs nothing and a slow one is not
-        cut short."""
         adb.shell(f"am start -n {adb.PACKAGE}/.MainActivity", check=False)
 
     def _force_stop(self):
@@ -294,7 +288,7 @@ class AndroidApp:
         raise AssertionError(
             "no new row appeared in registered_users within "
             f"{REGISTRATION_TIMEOUT_SECS}s after launch, so the app did not register on "
-            f"this run's server. It may have fallen back to the dev server. {detail}"
+            f"this run's server. {detail}"
         )
 
     def _wait_for_reply(self, request_id, timeout=None):

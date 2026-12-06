@@ -5,14 +5,14 @@ the whole report is another:
 
     ### FAIL test ...     the test, the exception, the line in the tester
     ### WEB ...           the web client: url, js errors, popups it showed
-    ### SCREEN ...        what was on the device
+    ### APP STATE ...     nav_state, conn_state, page titles, and diffs for open page
     ### APP ...           the app's own log, by tag, oldest last
     ### POPUP ...         popups the app showed
     ### CRASH ...         crash markers
 
 Collected while the device still holds the failing state, printed at the end
 of the run by `pytest_terminal_summary`, not during teardown: a test logs
-hundreds of lines, and the reason has to come after them, not inside them.
+hundreds of lines, and the reason has to come after the logs, not inside them.
 
 Best-effort throughout. A summary that throws would replace the real failure
 with a worse one.
@@ -42,9 +42,6 @@ INTERESTING_TAGS = (
 # hundreds. The tail says what happened last, which is what a failure is
 # about; the rest is the same line with a different letter.
 LINES_PER_TAG = 12
-
-# How many strings off the screen one failure message shows before it stops.
-SCREEN_TEXTS_IN_A_MESSAGE = 20
 
 # `12-01 10:23:45.678  1234  5678 I E2EChanges: message`, the format
 # logcat.dump() asks for. The tag is the one field with no spaces.
@@ -82,7 +79,7 @@ def remember(item, excinfo):
         lines += _reason_lines(excinfo.value, excinfo.tb)
         lines += _web_lines(item)
         if "android" in item.fixturenames:
-            lines += _android_lines()
+            lines += _android_lines(item)
         _reports[item.name] = lines
     except Exception as e:
         _reports[item.name] = [f"### FAIL summary could not be built: {e}"]
@@ -100,40 +97,42 @@ def write_terminal_summary(terminalreporter):
     _reports.clear()
 
 
-# ---- usable from an assertion too ------------------------------------
-
-
-def screen_texts():
-    """What a person can read on the device right now, deduped, or a single
-    line saying why it could not be read. Safe to call in a message."""
-    from support.android import ui
-
-    try:
-        texts = ui.current_texts()
-    except Exception as e:
-        return [f"(no ui dump: {e})"]
-    seen = dict.fromkeys(t.strip() for t in texts)
-    return [t for t in seen if t]
-
-
-def screen_line():
-    """The screen as one short line, for appending to an assertion."""
-    texts = screen_texts()
-    if not texts:
-        return "nothing with text is on screen"
-    shown = texts[:SCREEN_TEXTS_IN_A_MESSAGE]
-    hidden = len(texts) - len(shown)
-    line = " | ".join(shown)
-    if hidden > 0:
-        line += f" | (+{hidden} more)"
-    return line
-
-
 # ---- the parts -------------------------------------------------------
 
 
-def _android_lines():
-    lines = [f"### SCREEN {screen_line()}"]
+def _app_state_line(item):
+    android = item.funcargs.get("android")
+    if android is None:
+        return "### APP STATE (no android fixture)"
+    try:
+        nav = android.nav_state()
+    except Exception:
+        nav = "(app did not answer)"
+    try:
+        conn = android.conn_state()
+    except Exception:
+        conn = "(app did not answer)"
+    try:
+        pages = [p["title"] for p in android.pages()]
+    except Exception:
+        pages = "(app did not answer)"
+
+    open_diffs = []
+    page_id = isinstance(nav, dict) and nav.get("page_id")
+    if page_id and page_id != "null":
+        try:
+            state = android.editor_state(page_id)
+            for row in state.get("rows", []):
+                if row.get("shadow") != row.get("cm") or row.get("shadow") != row.get("mirror"):
+                    open_diffs.append(row)
+        except Exception:
+            pass
+
+    return f"### APP STATE conn={conn} nav={nav} pages={pages} open_page_diffs={open_diffs}"
+
+
+def _android_lines(item):
+    lines = [_app_state_line(item)]
     text, error = _read_logcat()
     if error:
         lines.append(f"### FAIL logcat (could not read the app's log: {error})")
@@ -157,8 +156,6 @@ def _web_lines(item):
         pass
     for error in getattr(page, "js_errors", [])[-LINES_PER_TAG:]:
         lines.append(f"### WEB js error {error}")
-    # app_said() returns a sentence that already starts with "The app
-    # showed:", so the marker goes straight in front of it.
     said = narrate.app_said(page)
     if said:
         lines.append(f"### WEB{said}")
@@ -166,10 +163,6 @@ def _web_lines(item):
 
 
 def _reason_lines(exception, traceback):
-    """The exception's own words in one line, then the frame in the tester
-    that raised it. A message that spans lines is cut to its first, because
-    the second is usually an f-string's context, which the APP lines below
-    say better."""
     message = (str(exception).strip().splitlines() or ["(no message)"])[0]
     lines = [f"### FAIL reason {type(exception).__name__}: {message}"]
     where = _deepest_tester_frame(traceback)
@@ -179,8 +172,6 @@ def _reason_lines(exception, traceback):
 
 
 def _deepest_tester_frame(traceback):
-    """The last frame inside the tester. A frame in `tests/` beats one in
-    `support/`, because that is the line the test itself wrote."""
     root = _tester_root()
     in_support = None
     in_test = None
@@ -201,10 +192,6 @@ def _tester_root():
 
 
 def _read_logcat():
-    """One read for the whole report, as (text, error_message). Three
-    separate reads cost three adb round trips and can disagree with each
-    other. The error is returned rather than logged because the report has
-    nowhere to log to and must not throw."""
     try:
         return logcat.dump(), None
     except Exception as e:

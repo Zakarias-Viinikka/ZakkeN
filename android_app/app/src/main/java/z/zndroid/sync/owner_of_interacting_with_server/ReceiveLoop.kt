@@ -19,6 +19,10 @@ internal val menuTickFlow = MutableStateFlow(0)
 /** Bumps every time a server letter changed local state. The menu observes this. */
 val menuTick: StateFlow<Int> = menuTickFlow
 
+fun notifyMenuTick() {
+    menuTickFlow.update { it + 1 }
+}
+
 /**
  * One task. Handles pushed letters, and after every successful login
  * pulls whatever the server still holds for us.

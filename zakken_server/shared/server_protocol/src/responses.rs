@@ -55,6 +55,10 @@ pub struct Block {
     pub content: String,
     pub metadata: String,
     pub frac_index: i32,
+    /// Whether the page this block belongs to is on the main menu. It is
+    /// a fact about the page, carried on every block so the export file
+    /// can stay a plain array.
+    pub is_main_menu_page: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -67,4 +71,18 @@ pub struct ImportedPage {
 pub struct ImportPagesReply {
     pub pages: Vec<ImportedPage>,
     pub has_more: bool,
+}
+
+/// One export zip found in the server's downloads folder. `path` is the
+/// server's own path, which is what an ImportPages request has to carry.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ExportZip {
+    pub file_name: String,
+    pub path: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ListExportZipsReply {
+    /// Newest name first. Empty when the folder is missing or holds none.
+    pub zips: Vec<ExportZip>,
 }

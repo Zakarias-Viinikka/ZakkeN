@@ -111,5 +111,6 @@ pub fn request_name(r: &Request) -> &'static str {
         Request::GetReconcileVersion => "asked for the reconcile version",
         Request::Export => "asked for an export",
         Request::ImportPages => "asked for a page of the import",
+        Request::ListExportZips => "asked which export zips are in downloads",
     }
 }

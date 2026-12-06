@@ -3,7 +3,8 @@ use stylist::style;
 
 use crate::leptos_components::dev_panel::sidebar_buttons::{
     DeleteEverythingButton, DeliberateLonewolfButton, ImpOrExportButton, InsertThreePagesButton,
-    ReconcileButton, ResetEverythingButton, WipeSelfAndAdoptServerButton, WipeServerButton,
+    ReconcileButton, ResetEverythingButton, WipeSelfAndAdoptServerButton,
+    WipeServerAndAdoptMeButton, WipeServerButton,
 };
 
 const SIDEBAR_TOGGLE_BUTTON_WIDTH: i32 = 32;
@@ -223,6 +224,7 @@ fn SidebarContent() -> impl IntoView {
         <ResetEverythingButton />
         <hr/>
         <WipeSelfAndAdoptServerButton />
+        <WipeServerAndAdoptMeButton />
         <ReconcileButton />
         <DeliberateLonewolfButton />
         <hr/>

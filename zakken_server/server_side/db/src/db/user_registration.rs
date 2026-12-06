@@ -1,26 +1,9 @@
 use crate::db::schema::tbl_registered_users;
 use db_wrapper::android_mascot::LiveForever;
 use protocol::error::DbError;
-use protocol::payload::{
-    ColumnValue, CountRowsIn, CreateTableIn, InsertDataIn, SelectArgument, SelectArguments,
-};
+use protocol::payload::{ColumnValue, CountRowsIn, InsertDataIn, SelectArgument, SelectArguments};
 use protocol::row_col::Col;
 
-pub fn create_table_if_not_exist(liver: &LiveForever) -> Result<(), DbError> {
-    let list = liver.list_tables()?;
-    if list
-        .table_names
-        .iter()
-        .any(|t| t == tbl_registered_users::TABLE_NAME)
-    {
-        return Ok(());
-    }
-
-    liver.create_table(CreateTableIn {
-        table_name: tbl_registered_users::TABLE_NAME.to_string(),
-        columns: tbl_registered_users::new_table_registered_users(),
-    })
-}
 
 pub fn user_exists(liver: &LiveForever, user_name: &str) -> Result<bool, DbError> {
     let out = liver.count_rows(CountRowsIn {

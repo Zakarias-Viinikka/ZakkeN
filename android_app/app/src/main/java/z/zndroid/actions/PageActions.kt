@@ -39,7 +39,10 @@ suspend fun createNewPage(name: String): Result<Unit> {
             }.getOrThrow()
         }
     }
-    result.onSuccess { kickSend() }
+    result.onSuccess {
+        kickSend()
+        z.zndroid.sync.owner_of_interacting_with_server.notifyMenuTick()
+    }
     return result
 }
 
@@ -78,7 +81,10 @@ suspend fun renamePage(pageId: String, newTitle: String): Result<Unit> {
             }.getOrThrow()
         }
     }
-    result.onSuccess { kickSend() }
+    result.onSuccess {
+        kickSend()
+        z.zndroid.sync.owner_of_interacting_with_server.notifyMenuTick()
+    }
     return result
 }
 

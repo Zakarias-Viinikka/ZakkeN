@@ -46,6 +46,7 @@ pub fn main_for_building_the_web_app_build() -> Result<(), String> {
 
     let status = std::process::Command::new("trunk")
         .arg("build")
+        .env_remove("RUSTFLAGS")
         .current_dir(&web_app)
         .status()
         .map_err(|e| format!("could not run trunk: {e}"))?;

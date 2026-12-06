@@ -7,7 +7,7 @@ use shared_internals::{ConnStatus, Router};
 use wasm_bindgen::prelude::*;
 
 use crate::page_state::OpenPages;
-use crate::{db::cached_ids, plexget_conn_state};
+use crate::db::cached_ids;
 
 pub use drift_guard_client::connection_status::ConnectionStatus as ConnState;
 
@@ -74,16 +74,20 @@ async fn connect_to_socket_on_startup(open: OpenPages) {
         rx_forward_spontaneous_server_message,
         tx_give_love_letter_that_came_from_server_to_task_that_processes_it,
     );
-    let on_conn_status_change = move |status| match status {
-        ConnStatus::Connecting => {
-            plexset_conn_state(ConnState::Connecting(get_conn_color(plexget_conn_state())))
+    let on_conn_status_change = move |status| {
+        match status {
+            ConnStatus::Connecting => {
+                plexset_conn_state(ConnState::Connecting(get_conn_color(
+                    plexget_conn_state_untracked(),
+                )))
+            }
+            ConnStatus::Connected => {
+                plexset_conn_state(ConnState::LoggingIn);
+                let _ = tx_tell_receiving_task_that_socket_reconnected_so_it_can_relogin
+                    .unbounded_send(());
+            }
+            ConnStatus::Failed => plexset_conn_state(ConnState::Offline),
         }
-        ConnStatus::Connected => {
-            plexset_conn_state(ConnState::LoggingIn);
-            let _ =
-                tx_tell_receiving_task_that_socket_reconnected_so_it_can_relogin.unbounded_send(());
-        }
-        ConnStatus::Failed => plexset_conn_state(ConnState::Offline),
     };
 
     let router = Router::new(

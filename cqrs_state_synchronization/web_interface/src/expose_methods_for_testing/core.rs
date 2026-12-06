@@ -22,6 +22,7 @@ macro_rules! expose_methods_main {
         $crate::method_reset_to_version_0!();
         $crate::method_insert_three_pages!();
         $crate::method_wipe_server!();
+        $crate::method_wipe_server_and_adopt_me!();
         $crate::method_read_titles!();
         $crate::method_read_client_state!();
         $crate::method_read_conn_state!();

@@ -8,13 +8,13 @@ test_000 greps the tester source for other adb uses.
 
 import shlex
 import subprocess
+import xml.etree.ElementTree as ET
 
 SERIAL = "emulator-5554"
 PACKAGE = "z.zndroid"
 
-# Subcommands the harness is allowed to run. reverse is here for the
-# tcp rule that points the app's 127.0.0.1 back at the PC's server.
-ALLOWED_SUBCOMMANDS = ("shell", "exec-out", "logcat", "reverse")
+# Subcommands the harness is allowed to run.
+ALLOWED_SUBCOMMANDS = ("shell", "logcat", "reverse")
 
 
 class AdbError(RuntimeError):
@@ -23,8 +23,6 @@ class AdbError(RuntimeError):
 
 from support.timeouts import secs as _default_secs
 
-# Every adb subprocess gets the project default. A slow device command is
-# a symptom, not something to wait through.
 DEFAULT_TIMEOUT_SECS = _default_secs()
 
 
@@ -58,25 +56,50 @@ def _run(args, timeout=None, check=True):
 
 def shell(command, timeout=None, check=True):
     """One device command, returned as trimmed text. Device-side output
-    uses CRLF; callers get it stripped."""
+    uses CRLF; callers get it stripped.
+    Restricted to first tokens: am, pm, pidof, run-as, input (only with text or keyevent)."""
+    parts = shlex.split(command)
+    if not parts:
+        raise AdbError("empty shell command")
+    first = parts[0]
+    allowed_first = ("am", "pm", "pidof", "run-as", "input")
+    if first not in allowed_first:
+        raise AdbError(
+            f"adb shell command {command!r} starts with {first!r}, which is not whitelisted "
+            f"(allowed: {allowed_first})"
+        )
+    if first == "input":
+        if len(parts) < 2 or parts[1] not in ("text", "keyevent"):
+            raise AdbError(
+                f"adb shell input command {command!r} is restricted to text or keyevent subcommands"
+            )
     out = _run(["shell", command], timeout=timeout, check=check).stdout
     return out.replace("\r\n", "\n").strip()
 
 
-def exec_out(command, timeout=None):
-    """One device command, raw bytes back. Use this for anything read back
-    as data (uiautomator dumps); plain `shell` mangles line endings."""
+def approved_ui_dump():
+    """The single approved screen read exemption. Returns parsed XML ElementTree root."""
     proc = subprocess.run(
-        ["adb", "-s", SERIAL, "exec-out", command],
+        ["adb", "-s", SERIAL, "exec-out", "uiautomator dump /dev/tty"],
         capture_output=True,
-        timeout=timeout,
+        timeout=5.0,
     )
     if proc.returncode != 0:
         raise AdbError(
-            f"adb exec-out {command!r} exited {proc.returncode}: "
+            f"approved_ui_dump exited {proc.returncode}: "
             f"{proc.stderr.decode(errors='replace').strip()}"
         )
-    return proc.stdout
+    raw = proc.stdout
+    text = raw.decode(errors="replace")
+    start = text.find("<")
+    if start < 0:
+        raise AdbError(f"uiautomator returned no XML: {text[:200]!r}")
+    end = text.rfind("</hierarchy>")
+    if end >= 0:
+        text = text[start : end + len("</hierarchy>")]
+    else:
+        text = text[start:]
+    return ET.fromstring(text)
 
 
 def run_as(script, timeout=None, check=True):

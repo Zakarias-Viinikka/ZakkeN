@@ -1,5 +1,4 @@
-"""What is saved when an Android test fails: a screenshot, the current UI
-dump and the logcat. Written under E2E_ARTIFACTS_DIR."""
+"""What is saved when an Android test fails: logcat. Written under E2E_ARTIFACTS_DIR."""
 
 import os
 import time
@@ -22,18 +21,6 @@ def capture(test_name):
         path = directory_for(test_name)
     except Exception:
         return
-    try:
-        png = adb.exec_out("screencap -p")
-        with open(os.path.join(path, "screen.png"), "wb") as f:
-            f.write(png)
-    except Exception as e:
-        _write(path, "screen_error.txt", f"screencap failed: {e}")
-    try:
-        dump = adb.exec_out("uiautomator dump /dev/tty")
-        with open(os.path.join(path, "ui.xml"), "wb") as f:
-            f.write(dump)
-    except Exception as e:
-        _write(path, "ui_error.txt", f"uiautomator dump failed: {e}")
     try:
         _write(path, "logcat.txt", logcat.dump(lines=20000))
     except Exception:

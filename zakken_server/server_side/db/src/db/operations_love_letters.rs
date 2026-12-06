@@ -4,39 +4,12 @@ use crate::db::schema::tbl_unsent_love_letters;
 use db_wrapper::android_mascot::LiveForever;
 use protocol::error::DbError;
 use protocol::payload::{
-    ColumnValue, CountRowsIn, CreateTableIn, DeleteRowWhereIn, GetDataIn, GetSingleColIn,
-    InsertDataAndGetColIn, InsertDataIn, JoinType, SelectArgument, SelectArguments,
+    ColumnValue, CountRowsIn, DeleteRowWhereIn, GetDataIn, GetSingleColIn, InsertDataAndGetColIn,
+    InsertDataIn, JoinType, SelectArgument, SelectArguments,
 };
 use protocol::row_col::Col;
 use protocol::schema_helper::DestructDbReturnCol;
 
-pub fn create_tables_if_not_exist(liver: &LiveForever) -> Result<(), DbError> {
-    let list = liver.list_tables()?;
-
-    if !list
-        .table_names
-        .iter()
-        .any(|t| t == tbl_love_letters_from_clients::TABLE_NAME)
-    {
-        liver.create_table(CreateTableIn {
-            table_name: tbl_love_letters_from_clients::TABLE_NAME.to_string(),
-            columns: tbl_love_letters_from_clients::new_table_love_letters_from_clients(),
-        })?;
-    }
-
-    if !list
-        .table_names
-        .iter()
-        .any(|t| t == tbl_unsent_love_letters::TABLE_NAME)
-    {
-        liver.create_table(CreateTableIn {
-            table_name: tbl_unsent_love_letters::TABLE_NAME.to_string(),
-            columns: tbl_unsent_love_letters::new_table_unsent_love_letters(),
-        })?;
-    }
-
-    Ok(())
-}
 
 pub fn insert_letter(
     liver: &LiveForever,

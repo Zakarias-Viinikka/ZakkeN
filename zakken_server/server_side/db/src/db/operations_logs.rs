@@ -1,18 +1,7 @@
 use client_table_blueprints::tbl_logs;
 use db_wrapper::android_mascot::LiveForever;
 use protocol::error::DbError;
-use protocol::payload::{CreateTableIn, InsertDataIn};
-
-pub fn create_table_if_not_exist(liver: &LiveForever) -> Result<(), DbError> {
-    let list = liver.list_tables()?;
-    if !list.table_names.iter().any(|t| t == tbl_logs::TABLE_NAME) {
-        liver.create_table(CreateTableIn {
-            table_name: tbl_logs::TABLE_NAME.to_string(),
-            columns: tbl_logs::new_table_logs(),
-        })?;
-    }
-    Ok(())
-}
+use protocol::payload::InsertDataIn;
 
 pub fn insert_log(
     liver: &LiveForever,

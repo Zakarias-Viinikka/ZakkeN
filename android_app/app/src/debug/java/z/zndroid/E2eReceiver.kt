@@ -21,9 +21,14 @@ import uniffi.protocol.SelectArguments
 import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.db.reads.getMenuPages
 import z.zndroid.db.reads.getPageIsDisabled
+import z.zndroid.db.reads.MenuPageRow
+import z.zndroid.actions.createNewPage
+import z.zndroid.actions.renamePage
 import z.zndroid.sync.owner_of_interacting_with_server.ConnState
 import z.zndroid.sync.owner_of_interacting_with_server.connState
 import z.zndroid.sync.owner_of_interacting_with_server.setConnState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -83,7 +88,8 @@ class E2eReceiver : BroadcastReceiver() {
         if (finishesEarly) pending.finish()
     }
 
-    private suspend fun runCommand(cmd: String, args: JSONObject): JSONObject = when (cmd) {
+    private suspend fun runCommand(cmd: String, args: JSONObject): JSONObject {
+        return when (cmd) {
         "ping" -> success(JSONObject().put("contract", CONTRACT).put("commands", JSONArray(COMMANDS)))
 
         "conn_state" -> success(JSONObject().put("state", connState.value.name))
@@ -97,6 +103,102 @@ class E2eReceiver : BroadcastReceiver() {
                     .put("server_url", readKv("server_url") ?: "")
                     .put("page_count", DbManager.getPages().getOrThrow().size)
             )
+        }
+
+        "create_page" -> {
+            ready()
+            val title = requireString(args, "title")
+            val beforeIds = getMenuPages().getOrThrow().map { it.pageId }.toSet()
+            createNewPage(title).getOrThrow()
+            val afterPages = getMenuPages().getOrThrow()
+            val matches = afterPages.filter { it.title == title && it.pageId !in beforeIds }
+            if (matches.size != 1) {
+                throw CommandFailure("internal", "Expected 1 new page with title '$title', found ${matches.size}: ${matches.map { it.title }}")
+            }
+            success(JSONObject().put("page_id", matches[0].pageId))
+        }
+
+        "rename_page" -> {
+            ready()
+            val pageId = requireString(args, "page_id")
+            val title = requireString(args, "title")
+            renamePage(pageId, title).getOrThrow()
+            success(JSONObject())
+        }
+
+        "nav_state" -> {
+            val reader = E2eNavBridge.navState
+                ?: throw CommandFailure("not_ready", "E2eNavBridge not registered")
+            val state = withContext(Dispatchers.Main) { reader() }
+            success(state)
+        }
+
+        "open_page" -> {
+            ready()
+            val pageId = requireString(args, "page_id")
+            val pages = getMenuPages().getOrThrow()
+            if (pages.none { it.pageId == pageId }) {
+                throw CommandFailure("bad_args", "page_id $pageId not in getMenuPages")
+            }
+            val openFn = E2eNavBridge.openPage
+                ?: throw CommandFailure("not_ready", "E2eNavBridge openPage not registered")
+            withContext(Dispatchers.Main) { openFn(pageId) }
+            val readyArgs = JSONObject().put("page_id", pageId)
+            E2eActionRunner.awaitPageReady(readyArgs)
+            val blocks = getBlocksForPageOrdered(pageId).getOrThrow()
+            val state = withContext(Dispatchers.Main) { E2eNavBridge.navState?.invoke() ?: JSONObject() }
+            success(state.put("blocks", blocks.size))
+        }
+
+        "go_back" -> {
+            val reader = E2eNavBridge.navState
+                ?: throw CommandFailure("not_ready", "E2eNavBridge not registered")
+            val beforeState = withContext(Dispatchers.Main) { reader() }
+            val beforeRoute = beforeState.optString("route", "")
+            val beforeDepth = beforeState.optInt("depth", 0)
+            if (beforeDepth <= 1 || beforeRoute == "nav_page") {
+                throw CommandFailure("bad_args", "cannot go back from root route '$beforeRoute'")
+            }
+            val backFn = E2eNavBridge.goBack
+                ?: throw CommandFailure("not_ready", "E2eNavBridge goBack not registered")
+            withContext(Dispatchers.Main) { backFn() }
+            val deadline = System.currentTimeMillis() + 3000L
+            var currentState = beforeState
+            while (System.currentTimeMillis() < deadline) {
+                delay(20)
+                currentState = withContext(Dispatchers.Main) { reader() }
+                if (currentState.optString("route", "") != beforeRoute || currentState.optInt("depth", 0) < beforeDepth) {
+                    val res = success(currentState)
+                    return res
+                }
+            }
+            throw CommandFailure("timeout", "go_back failed to change destination from $beforeRoute")
+        }
+
+        "await_pages" -> {
+            ready()
+            val presentArr = args.optJSONArray("present") ?: JSONArray()
+            val absentArr = args.optJSONArray("absent") ?: JSONArray()
+            val presentTitles = mutableListOf<String>()
+            for (i in 0 until presentArr.length()) presentTitles.add(presentArr.getString(i))
+            val absentTitles = mutableListOf<String>()
+            for (i in 0 until absentArr.length()) absentTitles.add(absentArr.getString(i))
+
+            val budgetMs = args.optLong("timeout_ms", 6000L)
+            val deadline = System.currentTimeMillis() + budgetMs
+            var lastSeenTitles = emptyList<String>()
+            while (System.currentTimeMillis() < deadline) {
+                val menuPages = getMenuPages().getOrThrow()
+                lastSeenTitles = menuPages.map { it.title }
+                val hasAllPresent = presentTitles.all { pt -> menuPages.any { it.title == pt } }
+                val hasNoAbsent = absentTitles.all { at -> menuPages.none { it.title == at } }
+                if (hasAllPresent && hasNoAbsent) {
+                    val res = success(JSONObject().put("pages", JSONArray(lastSeenTitles)))
+                    return res
+                }
+                delay(20)
+            }
+            throw CommandFailure("timeout", "await_pages timed out. Present wanted $presentTitles, absent wanted none of $absentTitles. Last seen titles: $lastSeenTitles")
         }
 
         "pages" -> {
@@ -172,6 +274,7 @@ class E2eReceiver : BroadcastReceiver() {
         }
 
         else -> throw CommandFailure("unknown_cmd", "no such command: $cmd")
+        }
     }
 
     private suspend fun ready() {
@@ -275,6 +378,12 @@ class E2eReceiver : BroadcastReceiver() {
             "kv",
             "enter_lonewolf",
             "outbox",
+            "create_page",
+            "rename_page",
+            "nav_state",
+            "open_page",
+            "go_back",
+            "await_pages",
         )
 
         /** Commands that answer asynchronously; see onReceive. */
@@ -284,6 +393,9 @@ class E2eReceiver : BroadcastReceiver() {
             "await_block_text",
             "editor_state",
             "focus_block",
+            "open_page",
+            "go_back",
+            "await_pages",
         )
     }
 }

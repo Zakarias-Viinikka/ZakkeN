@@ -4,7 +4,7 @@ use db_wrapper::android_mascot::LiveForever;
 use my_yrs_lib::doc_from_snapshot;
 use protocol::serialization::Convert;
 use server_errors::ServErr;
-use server_protocol::Block;
+use server_protocol::{Block, ExportZip, ListExportZipsReply};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -42,12 +42,7 @@ pub fn export_all_pages(db: &LiveForever) -> Vec<u8> {
     let date_str = chrono::Local::now().format("%Y_%m_%d").to_string();
     let filename = format!("zakken_export_{date_str}.zip");
 
-    let downloads_dir = match std::env::var("HOME") {
-        Ok(home) => PathBuf::from(home).join("Downloads"),
-        Err(_) => PathBuf::from("."),
-    };
-
-    let target_path = downloads_dir.join(&filename);
+    let target_path = downloads_dir().join(&filename);
     if let Err(e) = std::fs::copy(ZIP_PATH, &target_path) {
         return err_bytes(ServErr::BadCode(format!(
             "couldn't copy zip to {}: {e}",
@@ -98,6 +93,16 @@ fn get_blocks_for_page(db: &LiveForever, page_id: &str) -> Result<Vec<Block>, Se
     )
     .map_err(|e| ServErr::BadCode(format!("failed to decode yrs doc for {page_id}: {e:?}")))?;
 
+    let is_main_menu_page = match stored.is_main_menu_page.as_str() {
+        "true" => true,
+        "false" => false,
+        other => {
+            return Err(ServErr::BadCode(format!(
+                "page {page_id} has is_main_menu_page '{other}', expected true or false"
+            )))
+        }
+    };
+
     let yrs_blocks = Arc::new(boss)
         .get_entire_page()
         .map_err(|e| ServErr::BadCode(format!("failed to read blocks for {page_id}: {e:?}")))?;
@@ -110,6 +115,7 @@ fn get_blocks_for_page(db: &LiveForever, page_id: &str) -> Result<Vec<Block>, Se
             content: b.text,
             metadata: b.metadata,
             frac_index: i as i32,
+            is_main_menu_page,
         })
         .collect();
 
@@ -140,4 +146,61 @@ fn clear_existing_import_folder() -> std::io::Result<()> {
     }
     std::fs::create_dir_all(path)?;
     Ok(())
+}
+
+/// The folder exports are written to and imports are picked from:
+/// `$HOME/Downloads`, or the working directory when HOME is unset. One
+/// place, so the lister and the writer can't disagree about it.
+fn downloads_dir() -> PathBuf {
+    match std::env::var("HOME") {
+        Ok(home) => PathBuf::from(home).join("Downloads"),
+        Err(_) => PathBuf::from("."),
+    }
+}
+
+const EXPORT_ZIP_PREFIX: &str = "zakken_export_";
+
+/// Entry point for `Request::ListExportZips`. Reads a folder, not the db,
+/// so it needs no db access. A missing downloads folder is an empty list,
+/// not an error: it just means nothing has been exported yet.
+pub fn list_export_zips() -> Vec<u8> {
+    let result: Result<ListExportZipsReply, ServErr> = (|| {
+        let dir = downloads_dir();
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(ListExportZipsReply { zips: Vec::new() });
+            }
+            Err(e) => {
+                return Err(ServErr::BadCode(format!(
+                    "couldn't read {}: {e}",
+                    dir.display()
+                )));
+            }
+        };
+
+        let mut zips = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|e| {
+                ServErr::BadCode(format!("couldn't read an entry in {}: {e}", dir.display()))
+            })?;
+            let path = entry.path();
+            let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !file_name.starts_with(EXPORT_ZIP_PREFIX) || !file_name.ends_with(".zip") {
+                continue;
+            }
+            if !path.is_file() {
+                continue;
+            }
+            zips.push(ExportZip {
+                file_name: file_name.to_string(),
+                path: path.to_string_lossy().into_owned(),
+            });
+        }
+        zips.sort_by(|a, b| b.file_name.cmp(&a.file_name));
+        Ok(ListExportZipsReply { zips })
+    })();
+    result.to_payload()
 }

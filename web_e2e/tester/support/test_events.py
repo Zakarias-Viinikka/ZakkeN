@@ -26,3 +26,21 @@ def reset_to_version_0(page) -> None:
     reloads. The reload runs the migration chain, so the db lands on the
     current version with those three pages converted."""
     page.evaluate("window.dispatchEvent(new CustomEvent('reset_to_version_0'))")
+
+
+def wipe_server_and_adopt_me(page) -> None:
+    """Pushes this client's whole dataset up onto a wiped server: every
+    page as a CreateNewPage letter, plus a DisablePage letter for each
+    disabled one. Does not reload, so the caller decides when the
+    bootstrap pull starts."""
+    page.evaluate(
+        "window.dispatchEvent(new CustomEvent('wipe_server_and_adopt_me'))"
+    )
+
+
+def set_delayed_connected(page) -> None:
+    """Makes the app reach `Connected` 500ms after login finishes, instead of
+    before the reconnect handler runs. Stored in localStorage, so it survives
+    the reload a test does; the app reads the key in
+    main_for_login_and_registration.rs."""
+    page.evaluate("localStorage.setItem('repro_delayed_connected', 'true')")

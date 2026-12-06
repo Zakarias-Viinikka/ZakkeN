@@ -123,13 +123,20 @@ async fn start_over_fresh_guard(router: &RouterHandle, open: OpenPages) -> Resul
     use std::sync::atomic::Ordering;
 
     if START_OVER_FRESH_ATTEMPTED.load(Ordering::Relaxed) {
+        leptos::logging::log!("bootstrap skipped: already attempted this page session");
         return Ok(());
     }
     if !super::sync_may_run() {
         // Gated: don't burn the flag, try again next reconnect.
+        leptos::logging::log!(
+            "bootstrap skipped: sync_may_run false, state {:?}",
+            crate::plexget_conn_state_untracked()
+        );
         return Ok(());
     }
-    if local_db_has_pages().await? {
+    let has_pages = local_db_has_pages().await?;
+    leptos::logging::log!("bootstrap check: local_db_has_pages = {has_pages}");
+    if has_pages {
         // Already have data on this page session; nothing to do.
         START_OVER_FRESH_ATTEMPTED.store(true, Ordering::Relaxed);
         return Ok(());

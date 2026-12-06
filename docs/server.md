@@ -20,7 +20,26 @@ tbl_unsent_love_letters, tbl_socket_testing_table. The pages, logs and
 key_value_storage tables are not here. db_core depends on
 client_table_blueprints and uses its tbl_pages, tbl_logs and
 tbl_key_value_storage, so client and server agree on those by
-construction. schema/migration/ exists and is empty on purpose.
+construction.
+
+schema/migration/ holds the server's own schema migrations, built
+2026-12-05 by mirroring the web client's system. schema_versions.rs lists
+the versions (currently Version0 and Version1), schemas/ has one module
+per version describing every table, and current.rs picks the newest.
+helpers.rs creates a version's tables from scratch;
+update_from_old_schema.rs walks one version forward at a time;
+db_actions_for_schema_version_table.rs reads and writes a single-row
+schema_version table. main_for_bringing_the_db_to_the_newest_schema_version.rs
+is the entry point: a db with no pages table is created at the current
+version, anything else is read from its stored version and walked
+forward.
+
+Version1 exists because pages.page_status (a yrs blob) became
+page_is_disabled (text). Its update writes 'false' into every existing
+row rather than decoding each blob, so pages that were disabled under the
+old layout come back enabled. That was a deliberate trade. test.rs
+migrates a seeded version0 db and asserts every table matches a fresh
+one.
 
 Operations live beside schema, one file per concern: user_registration.rs,
 operations_love_letters.rs, operations_pages.rs, operations_logs.rs,
@@ -41,9 +60,9 @@ The server's own Message, Response, Request and payload structs. Not
 z_db's - that one belongs to the browser. lib.rs is pure re-exports.
 
 Requests: Register, Login, SendLoveLetter, GetAllYrsPages, Ack,
-GetMyUnsentLetters, WipeDataset, GetCurrentDrift, Export, and the four
-reconcile reads GetPageFingerprints, GetPagesByIds, GetReconcileVersion
-and ReconcileLetters.
+GetMyUnsentLetters, WipeDataset, GetCurrentDrift, Export, ImportPages,
+ListExportZips, and the four reconcile reads GetPageFingerprints,
+GetPagesByIds, GetReconcileVersion and ReconcileLetters.
 
 Responses: a Reply carrying message_id, request and payload; a
 LoveLetterFromServer carrying one letter plus the drift version the
@@ -52,9 +71,12 @@ reason, sent just before the server closes that socket.
 
 Message carries an optional drift_version alongside the id, request and
 payload. The executor checks it on every request except Register, Login,
-GetCurrentDrift, the four reconcile requests, and the socket's own
-internal pulls. None means the client has not learned the version yet
-and is only legal on those exempt requests.
+GetCurrentDrift, the four reconcile requests, ImportPages,
+ListExportZips, WipeDataset and the socket's own internal pulls. Wipe is
+exempt because the client that wants to adopt itself onto the server is
+stale by definition, and the wipe mints a new version itself. None means
+the client has not learned the version yet and is only legal on those
+exempt requests.
 
 Every reply payload is bincode-encoded Result<T, ServErr>, so success
 and failure are distinguishable on the wire. ServErr is the server's
@@ -91,14 +113,16 @@ The shared state is Arc<Mutex<LiveForever>>, passed straight to the
 queue executor, with no wrapper struct. main.rs is wiring: it opens the
 log channel, builds the telephone, makes the two queue channels, starts
 the executor, and serves the axum route /ws on port 3000. setup.rs opens
-the db, creates every table it needs if missing, and bumps the session
-id. allowed_requests/ dispatches on Request, one file per request.
+the db, brings it to the newest schema version, and bumps the session id.
+allowed_requests/ dispatches on Request, one file per request.
 logging.rs holds the log helpers, and the executor drains the log
 channel and writes the rows.
 
-Startup creates and seeds: socket_testing_table, registered_users,
-love_letters_from_clients, unsent_love_letters, pages, logs,
-key_value_storage, drift_version and the reconcile version.
+Startup used to create each table if missing, which silently did nothing
+for a table that already existed. That is why a db created before the
+page_status rename kept failing inserts with "no column named
+page_is_disabled". The per-table create helpers are gone; the migration
+chain owns every table shape now.
 
 ## Register, login, and who may talk
 
@@ -188,16 +212,23 @@ sends Request::Export (no payload) and the server does the folder work
 with the files it already has. Dispatched to
 allowed_requests/exp_and_import.rs::export_all_pages.
 
-Server side (2026-12-01: the whole path is built): clears export_temp/
-and export_temp.zip relative to the server's launch dir, reads every page
-through operations_pages::get_all_pages, unpacks each page's blob with
-get_blocks_for_page, and writes export_temp/<page_id>.json as a JSON array
-of { block_id, content, metadata, frac_index }. frac_index is the block's
-position in the decoded order. It then zips the folder, copies the zip into
-~/Downloads as zakken_export_<date>.zip, and deletes both temporaries.
+Server side: clears export_temp/ and export_temp.zip relative to the
+server's launch dir, reads every enabled page through
+operations_pages::get_all_enabled_pages, unpacks each page's blob with
+get_blocks_for_page, and writes export_temp/<page_id>.json as a JSON
+array of { block_id, content, metadata, frac_index, is_main_menu_page }.
+frac_index is the block's position in the decoded order. It then zips the
+folder, copies the zip into ~/Downloads (or the working directory when
+HOME is unset) as zakken_export_<date>.zip, and deletes both temporaries.
 
-Two gaps remain, both in the file format rather than the plumbing:
-disabled pages are exported instead of skipped, and is_main_menu_page is
-not written at all, so import cannot restore which pages belong on the
-menu. Android's local import/export does both correctly; see
+Disabled pages are skipped. "Enabled" means the page_is_disabled column
+reads "false" - the column's name says deleted, not disabled.
+
+ListExportZips reads that same folder and returns each
+zakken_export_*.zip as a file name plus the server's path, so a browser
+that cannot see the folder can still offer the files. A missing folder is
+an empty list, not an error.
+
+Import is the other half: ImportPages reads a zip by path, a batch of
+pages at a time. The full flow, and what it still gets wrong, is in
 `docs/import_export_plan.md`.

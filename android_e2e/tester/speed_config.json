@@ -1,14 +1,6 @@
 {
-    "test_000_hard_rules_and_capabilities": 0.3,
-    "test_001_lifecycle": 0.3,
-    "test_002_receive_seeded_pages": 0.3,
-    "test_003_push_to_connected_android": 0.3,
-    "test_004_wipe_reset_register": 0.3,
-    "test_005_live_android_sees_a_wipe": 0.3,
-    "test_006_state_dump_conformance": 0.3,
-    "test_007_enter_lonewolf": 0.3,
-    "test_008_fresh_client_no_lonewolf": 0.3,
-    "test_009_popup_once": 0.3,
-    "test_010_deferred_uses_missing_hooks": 0.3,
-    "test_011_storm": 0.3
+    "test_000_smoke": 0.3,
+    "test_001_sync": 0.3,
+    "test_002_bus_and_nav": 0.3,
+    "test_003_typing": 0.3
 }

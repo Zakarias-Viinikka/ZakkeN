@@ -26,7 +26,33 @@ class MainActivity : ComponentActivity() {
             ZndroidTheme {
                 MainContainer {
                     val navController = rememberNavController()
-                    
+                    androidx.compose.runtime.DisposableEffect(navController) {
+                        val open: (String) -> Unit = { pageId ->
+                            navController.navigate("view_page/$pageId")
+                        }
+                        val back: () -> Unit = {
+                            navController.popBackStack()
+                        }
+                        val stateReader = {
+                            val entry = navController.currentBackStackEntry
+                            val route = entry?.destination?.route ?: ""
+                            val pageId = entry?.arguments?.getString("pageId")
+                            val depth = navController.currentBackStack.value.size
+                            org.json.JSONObject()
+                                .put("route", route)
+                                .put("page_id", if (pageId != null) pageId else org.json.JSONObject.NULL)
+                                .put("depth", depth)
+                        }
+                        if (BuildConfig.DEBUG) {
+                            E2eNavBridge.attach(open, back, stateReader)
+                        }
+                        onDispose {
+                            if (BuildConfig.DEBUG) {
+                                E2eNavBridge.detach()
+                            }
+                        }
+                    }
+
                     NavHost(
                         navController = navController,
                         startDestination = "nav_page",

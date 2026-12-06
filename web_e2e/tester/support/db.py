@@ -46,3 +46,41 @@ def wait_until_server_has_pages(count: int, timeout_secs: float = None) -> None:
         time.sleep(0.2)
     rows = query("SELECT page_id FROM pages")
     raise AssertionError(f"server pages count is {len(rows)}, wanted {count}")
+
+def wait_until_server_page_is_disabled(page_id: str, timeout_secs: float = None) -> None:
+    """Polls until the server's row for `page_id` reads page_is_disabled
+    'true'. The client sends the disable as a love letter, so the row only
+    flips after the batch reaches the server."""
+    if timeout_secs is None:
+        from support.timeouts import secs as default_secs
+        timeout_secs = default_secs()
+    import time
+    deadline = time.time() + timeout_secs
+    seen = "missing"
+    while time.time() < deadline:
+        rows = query("SELECT page_is_disabled FROM pages WHERE page_id = ?", (page_id,))
+        if rows:
+            seen = rows[0][0]
+            if seen == "true":
+                return
+        time.sleep(0.1)
+    raise AssertionError(
+        f"server still has page_is_disabled = {seen!r} for {page_id}, wanted 'true'"
+    )
+
+def e2e_server_downloads() -> str:
+    """The test server's own Downloads folder. The orchestrator starts the
+    server with HOME=/tmp/zakken_e2e_home, so exports land here instead of
+    the human's real folder. Named without a `test_` prefix so pytest does
+    not collect it as a test."""
+    return "/tmp/zakken_e2e_home/Downloads"
+
+
+def list_export_zips_in_test_home() -> list[str]:
+    import os
+    folder = e2e_server_downloads()
+    if not os.path.isdir(folder):
+        return []
+    return sorted(
+        name for name in os.listdir(folder) if name.startswith("zakken_export_")
+    )

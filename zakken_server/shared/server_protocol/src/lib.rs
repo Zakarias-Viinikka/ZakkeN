@@ -14,9 +14,9 @@ pub use request::{
     RegisterPayload, Request, SendLoveLetterPayload, WipeDatasetPayload,
 };
 pub use responses::{
-    Block, GetAllYrsPagesPayload, GetMyUnsentLettersPayload, GetPageFingerprintsPayload,
-    GetReconcileVersionPayload, ImportPagesReply, ImportedPage, PageFingerprint, PageRow,
-    UnsentLetter,
+    Block, ExportZip, GetAllYrsPagesPayload, GetMyUnsentLettersPayload, GetPageFingerprintsPayload,
+    GetReconcileVersionPayload, ImportPagesReply, ImportedPage, ListExportZipsReply,
+    PageFingerprint, PageRow, UnsentLetter,
 };
 pub mod login_reply;
 pub use login_reply::LoginReply;

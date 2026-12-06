@@ -77,7 +77,9 @@ fn refuse_if_the_client_is_on_a_stale_drift_version(
     // Exempt: register/login/get-current are how a client learns the
     // version. GetPageFingerprints and GetPagesByIds are reads a stale
     // client needs to run reconcile. ReconcileLetters checks its own
-    // claimed target version inside the handler.
+    // claimed target version inside the handler. WipeDataset is exempt
+    // because the client that wants to adopt itself onto the server is
+    // stale by definition, and the wipe mints a new version itself.
     if matches!(
         msg_request,
         Request::Register
@@ -88,6 +90,8 @@ fn refuse_if_the_client_is_on_a_stale_drift_version(
             | Request::ReconcileLetters
             | Request::GetReconcileVersion
             | Request::ImportPages
+            | Request::ListExportZips
+            | Request::WipeDataset
     ) {
         return None;
     }
@@ -222,6 +226,7 @@ pub async fn do_request(
             exp_and_import::export_all_pages(&db_wrapper)
         }
         Request::ImportPages => import_pages::import_pages(msg_content),
+        Request::ListExportZips => exp_and_import::list_export_zips(),
     }
 }
 

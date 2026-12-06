@@ -42,6 +42,10 @@ pub enum Request {
     /// archive, starting after `after_page_id`. Paginated so the client
     /// never holds the whole import in memory.
     ImportPages,
+    /// client -> server: which export zips are in the server's downloads
+    /// folder. The browser can't see that folder, so the server names the
+    /// files and the paths, and the client picks one by name.
+    ListExportZips,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

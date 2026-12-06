@@ -15,6 +15,7 @@ CRASH_MARKERS = (
     "panicked",
     "UnsatisfiedLink",
     "DB init failed",
+    "ANR in z.zndroid",
 )
 
 # `I/GlobalPopup: message` or `E/GlobalPopup: message` in threadtime format.

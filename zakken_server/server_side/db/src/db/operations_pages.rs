@@ -2,8 +2,7 @@ use client_table_blueprints::tbl_pages;
 use db_wrapper::android_mascot::LiveForever;
 use protocol::error::DbError;
 use protocol::payload::{
-    ColumnValue, CreateTableIn, EditColInRowWhereIn, GetDataIn, InsertDataIn, SelectArgument,
-    SelectArguments,
+    ColumnValue, EditColInRowWhereIn, GetDataIn, InsertDataIn, SelectArgument, SelectArguments,
 };
 use protocol::row_col::Col;
 use protocol::schema_helper::DestructDbReturnCol;
@@ -16,17 +15,6 @@ pub struct StoredPage {
     pub is_main_menu_page: String,
 }
 
-pub fn create_table_if_not_exist(liver: &LiveForever) -> Result<(), DbError> {
-    let list = liver.list_tables()?;
-    if list.table_names.iter().any(|t| t == tbl_pages::TABLE_NAME) {
-        return Ok(());
-    }
-
-    liver.create_table(CreateTableIn {
-        table_name: tbl_pages::TABLE_NAME.to_string(),
-        columns: tbl_pages::new_table_pages(),
-    })
-}
 
 pub fn page_exists(liver: &LiveForever, page_id: &str) -> Result<bool, DbError> {
     let out = liver.get_data(GetDataIn {

@@ -23,6 +23,15 @@ pub enum ConnectionStatus {
     Lonewolf,
 }
 
+/// The color scheme, as decided by the human. Do not "fix" it:
+///
+/// - Connected                 -> green
+/// - Lonewolf (online)         -> purple
+/// - LonewolfAndOffline        -> blue
+/// - Offline                   -> grey
+/// - Connecting                -> no color of its own; it carries the
+///                                previous color forward (that's why the
+///                                variant holds one).
 pub fn get_conn_color(cs: ConnectionStatus) -> &'static str {
     match cs {
         ConnectionStatus::Offline => "#808080",
@@ -31,7 +40,7 @@ pub fn get_conn_color(cs: ConnectionStatus) -> &'static str {
         ConnectionStatus::FailedToConnect => "#2255cc",
         ConnectionStatus::Connected => "#227722",
         ConnectionStatus::TwoTabs => "#444",
-        ConnectionStatus::Lonewolf => "#2255cc",
+        ConnectionStatus::Lonewolf => "#800080",
         ConnectionStatus::LonewolfAndOffline => "#2255cc",
     }
 }

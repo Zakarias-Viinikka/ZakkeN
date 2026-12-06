@@ -2,27 +2,13 @@ use client_table_blueprints::tbl_key_value_storage;
 use db_wrapper::android_mascot::LiveForever;
 use protocol::error::DbError;
 use protocol::payload::{
-    CreateTableIn, DeleteRowWhereIn, GetDataIn, InsertDataIn, SelectArgument, SelectArguments,
+    DeleteRowWhereIn, GetDataIn, InsertDataIn, SelectArgument, SelectArguments,
 };
 use protocol::schema_helper::DestructDbReturnCol;
 
 const SESSION_KEY: &str = "session_id";
 const RECONCILE_VERSION_KEY: &str = "reconcile_version";
 
-pub fn create_table_if_not_exist(liver: &LiveForever) -> Result<(), DbError> {
-    let list = liver.list_tables()?;
-    if !list
-        .table_names
-        .iter()
-        .any(|t| t == tbl_key_value_storage::TABLE_NAME)
-    {
-        liver.create_table(CreateTableIn {
-            table_name: tbl_key_value_storage::TABLE_NAME.to_string(),
-            columns: tbl_key_value_storage::new_table_key_value_storage(),
-        })?;
-    }
-    Ok(())
-}
 
 /// Read a value by key. None if the key has never been set.
 pub fn get_value(liver: &LiveForever, key: &str) -> Result<Option<String>, DbError> {

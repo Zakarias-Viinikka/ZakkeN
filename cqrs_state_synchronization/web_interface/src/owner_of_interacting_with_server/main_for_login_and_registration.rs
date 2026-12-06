@@ -179,3 +179,4 @@ async fn clear_user_id() -> Result<(), String> {
     cached_ids::USER_ID.set(None);
     Ok(())
 }
+

@@ -2,8 +2,7 @@ use client_table_blueprints::tbl_key_value_storage;
 use db_wrapper::android_mascot::LiveForever;
 use protocol::error::DbError;
 use protocol::payload::{
-    ColumnValue, CreateTableIn, DeleteRowWhereIn, GetDataIn, InsertDataIn, SelectArgument,
-    SelectArguments,
+    ColumnValue, DeleteRowWhereIn, GetDataIn, InsertDataIn, SelectArgument, SelectArguments,
 };
 use protocol::row_col::Col;
 use protocol::schema_helper::DestructDbReturnCol;
@@ -21,20 +20,6 @@ pub struct DriftVersion {
     pub drift_solution: Option<DriftSolution>,
 }
 
-pub fn create_table_if_not_exist(liver: &LiveForever) -> Result<(), DbError> {
-    let list = liver.list_tables()?;
-    if !list
-        .table_names
-        .iter()
-        .any(|t| t == tbl_drift_version::TABLE_NAME)
-    {
-        liver.create_table(CreateTableIn {
-            table_name: tbl_drift_version::TABLE_NAME.to_string(),
-            columns: tbl_drift_version::new_table_drift_version(),
-        })?;
-    }
-    Ok(())
-}
 
 /// Read the current (version, reason) pair, or None if none has been minted.
 pub fn get_current(liver: &LiveForever) -> Result<Option<DriftVersion>, DbError> {

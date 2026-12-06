@@ -12,8 +12,6 @@ def playwright_instance():
 @pytest.fixture(scope="session")
 def browser(playwright_instance):
     headless = os.environ.get("HEADLESS", "0") == "1"
-    # No --start-maximized: a maximized window ignores position, so the
-    # layout step cannot put it on the right half.
     b = playwright_instance.chromium.launch(headless=headless)
     yield b
     b.close()
@@ -21,8 +19,6 @@ def browser(playwright_instance):
 
 @pytest.fixture(scope="session", autouse=True)
 def _lay_out_the_windows(web_app):
-    """Emulator on the left (the orchestrator does that before pytest), web
-    client on the right (done here, because the browser only exists now)."""
     if os.environ.get("HEADLESS", "0") != "1":
         from support import screen_layout
         screen_layout.put_the_browser_on_the_right(web_app)
@@ -42,8 +38,6 @@ def page(browser):
         pg.js_errors.append(str(e))
     pg.on("pageerror", on_pageerror)
     def on_console(message):
-        # The page logs a wall of info lines that bury a failure. Errors and
-        # warnings are the ones that mean something; the rest is noise.
         if message.type in ("error", "warning"):
             print(f"### CONSOLE {message.type}: {message.text}")
 
@@ -72,8 +66,6 @@ def web_app_url():
 
 @pytest.fixture(scope="session")
 def web_app(page, web_app_url):
-    """The page, ready to run tests against. Lands on
-    /custom_port_setting_page, sets the server port, navigates to /."""
     from playwright.sync_api import expect
     from support.timeouts import ms
     page.set_default_timeout(ms())
@@ -96,8 +88,7 @@ def _speed_multiplier(request):
 @pytest.fixture(scope="session")
 def android(web_app):
     """The Android app, one per session, against the same server the web
-    client uses. Built here rather than at module scope so the capability
-    probe can cache the command set on the object."""
+    client uses."""
     from support.android.app import AndroidApp
 
     app = AndroidApp(int(os.environ["SERVER_PORT"]))
@@ -105,12 +96,16 @@ def android(web_app):
     app.stop()
 
 
+@pytest.fixture(scope="module")
+def clean_world(web_app, android):
+    """Module-scoped fixture clean_world that calls reset_world once."""
+    from support import world
+    world.reset_world(web_app, android)
+    yield android
+
+
 @pytest.fixture(autouse=True)
 def _android_crash_check(request):
-    """Fails a test that used the app if a crash marker appeared during it,
-    and saves a screenshot + ui dump + logcat when the test itself failed.
-    Does not stop the app: reset_world() owns that ordering, because a
-    running client must be stopped before the server is wiped."""
     if "android" not in request.fixturenames:
         yield
         return
@@ -118,10 +113,6 @@ def _android_crash_check(request):
 
     crashes_before = set(logcat.crash_lines())
     yield
-    # No `except` around the yield: pytest does not throw the test's failure
-    # into a generator fixture, so a handler here would never run and the
-    # screenshot it saved would never be written. The artifact half lives in
-    # pytest_runtest_makereport, which does see the exception.
     new_crashes = [line for line in logcat.crash_lines() if line not in crashes_before]
     if new_crashes:
         raise AssertionError(
@@ -131,10 +122,6 @@ def _android_crash_check(request):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_makereport(item, call):
-    """Build the report at the moment of failure: the device still holds the
-    state that caused it, and the teardown after this would either change
-    that state or replace the exception with its own. A test that never
-    touched the app gets the reason alone, which is all there is."""
     if call.excinfo is None:
         return
     try:

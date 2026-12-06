@@ -9,7 +9,8 @@
 
 use protocol::serialization::Convert;
 use server_protocol::{
-    GetAllYrsPagesPayload, GetPageFingerprintsPayload, GetReconcileVersionPayload, ServErr,
+    GetAllYrsPagesPayload, GetPageFingerprintsPayload, GetReconcileVersionPayload, LoginReply,
+    ServErr,
 };
 use shared_internals::ClientCommand;
 
@@ -42,6 +43,15 @@ pub async fn send_reconcile_letters(
     })
     .await?;
     decode_reply::<()>(&bytes)
+}
+
+/// Delete every page and letter on the server, and hand back the drift
+/// version the wipe minted. A client that wants the server to adopt it
+/// sends its own pages under that version.
+pub async fn wipe_dataset_and_get_new_drift_version() -> Result<String, ServErr> {
+    let bytes = router_handle::send(ClientCommand::WipeDataset).await?;
+    let reply: LoginReply = decode_reply::<LoginReply>(&bytes)?;
+    Ok(reply.drift_version)
 }
 
 /// Decode a `Result<T, ServErr>` bincode blob into its inner Result.

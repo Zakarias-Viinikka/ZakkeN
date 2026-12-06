@@ -53,7 +53,7 @@ static CONN_STATE: LazyLock<ArcRwSignal<ConnState>> =
 
 /// Current state. Subscribes.
 pub fn plexget_conn_state() -> ConnState {
-    CONN_STATE.get_untracked()
+    CONN_STATE.get()
 }
 
 /// Current state without subscribing. For non-reactive code that just

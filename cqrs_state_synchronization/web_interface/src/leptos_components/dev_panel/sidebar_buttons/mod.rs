@@ -6,6 +6,7 @@ pub mod reconcile_button;
 pub mod reset_everything;
 pub mod wipe_self_and_adopt_server;
 pub mod wipe_server;
+pub mod wipe_server_and_adopt_me;
 
 pub use delete_everything::DeleteEverythingButton;
 pub use deliberate_lonewolf_button::DeliberateLonewolfButton;
@@ -15,6 +16,7 @@ pub use reconcile_button::ReconcileButton;
 pub use reset_everything::ResetEverythingButton;
 pub use wipe_self_and_adopt_server::WipeSelfAndAdoptServerButton;
 pub use wipe_server::WipeServerButton;
+pub use wipe_server_and_adopt_me::WipeServerAndAdoptMeButton;
 
 use leptos::logging::log;
 

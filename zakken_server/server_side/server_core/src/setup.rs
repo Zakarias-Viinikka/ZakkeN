@@ -1,21 +1,19 @@
 use crate::logging::log;
 use db_core::{
-    db::{
-        operations_key_value, operations_logs, operations_love_letters, operations_pages,
-        user_registration,
-    },
+    db::schema::migration::main_for_bringing_the_db_to_the_newest_schema_version::bring_the_db_to_the_newest_schema_version,
     personal_db_wrapper,
 };
 use db_wrapper::android_mascot::LiveForever;
 use std::sync::{Arc, Mutex};
 
-/// Open the db and create every table the server needs, if missing.
+/// Open the db and bring every table to the newest schema version.
 ///
-/// Returns None (after logging) if the db can't be opened or any table can't be
-/// created. Both are fatal: a server missing a table starts, answers requests,
-/// and fails the first one that touches the missing table, which looks like a
-/// client bug rather than a failed start. `main` exits non-zero on None so the
-/// e2e orchestrator sees a failed start instead of a clean shutdown.
+/// Returns None (after logging) if the db can't be opened or the schema
+/// can't be brought up to date. Both are fatal: a server with a wrong
+/// schema starts, answers requests, and fails the first one that touches
+/// the table, which looks like a client bug rather than a failed start.
+/// `main` exits non-zero on None so the e2e orchestrator sees a failed
+/// start instead of a clean shutdown.
 pub fn setup_db() -> Option<Arc<Mutex<LiveForever>>> {
     let liver = match personal_db_wrapper::new_liver() {
         Ok(l) => l,
@@ -24,37 +22,8 @@ pub fn setup_db() -> Option<Arc<Mutex<LiveForever>>> {
             return None;
         }
     };
-    if let Err(e) = user_registration::create_table_if_not_exist(&liver) {
-        log(
-            "server",
-            format!("failed to create registered_users: {e:?}"),
-        );
-        return None;
-    }
-    if let Err(e) = operations_love_letters::create_tables_if_not_exist(&liver) {
-        log(
-            "server",
-            format!("failed to create love letter tables: {e:?}"),
-        );
-        return None;
-    }
-    if let Err(e) = operations_pages::create_table_if_not_exist(&liver) {
-        log("server", format!("failed to create pages: {e:?}"));
-        return None;
-    }
-    if let Err(e) = operations_logs::create_table_if_not_exist(&liver) {
-        log("server", format!("failed to create logs: {e:?}"));
-        return None;
-    }
-    if let Err(e) = operations_key_value::create_table_if_not_exist(&liver) {
-        log(
-            "server",
-            format!("failed to create key_value_storage: {e:?}"),
-        );
-        return None;
-    }
-    if let Err(e) = db_core::db::db_actions_for_drift::create_table_if_not_exist(&liver) {
-        log("server", format!("failed to create drift_version: {e:?}"));
+    if let Err(e) = bring_the_db_to_the_newest_schema_version(&liver) {
+        log("server", format!("failed to bring the db to the newest schema version: {e:?}"));
         return None;
     }
     match db_core::db::db_actions_for_drift::ensure_minted(&liver) {

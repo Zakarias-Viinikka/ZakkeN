@@ -24,3 +24,4 @@ A list of open items. Each entry is one or two sentences and a path to the doc t
 - **Migration tests need real rows.** Current tests only exercise empty tables.
 - **headless pytests broken (i think that's the right word? the one where i cant see the tests being ran)
 - **yrs might be using it's own frac stuff instead of the library. not sure if it's a wrapper or reimplementing logic
+- **test for import/export
