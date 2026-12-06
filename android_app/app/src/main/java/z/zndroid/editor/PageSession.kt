@@ -18,6 +18,7 @@ import z.zndroid.complex_state.page_input_queue.CaretDestination
 import z.zndroid.complex_state.page_input_queue.focusAtEnd
 import z.zndroid.complex_state.page_input_queue.focusAtPos
 import z.zndroid.complex_state.page_input_queue.focusAtStart
+import z.zndroid.complex_state.page_input_queue.focusStay
 import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
 import z.zndroid.db.reads.BlockMirrorRow
 import java.util.UUID
@@ -224,12 +225,38 @@ class PageSession(
     }
 
     fun onBackspaceAtStart(rowIndex: Int) {
+        // Every return path must answer the in-flight item with exactly one caret
+        // destination, or the executor waits out STRUCTURAL_DESTINATION_TIMEOUT_MS
+        // (a one-second input freeze). Mirrors web's on_merge_with_above.rs.
+        //
+        // Decided: like web's on_delete_request, an empty body block directly under
+        // the title is deleted and the caret goes to the end of the title. The
+        // normal-block guard (a page always keeps one body block) lives here too,
+        // because the menu's onDeleteBlock is not on this path.
         val row = rows[rowIndex]
-        if (row.isTitle) return
+        if (row.isTitle) {
+            focusStay()
+            return
+        }
         val aboveIndex = rowIndex - 1
-        if (aboveIndex < 0) return
+        if (aboveIndex < 0) {
+            focusStay()
+            return
+        }
         val above = rows[aboveIndex]
-        if (above.isTitle) return
+        if (above.isTitle) {
+            // A non-empty block never merges into the title. An empty one is
+            // deleted unless it is the only body block.
+            if (row.textFieldValue.text.isEmpty() && rows.count { !it.isTitle } > 1) {
+                batcher.pushDelete(row.blockId)
+                rows.removeAt(rowIndex)
+                spawnGhost(row, above.blockId)
+                focusAtEnd(above.blockId)
+            } else {
+                focusStay()
+            }
+            return
+        }
 
         if (row.textFieldValue.text.isEmpty()) {
             val targetOffset = above.textFieldValue.text.length
@@ -306,11 +333,18 @@ class PageSession(
 
     fun onArrow(rowIndex: Int, goDown: Boolean): Boolean {
         if (goDown) {
-            val next = rows.getOrNull(rowIndex + 1) ?: return false
+            val next = rows.getOrNull(rowIndex + 1) ?: run {
+                // Same rule as onBackspaceAtStart: always answer the in-flight item.
+                focusStay()
+                return false
+            }
             focusAtStart(next.blockId)
             return true
         } else {
-            if (rowIndex <= 0) return false
+            if (rowIndex <= 0) {
+                focusStay()
+                return false
+            }
             val prev = rows[rowIndex - 1]
             focusAtEnd(prev.blockId)
             return true
@@ -391,9 +425,55 @@ class PageSession(
     /** True when nothing is queued and no flush is writing. */
     fun isIdle(): Boolean = !batcher.hasPending()
 
+    /**
+     * Asks ViewPage to rebuild this page from the db. This is the same
+     * [onFailure] the batcher fires after a failed save (ViewPage's
+     * `reloadToken++`), exposed for the sync path: a merge into [boss] that the
+     * db write then rejected leaves [boss] ahead of `pages.blobbed_page`, and the
+     * only way Android has to get a doc back in line with the db is a fresh
+     * session. [onFailure] bumps Compose state, so call this on Main.
+     */
+    fun requestRebuildFromDb() {
+        onFailure()
+    }
+
     suspend fun flush(): Result<Unit> = batcher.flush()
 
     fun flushAsync() = batcher.flushAsync()
+
+    /**
+     * True when this page's in-memory yrs doc is known to be ahead of
+     * `pages.blobbed_page`: a merge from the server landed in [boss] and the db
+     * write that should have stored it then failed, so the transaction rolled
+     * back and the doc did not. Queued edits were computed against the text that
+     * merge produced, so the reload path destroys this session without flushing.
+     *
+     * Set by the sync recovery in `sync/owner_of_interacting_with_server/ApplyLetter.kt`
+     * just before it asks ViewPage to rebuild. It stays false everywhere else, so
+     * a normal reload still flushes.
+     */
+    @Volatile
+    var docIsAheadOfTheDb: Boolean = false
+        private set
+
+    /** See [docIsAheadOfTheDb]. Call before [requestRebuildFromDb]. */
+    fun markTheDocAsAheadOfTheDb() {
+        docIsAheadOfTheDb = true
+        batcher.markTheDocAsAheadOfTheDb()
+    }
+
+    /**
+     * Destroy [boss] and [batcher] without writing anything still queued.
+     * See [docIsAheadOfTheDb]. Safe to call from Compose `onDispose`.
+     */
+    fun destroyWithoutFlushAsync(): Job = batcher.destroyWithoutFlushAsync {
+        runCatching { boss.destroy() }
+    }
+
+    /** Non-async [destroyWithoutFlushAsync]; awaits the batcher's teardown. */
+    suspend fun destroyWithoutFlush() {
+        destroyWithoutFlushAsync().join()
+    }
 
     /**
      * Asynchronously flush pending edits, destroy [boss], and destroy [batcher].

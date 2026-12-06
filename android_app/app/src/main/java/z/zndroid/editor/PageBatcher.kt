@@ -177,8 +177,51 @@ class PageBatcher(
         }
     }
 
+    /**
+     * Marks this batcher as closing, drops everything still queued, invokes
+     * [onDestroyed], and permanently destroys the batcher. No flush.
+     *
+     * Used when the in-memory yrs doc is known to be ahead of the db: a merge
+     * from the server landed in the doc and the db write that should have stored
+     * it failed, so the transaction rolled back and the doc did not. Whatever is
+     * queued was computed against the text that merge produced, so writing it
+     * would put edits into the db that no other client has. The queue is dropped
+     * and the page is rebuilt from the db instead.
+     */
+    fun destroyWithoutFlushAsync(onDestroyed: () -> Unit): Job {
+        closing = true
+        synchronized(debounceLock) {
+            debounceJob?.cancel()
+            debounceJob = null
+        }
+        return scope.launch {
+            try {
+                onDestroyed()
+            } finally {
+                destroy()
+            }
+        }
+    }
+
+    @Volatile
+    private var docIsAheadOfTheDb = false
+
+    /**
+     * Marks this page's in-memory yrs doc as ahead of the db. Every flush that
+     * starts after this drops what is queued instead of writing it, because those
+     * entries were computed against text the db does not hold. See
+     * [PageSession.docIsAheadOfTheDb].
+     */
+    fun markTheDocAsAheadOfTheDb() {
+        docIsAheadOfTheDb = true
+    }
+
     private suspend fun runOneFlush(): Result<Unit> = flushMutex.withLock {
         if (destroyed) return Result.success(Unit)
+        if (docIsAheadOfTheDb) {
+            synchronized(queueLock) { queue.clear() }
+            return Result.success(Unit)
+        }
         val batch: List<Entry> = synchronized(queueLock) {
             if (queue.isEmpty()) return Result.success(Unit)
             val b = queue.toList()

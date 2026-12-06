@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
@@ -47,8 +48,10 @@ import z.zndroid.complex_state.page_input_queue.EditorHandle
 import z.zndroid.complex_state.page_input_queue.EditorHandleToken
 import z.zndroid.complex_state.page_input_queue.KeyModifiers
 import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
+import z.zndroid.complex_state.page_input_queue.focusStay
 import z.zndroid.complex_state.page_input_queue.registerEditorHandle
 import z.zndroid.complex_state.page_input_queue.unregisterEditorHandleIfStillMine
+import z.zndroid.complex_state.plexgetEditingLockedFlow
 import z.zndroid.editor.BlockRow
 import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.PageSession
@@ -157,6 +160,10 @@ fun EditableBlock(
     // can remove only its own registration: the same block id can re-mount, and
     // a late dispose of a stale mount must not remove the newer one.
     var handleToken by remember(row.blockId) { mutableStateOf<EditorHandleToken?>(null) }
+
+    // True once this block's editor exists and its handle is registered. The
+    // reconcile trigger below waits on it, like web's `ready` signal.
+    var editorReady by remember(row.blockId) { mutableStateOf(false) }
 
     // Change events must be applied one at a time, in the order they arrived.
     //
@@ -276,6 +283,7 @@ fun EditableBlock(
                         },
                     )
                     handleToken = registerEditorHandle(row.blockId, handle)
+                    editorReady = true
                 }
             },
             onInput = { raw ->
@@ -333,6 +341,56 @@ fun EditableBlock(
     // Caret placement is likewise not done here. `PageSession`'s structural
     // methods end by pushing a caret destination at the queue, and the executor
     // places it once the target block's editor is ready.
+
+    // THE single guaranteed reconcile trigger. Android's equivalent of the Effect
+    // in web's markdown_conversion.rs: whenever the app's copy of this block's text
+    // differs from the last text the editor reported, ask the executor to
+    // reconcile. It watches the text itself (a snapshotFlow on the Compose state)
+    // instead of relying on each writer to remember a manual push, so split, merge,
+    // multi-line paste and remote merge are all covered, including any future
+    // writer. This does NOT push text into the editor: it only queues a
+    // reconcile item, and the executor applies the one-way rule (the editor wins
+    // when it has unreported text). `handleChanges` writes
+    // `lastTextReportedByEditor` BEFORE the app's copy, so the app's own echo of an
+    // editor change reads as equal here and does nothing. Gated on editorReady so
+    // an item is never queued for a handle that is not registered yet; the first
+    // emission after ready covers anything written before the editor was reachable.
+    // This supersedes the older note above about writers pushing reconcile items
+    // themselves; an extra push from such a writer is harmless (AlreadyInSync).
+    LaunchedEffect(row.blockId, editorReady) {
+        if (!editorReady) return@LaunchedEffect
+        snapshotFlow { row.textFieldValue.text }.collect { appText ->
+            if (appText != row.lastTextReportedByEditor.get()) {
+                val caller = plexgetPageInputQueueCallerHandle()
+                if (caller == null) {
+                    android.util.Log.e(
+                        "EditableBlock",
+                        "err_msg=page input queue is not initialized, so block " +
+                            "${row.blockId} was not reconciled, " +
+                            "method=reconcileTriggerEffect, " +
+                            "file=MainPages/ViewPage/EditableBlock.kt",
+                    )
+                } else {
+                    caller.pushReconcileBlockWithContent(row.blockId, 0)
+                }
+            }
+        }
+    }
+
+    // The ONE place this editor's editability is decided. While an incoming letter
+    // is being merged into the open page (the editing lock), the user must not be
+    // able to type. Android has no ghost blocks, so the lock is the whole
+    // condition. Keep it a single effect with a single setEditable call: two
+    // effects that each wrote it would race and the last to run would win
+    // regardless of the other (web keeps its ghost and lock in one Effect for the
+    // same reason). Gated on editorReady, like web's `ready`; the flow replays its
+    // current value, so a block that mounts while locked starts non-editable.
+    LaunchedEffect(row.blockId, editorReady) {
+        if (!editorReady) return@LaunchedEffect
+        plexgetEditingLockedFlow().collect { locked ->
+            Cm.setEditable(row.blockId, !locked)
+        }
+    }
 
     val measuredDp = if (webViewHeightDp > 0f) webViewHeightDp.dp else 44.dp
     Row(
@@ -464,6 +522,8 @@ private fun runStructuralIntent(session: PageSession, row: BlockRow, intent: Int
                 "run, method=runStructuralIntent, " +
                 "file=MainPages/ViewPage/EditableBlock.kt",
         )
+        // Still answer the in-flight item, or the executor stalls for the timeout.
+        focusStay()
         return
     }
     when (intent) {

@@ -1,9 +1,13 @@
 package z.zndroid.page_input_executor
 
 import android.util.Log
-import kotlinx.coroutines.delay
+import android.view.Choreographer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import z.zndroid.complex_state.page_input_queue.ItemOutcome
 import z.zndroid.complex_state.page_input_queue.getEditorHandleByEditorId
+import kotlin.coroutines.resume
 
 /**
  * Apply one pointerdown: the user touched a block. Sets `current_target` and, if
@@ -24,14 +28,32 @@ suspend fun applyUserPointedAtEditor(physicalEditorId: String): Pair<String?, It
         )
         return null to ItemOutcome.FailedAndQueuedInputShouldBeDropped
     }
-    // One frame, so the WebView's own touch focus and selection work finishes.
-    // Focusing before that interferes with the WebView's touch handling, and the
-    // selection is never touched here.
-    delay(16)
+    // One real frame (web waits for an animation frame), so the WebView's own
+    // touch focus and selection work finishes. Focusing before that interferes
+    // with the WebView's touch handling, and the selection is never touched here.
+    runOnNextFrame()
     if (!handle.hasFocus()) {
-        // A transition may have stolen focus from the tap.
-        handle.requestAndroidFocus()
+        // A transition may have stolen focus from the tap. Same order as
+        // placeCaretInBlockOnceItsEditorIsReady: CodeMirror's focus/selection
+        // first, Android focus second. Android focus arriving first runs the
+        // WebView's own caret placement and moves the caret (the 2026-11-25
+        // "caret twitch" device bug).
         handle.focusKeepCaret()
+        handle.requestAndroidFocus()
     }
     return handle.blockId to ItemOutcome.Finished
+}
+
+/** Resolves on the next display frame. Choreographer needs the Main looper. */
+suspend fun runOnNextFrame() {
+    withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine<Unit> { cont ->
+            val choreographer = Choreographer.getInstance()
+            val callback = Choreographer.FrameCallback {
+                if (cont.isActive) cont.resume(Unit)
+            }
+            choreographer.postFrameCallback(callback)
+            cont.invokeOnCancellation { choreographer.removeFrameCallback(callback) }
+        }
+    }
 }

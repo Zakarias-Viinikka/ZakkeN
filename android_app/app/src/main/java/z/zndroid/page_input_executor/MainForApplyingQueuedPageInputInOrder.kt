@@ -1,7 +1,9 @@
 package z.zndroid.page_input_executor
 
 import android.util.Log
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import z.zndroid.complex_state.plexgetEditingLockedUntracked
 import z.zndroid.complex_state.page_input_queue.CaretDestination
 import z.zndroid.complex_state.page_input_queue.ExecutorHandle
 import z.zndroid.complex_state.page_input_queue.ExecutorMessage
@@ -37,6 +39,7 @@ const val EDITOR_READY_TIMEOUT_MS: Long = 2000
 const val STRUCTURAL_DESTINATION_TIMEOUT_MS: Long = 1000
 const val FOCUS_VERIFY_MAX_FRAMES: Int = 5
 const val RECONCILE_MAX_ATTEMPTS: Int = 5
+const val EDITING_LOCK_MAX_WAIT_MS: Long = 5000
 
 /** Log one line per item. Off by default; flip to true when tracing a burst. */
 const val TRACE_PAGE_INPUT: Boolean = false
@@ -125,6 +128,7 @@ private suspend fun applyOneItem(
                 if (handle == null) {
                     AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
                 } else {
+                    waitWhileEditingIsLocked(handle.blockId)
                     applyTypedTextToTheTargetEditor(handle, item.text)
                     AppliedItem(null, ItemOutcome.Finished)
                 }
@@ -140,6 +144,7 @@ private suspend fun applyOneItem(
                 if (handle == null) {
                     AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
                 } else {
+                    waitWhileEditingIsLocked(handle.blockId)
                     applyOneKeyPress(handle, item.key, item.modifiers, executorHandle)
                 }
             }
@@ -157,6 +162,7 @@ private suspend fun applyOneItem(
                 if (handle == null) {
                     AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
                 } else {
+                    waitWhileEditingIsLocked(handle.blockId)
                     applyEditorReportedText(handle, item.text, item.caret)
                     AppliedItem(null, ItemOutcome.Finished)
                 }
@@ -286,6 +292,7 @@ private suspend fun applyOneKeyPress(
     modifiers: KeyModifiers,
     executorHandle: ExecutorHandle,
 ): AppliedItem {
+    reconcileBeforeInput(handle, "key_press")
     val snapshot = handle.snapshot()
     if (snapshot == null) {
         Log.e(
@@ -371,7 +378,9 @@ private suspend fun applyOneKeyPress(
             if (destination == null) {
                 AppliedItem(handle.blockId, ItemOutcome.Finished)
             } else {
-                AppliedItem(applyCaretDestination(destination), ItemOutcome.Finished)
+                // Web sets current_target to the key's block before running the
+                // intent, and keeps it if the placement fails or the answer is stay.
+                AppliedItem(applyCaretDestination(destination) ?: handle.blockId, ItemOutcome.Finished)
             }
         }
     }
@@ -438,4 +447,54 @@ private fun dropForMissingTarget(kind: String, physicalEditorId: String): ItemOu
             "The rest of what you typed in that burst was dropped.",
     )
     return ItemOutcome.FailedAndQueuedInputShouldBeDropped
+}
+
+/**
+ * Reconcile before any input is applied, and report the case where the editor has
+ * text of its own. Mirror of web's `reconcile_before_input`. Called by the typed
+ * text and key press paths. EditorIsAhead is only logged (no re-queue): the input
+ * is applied to the editor's own text, which wins.
+ */
+suspend fun reconcileBeforeInput(
+    handle: z.zndroid.complex_state.page_input_queue.EditorHandle,
+    what: String,
+) {
+    when (reconcileEditorTextWithContentWhenContentChangedFromOutside(handle)) {
+        is ReconcileOutcome.EditorIsAhead -> Log.w(
+            "PageInputExecutor",
+            "page input executor: block ${handle.blockId} had unreported text before $what; " +
+                "the editor's text wins and the input is applied to it",
+        )
+        is ReconcileOutcome.Failed -> Log.e(
+            "PageInputExecutor",
+            "err_msg=reconcile failed for block ${handle.blockId} before $what, " +
+                "method=reconcileBeforeInput, " +
+                "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+        )
+        else -> {}
+    }
+}
+
+/**
+ * Waits while an incoming letter is being merged into the open page. Typed text,
+ * keys and editor reports wait (this is what stops keystrokes being applied
+ * under a merge); caret placement and reconcile do not, because remote merges
+ * push their text while locked. Mirror of web's `wait_while_editing_is_locked`:
+ * after [EDITING_LOCK_MAX_WAIT_MS] it logs and returns, and the caller applies
+ * anyway.
+ */
+suspend fun waitWhileEditingIsLocked(blockId: String) {
+    val started = nowMs()
+    while (plexgetEditingLockedUntracked()) {
+        if (nowMs() - started >= EDITING_LOCK_MAX_WAIT_MS) {
+            Log.e(
+                "PageInputExecutor",
+                "err_msg=block $blockId waited $EDITING_LOCK_MAX_WAIT_MS ms for the editing " +
+                    "lock; applying anyway, method=waitWhileEditingIsLocked, " +
+                    "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+            )
+            return
+        }
+        delay(16)
+    }
 }

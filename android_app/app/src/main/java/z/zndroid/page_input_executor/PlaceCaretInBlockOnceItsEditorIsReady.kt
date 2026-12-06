@@ -3,7 +3,7 @@ package z.zndroid.page_input_executor
 import android.util.Log
 import z.zndroid.complex_state.page_input_queue.CaretPlace
 import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
-import kotlinx.coroutines.delay
+
 
 /**
  * Apply one "put the caret in block X at place P" instruction.
@@ -112,7 +112,7 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
     while (frames < FOCUS_VERIFY_MAX_FRAMES) {
         if (handle.hasFocus()) break
         frames++
-        delay(16)
+        runOnNextFrame()
     }
     if (!handle.hasFocus()) {
         Log.w(

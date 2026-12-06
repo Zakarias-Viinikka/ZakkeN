@@ -102,7 +102,10 @@ fun ViewPage(
         // batcher so nothing can be pushed against a dead yrs doc.
         session?.let { old ->
             OpenPageRegistry.unregister(old)
-            old.destroyAfterFlush()
+            // A doc that ran ahead of the db (see PageSession.docIsAheadOfTheDb)
+            // must not have its queued edits written: they were computed against
+            // text the db does not have. Drop them and rebuild from the db.
+            if (old.docIsAheadOfTheDb) old.destroyWithoutFlush() else old.destroyAfterFlush()
         }
         session = null
         // If a previous ViewPage instance for this pageId just disposed

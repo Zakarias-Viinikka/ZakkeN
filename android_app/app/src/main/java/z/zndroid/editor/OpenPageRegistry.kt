@@ -28,7 +28,13 @@ object OpenPageRegistry {
      */
     fun unregisterAndClose(session: PageSession) {
         unregister(session)
-        val job = session.destroyAfterFlushAsync()
+        // A session whose doc ran ahead of the db must not have its queued edits
+        // written on the way out; see PageSession.docIsAheadOfTheDb.
+        val job = if (session.docIsAheadOfTheDb) {
+            session.destroyWithoutFlushAsync()
+        } else {
+            session.destroyAfterFlushAsync()
+        }
         closingJobs[session.pageId] = job
         job.invokeOnCompletion {
             closingJobs.remove(session.pageId, job)

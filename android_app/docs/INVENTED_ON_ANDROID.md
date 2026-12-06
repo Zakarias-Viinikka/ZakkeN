@@ -401,3 +401,23 @@ transport. The commands are listed in `AI_READ_THIS.md`; open issues are in
 `E2eEditorRegistry` (block id → live WebView) has no web counterpart: the web
 side addresses an editor by its DOM node inside one page, while Android has
 one WebView per block.
+
+## 2026-12-05 Editing lock
+
+Android: `complex_state/EditingLock.kt` mirrors web's `complex_state/editing_lock.rs`, except it is a counter rather than a bool, so two overlapping merges cannot unlock each other's page. `ApplyLetter` holds it around the open-page path, and only when the page is open. Editors go non-editable through `Cm.setEditable` from one Effect in `EditableBlock`. Detail in `PAGE_INPUT_QUEUE_HANDOVER.md`.
+
+Web: `complex_state/editing_lock.rs`, one global bool, read by `MarkdownConversion`.
+
+Reference location: `android_app/app/src/main/java/z/zndroid/complex_state/EditingLock.kt`; web `cqrs_state_synchronization/web_interface/src/complex_state/editing_lock.rs`.
+
+To verify: hold the lock and type. No keystroke should reach CodeMirror and the executor should log the wait. Not run on a device (2026-12-05).
+
+## 2026-12-05 Failed-merge recovery rebuilds the session
+
+Android: when a merge into an open page's live yrs doc succeeds but the db write fails, the session is marked (`PageSession.docIsAheadOfTheDb`) and rebuilt from the db through ViewPage's existing reload path. Nothing still queued is flushed into the poisoned doc. Detail in `PAGE_INPUT_QUEUE_HANDOVER.md`.
+
+Web: drops `page.boss_of_yrs` so the next read rebuilds the doc, and leaves `page.blocks` and the caret alone.
+
+Reference location: `android_app/app/src/main/java/z/zndroid/sync/owner_of_interacting_with_server/ApplyLetter.kt` (`discardingTheOpenPagesDocIfTheMergeFails`), `android_app/app/src/main/java/z/zndroid/editor/PageBatcher.kt` (`destroyWithoutFlushAsync`); web `owner_of_interacting_with_server/main_for_applying_love_letter_from_server_to_app.rs` (`discard_the_open_pages_doc`).
+
+To verify: make `executePlan` throw inside a merge for an open page. The page should reload from the db, exactly one error popup should appear, and nothing typed during the merge should reach the db. Not run (2026-12-05).

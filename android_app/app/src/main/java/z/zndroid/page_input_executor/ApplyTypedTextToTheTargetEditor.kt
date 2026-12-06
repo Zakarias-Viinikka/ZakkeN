@@ -33,13 +33,10 @@ import z.zndroid.complex_state.page_input_queue.EditorHandle
  * the capture rule can disagree, and the editor wins.
  */
 suspend fun applyTypedTextToTheTargetEditor(handle: EditorHandle, text: String) {
-    if (handle.appText() != handle.lastTextReportedByEditor()) {
-        Log.w(
-            "PageInputExecutor",
-            "page input executor: block ${handle.blockId} had unreported text before " +
-                "typed_text; the editor's text wins and the character is applied to it",
-        )
-    }
+    // Reconcile first, like web: push the app's copy if the rule allows it, and
+    // log when the editor is ahead (the character is then applied to the editor's
+    // own text).
+    reconcileBeforeInput(handle, "typed_text")
 
     val before = handle.currentText()
     val selection = handle.selection()

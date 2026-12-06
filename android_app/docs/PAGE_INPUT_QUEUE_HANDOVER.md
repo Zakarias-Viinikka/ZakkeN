@@ -2,7 +2,12 @@
 
 Written 2026-12-01 before the work, rewritten the same day after it landed.
 It now says what Android does, which of the open questions were decided and
-how, and which traps the mirror has that web does not. Read it with
+how, and which traps the mirror has that web does not.
+
+Checked again 2026-12-05 against the caret audit, the editing lock and the
+failed-merge recovery.
+
+Read it with
 `docs/typing_corruption.md` and, for the rules written platform-neutrally,
 `cqrs_state_synchronization/web_interface/src/complex_state/page_input_queue/queued_input.rs`.
 
@@ -18,6 +23,9 @@ Two packages under `app/src/main/java/z/zndroid/`, one file per web file:
   `EditorHandle.kt` (one per block), `EditorHandlesRegistry.kt` (the block id
   to handle map, plus `EditorHandleToken`), `Focus.kt` (`focusAtStart` /
   `focusAtEnd` / `focusAtPos` / `focusStay`).
+- `complex_state/EditingLock.kt` — `withEditingLock` and the raw setter;
+  mirror of web's `complex_state/editing_lock.rs`, except it is a counter
+  (see "The editing lock" below).
 - `page_input_executor/` — `MainForApplyingQueuedPageInputInOrder.kt` and
   one file per item kind: `ApplyTypedTextToTheTargetEditor.kt`,
   `PlaceCaretInBlockOnceItsEditorIsReady.kt`,
@@ -48,9 +56,16 @@ the item comes up, then replays the key through `Cm.replayKeyToCm`. So
 gone. `BlockRow.lastTextReportedByEditor` is the only mark, an
 `AtomicReference` written by the `changes` handler on the Main thread.
 
-**The text effect is gone.** There is no `LaunchedEffect(row.textFieldValue.text)`
-and no push. The `changes` event writes the row; the reconcile item is the
-only path from Kotlin into `Cm.setText`.
+**The text push is gone; what replaced it is a trigger, not a push.** There is
+no `LaunchedEffect(row.textFieldValue.text)` that writes into CM6. Web
+guarantees "the app's text reaches the editor" with one Effect in
+`markdown_conversion.rs`; Android's stand-in is a `snapshotFlow` in
+`EditableBlock` watching `row.textFieldValue.text`, which — once that block's
+editor is registered — pushes a `ReconcileBlockWithContent` item whenever the
+row's text differs from `lastTextReportedByEditor`. It never writes into CM6
+itself: the reconcile rule in the executor does that, and the editor still wins
+when it has unreported text. `PageSession.applyRemoteRowsNow` keeps its own
+explicit push; it is now redundant with the trigger, and harmless.
 
 ## Traps the mirror has that web does not
 
@@ -82,6 +97,25 @@ dispatch real `KeyboardEvent`s on the content DOM with a synthesised `code`,
 so they take the same path a finger does. They used to call into CodeMirror
 directly, which meant every step-list test exercised a path no user takes.
 
+**Every structural method ends with exactly one caret call.** A path that
+returns without one does not leave the caret slightly wrong, it stalls the
+executor for `STRUCTURAL_DESTINATION_TIMEOUT_MS` (1 s) and freezes input. The
+early returns in `onBackspaceAtStart`, in `onArrow` out of range, and in
+`runStructuralIntent` for a row that is gone all end in `focusStay()` now. One
+rule inside that is web's, not Android's choice: Backspace in an empty body
+block directly under the title deletes that block and puts the caret at the end
+of the title, refused when it is the page's only body block.
+
+**Reconcile before applying input.** Typed text and key presses call
+`reconcileBeforeInput` first, the same as web. Without it a stale editor stays
+stale: the warning that used to be logged when the app's copy disagreed with
+the editor changed nothing.
+
+**The WebView takes Android focus after CodeMirror's selection is set.**
+`setSelection`, then `focusKeepCaret`, then `requestAndroidFocus`. The other
+order is the 2026-11-25 caret-twitch bug: the WebView's own focus handling runs
+its own caret placement. Waits for a frame use `Choreographer`, not `delay(16)`.
+
 ## IME composition
 
 Composition cannot be held and replayed. The letters land wherever focus is,
@@ -95,3 +129,69 @@ without that guard each letter arrives twice.
 
 Dead keys produce no event of either kind. Undo/redo, paste, cut, select-all
 and dragging stay native.
+
+## The editing lock
+
+`complex_state/EditingLock.kt`, mirror of web's `complex_state/editing_lock.rs`
+with one difference: a counter instead of a bool, so two overlapping merges
+cannot unlock a page the other one is still using. `withEditingLock { }` takes
+and releases it; the raw setter stays for parity.
+
+The hazard is web's, and Android has it: `ApplyLetter.mergeBlobInTx` calls
+`buildMergeBlob(..., open.boss)`, which mutates the open page's live yrs doc in
+place inside the transaction. If that write fails, the doc holds a merge the db
+rolled back. Typing under it is what the lock prevents, because the recovery
+rebuilds the page and cannot run under a keystroke.
+
+Who holds it: `ApplyLetter` around the whole open-page path — the flush before
+the merge, the merge and its db write, and the refresh after it — but only when
+the page is open (`withEditingLockIfPageIsOpen`). A letter for a page nobody is
+looking at takes no lock; flipping editors to non-editable for it would drop
+the soft keyboard under the user for nothing.
+
+Who waits: `TypedText`, `KeyPress` and `EditorReportedText`, up to 5000 ms,
+then log and apply anyway. `PlaceCaret` and `ReconcileBlockWithContent` never
+wait, because a remote merge pushes its text while locked.
+
+Editors go non-editable for the duration through `Cm.setEditable`, driven by
+one Effect in `EditableBlock` keyed on readiness. One effect, not two: two
+would each write `setEditable` and the last to run would win regardless of the
+other.
+
+## A merge that the db rejects
+
+Web drops the page's yrs doc (`boss_of_yrs = None`) and lets the next read
+rebuild it from `pages.blobbed_page`. Android's rebuild unit is the session, not
+the doc, and `ViewPage` already knows how to rebuild one from the db on a
+`reloadToken` change, so the recovery reuses that.
+
+When a failure lands after the merge reached the open page's live doc and
+before the db write committed, `ApplyLetter.discardingTheOpenPagesDocIfTheMergeFails`
+marks the session with `markTheDocAsAheadOfTheDb()` and then calls
+`requestRebuildFromDb()`, which is the same `onFailure` the batcher uses. The
+mark is synchronous and happens first, before the dispatch to Main, because the
+user may be leaving the page at that moment. Once marked:
+
+- `destroyWithoutFlushAsync` destroys the batcher and the boss without writing
+  what is queued;
+- every flush that starts after the mark drops its queue (`PageBatcher.runOneFlush`
+  checks the flag), so even a close that already chose the flushing path writes
+  nothing;
+- both `ViewPage`'s reload and `OpenPageRegistry.unregisterAndClose` take the
+  no-flush path.
+
+Why no flush: the queued entries were diffed against text the merge produced,
+and that text is not in the db. Writing them would put edits into the db that
+no other client has.
+
+Two guards. The identity check `OpenPageRegistry.get(pageId) !== expected` says
+"this page is still holding the session the merge ran against"; if it was
+closed or already reloaded, there is nothing to discard. Cancellation counts as
+a failure, because a cancelled merge leaves the doc ahead just the same, so the
+recovery runs under `NonCancellable`. The original exception is always
+rethrown: the letter is not acked, so the server redelivers it. The error popup
+shows once per process.
+
+Difference from web: web drops only the doc, so the rows and the caret stay.
+Android rebuilds the whole session, so the page shows its loading state and the
+caret and scroll position are lost.
