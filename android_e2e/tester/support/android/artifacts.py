@@ -1,4 +1,13 @@
-"""What is saved when an Android test fails: logcat. Written under E2E_ARTIFACTS_DIR."""
+"""What is saved after an Android test: logcat and any popups. Written under
+E2E_ARTIFACTS_DIR, one directory per test, a fresh directory per run.
+
+Saved on every test, not only on failure. A run is usually re-read after the
+fact — "what did the app log while it did that" is a question about passing
+runs too — and re-running a test to get its log is both slow and a chance to get
+a different result.
+
+Never raises: an artifacts run must not replace a real failure.
+"""
 
 import os
 import time
@@ -6,17 +15,21 @@ import time
 from support.android import adb, logcat
 
 
-def directory_for(test_name):
+def _root():
     root = os.environ.get("E2E_ARTIFACTS_DIR")
     if not root:
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "artifacts")
-    path = os.path.join(root, test_name)
+    return root
+
+
+def directory_for(test_name):
+    path = os.path.join(_root(), test_name)
     os.makedirs(path, exist_ok=True)
     return path
 
 
 def capture(test_name):
-    """Never raises: an artifacts run must not replace the real failure."""
+    """Write this test's logcat. Never raises."""
     try:
         path = directory_for(test_name)
     except Exception:

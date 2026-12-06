@@ -344,13 +344,29 @@ object E2eActionRunner {
                 continue
             }
             val blockIds = withContext(Dispatchers.Main) { session.rows.map { it.blockId } }
-            val missing = blockIds.filter {
-                E2eEditorRegistry.find(it) == null || !Cm.isReady(it)
+            // Ready means "the page can be typed into", which is what a person
+            // waits for — not "every block has an editor".
+            //
+            // A block's editor is built the first time the block comes near the
+            // viewport, so on a page taller than the screen the rest are
+            // deliberately absent until they are scrolled to, or until a step
+            // asks for one, which builds it (see Cm.withReady). Requiring all of
+            // them measures the whole page rather than the page opening.
+            //
+            // Any editor will do, not specifically the top block's: a page can
+            // reopen already scrolled down, and then the blocks on screen are
+            // what matter. A step that wants a particular block reaches it
+            // through Cm, which builds it on demand.
+            val built = blockIds.count {
+                E2eEditorRegistry.find(it) != null && Cm.isReady(it)
             }
-            if (missing.isEmpty()) {
-                return JSONObject().put("ready", true).put("blocks", blockIds.size)
+            if (built > 0 || blockIds.isEmpty()) {
+                return JSONObject()
+                    .put("ready", true)
+                    .put("blocks", blockIds.size)
+                    .put("editors_built", built)
             }
-            lastProblem = "editors not ready for ${missing.size} block(s): ${missing.take(3)}"
+            lastProblem = "no block has an editor yet (${blockIds.size} block(s) on the page)"
             delay(20)
         }
         throw CommandFailure("timeout", lastProblem)

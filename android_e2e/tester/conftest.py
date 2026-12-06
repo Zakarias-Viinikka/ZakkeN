@@ -134,6 +134,25 @@ def pytest_runtest_makereport(item, call):
         pass
 
 
+@pytest.hookimpl(trylast=True)
+def pytest_runtest_logreport(report):
+    """Save logcat for every Android test, pass or fail.
+
+    Written when the test itself finishes (the `call` phase), so nothing the
+    session teardown does ends up in it. A failure's logcat is written here too.
+    """
+    if report.when != "call":
+        return
+    # Saved for every test: fixture names do not appear in a nodeid, so there is
+    # nothing here to filter on, and a web-only test's logcat is cheap.
+    try:
+        from support.android import artifacts
+
+        artifacts.capture(report.nodeid.replace("/", "_").replace("::", "__"))
+    except Exception:
+        pass
+
+
 def pytest_terminal_summary(terminalreporter):
     try:
         from support.android import failure_summary

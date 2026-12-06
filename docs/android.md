@@ -58,15 +58,32 @@ MainContainer, so nothing in there is reachable from the app.
 Blocks are positioned by a Rust physics engine, rapier2d_wrapper,
 reached through cascade/PageCascade and CascadeColumn. That is why
 inserts, deletes and moves make the blocks below fall into place, and
-why there is no drag handle and no manual dragging. ViewPage is a
-Column with verticalScroll, not a LazyColumn, so every block is
-composed.
+why there is no drag handle and no manual dragging. Blocks are no longer
+Compose children: the engine's positions are pushed into the page's WebView
+(`PageCascade.attachPositionSink` -> `Cm.setBlockPositions`) and the heights the
+page measures come back through `Cm.heightSink` -> `PageCascade.reportHeight`.
 
 rapier2d_wrapper is a Rust project living at android_app/rapier2d_wrapper/
 since 2026-11-29, moved there from android_labs. The built .so and the
 generated cascade/rapier2d_wrapper.kt are still copied by hand into
 app/src/main/jniLibs and app/src/main/java/cascade/. update.sh does not
 manage them. If the wrapper is rebuilt, copy them again.
+
+## One WebView for the page
+
+Added 2026-12-06. A page used to be a Column of one
+WebView per block, each booting its own CodeMirror (about 1.3 s cold and 0.3 s
+warm for two blocks, against 0.07 s for everything else; now about 0.15 s cold
+and 0.11 s warm). Now
+`markdown_conversion/PageEditorHost.kt` owns one WebView for the process,
+prewarmed from MainActivity, and `editor_host.html` holds every block as an
+absolutely positioned div (`zkHost.createBlock`). `Cm.create` adds a block to it,
+`Cm.destroy` removes one, and `CmHost` routes events by the id inside them.
+`EditableBlock` draws nothing; it owns the editor's registration, the effects and
+the block menu. The `::` handle, the indent animation and the delete ghost live in
+the host page. The page scrolls inside the WebView (`PageScroll` calls
+`Cm.scrollBlockIntoView`). One WebView holds Android focus for the whole page, so
+focus moving to a new block no longer waits on a WebView booting.
 
 ## Schema
 
@@ -99,7 +116,7 @@ file. See `docs/typing_corruption.md`. The `E2EChanges` log lines in
 `EditableBlock.kt` and `PageSession.onEnter` are still in the tree because
 `test_008` reads them into its failure output.
 
-The editor is CM6 in a per-block WebView, mirroring web's
+The editor is CM6, one instance per block inside ONE shared WebView (see "One WebView for the page" below), mirroring web's
 markdown_conversion: edit.kt applies changes, keys.kt decides, cm.kt is
 the only file that talks to JS, and main_for_on_link_click/ handles
 [[command|rest]] clicks. PageSession owns the rows, the batcher and the

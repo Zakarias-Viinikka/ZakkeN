@@ -42,6 +42,12 @@ class CascadeController(
     // block can still report one last size from layout).
     private val known = HashSet<Long>()
 
+    // Android addition: the page's blocks are divs in a WebView, not Compose children,
+    // so their positions have to leave the engine some other way than a graphicsLayer
+    // reading yState. Called on whichever thread called apply (Main) with every block
+    // whose y changed.
+    var onMoved: ((List<Pair<Long, Float>>) -> Unit)? = null
+
     init {
         if (initialBlocks.isNotEmpty()) {
             for (b in initialBlocks) {
@@ -123,6 +129,9 @@ class CascadeController(
     private fun apply(changed: List<BlockPos>) {
         for (p in changed) {
             ys.getOrPut(p.id.toLong()) { mutableFloatStateOf(0f) }.floatValue = p.y
+        }
+        if (changed.isNotEmpty()) {
+            onMoved?.invoke(changed.map { it.id.toLong() to it.y })
         }
     }
 

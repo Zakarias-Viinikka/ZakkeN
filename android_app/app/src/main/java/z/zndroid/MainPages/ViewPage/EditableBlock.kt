@@ -1,34 +1,25 @@
 package z.zndroid.MainPages.ViewPage
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
-import z.zndroid.ui.theme.LocalReducedMotion
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
+import android.os.Handler
+import android.os.Looper
+import android.webkit.WebView
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -68,7 +58,14 @@ import z.zndroid.markdown_conversion.decide
 import z.zndroid.markdown_conversion.main_for_on_link_click.mainOnLinkClick
 
 /**
- * One block, backed by a CodeMirror 6 editor in a WebView.
+ * One block, backed by a CodeMirror 6 editor inside the page's ONE shared WebView
+ * (`PageEditorHost`).
+ *
+ * This composable draws nothing. The block's box, its `::` handle and its editor
+ * are divs in the host page; the only thing that happens here is wiring: the
+ * editor is created in the host, its events are routed into `PageSession`, and an
+ * `EditorHandle` is registered so the page input queue can reach it without going
+ * through Compose.
  *
  * CodeMirror holds the text. `row.textFieldValue` is the app's copy of it, written
  * only after the editor reports, and `row.lastTextReportedByEditor` is the mark the
@@ -83,81 +80,41 @@ import z.zndroid.markdown_conversion.main_for_on_link_click.mainOnLinkClick
  *   block it belongs to exists is the corruption this replaced.
  *
  * This composable never decides anything about a key and never pushes text into
- * the editor. It registers an `EditorHandle` so the executor can reach this editor
- * without going through Compose.
+ * the editor.
  *
  * Android-only differences vs web's `MarkdownConversion` component are documented
- * in INVENTED_ON_ANDROID.md (measured WebView height, one WebView per block, the
- * WebView also having to take Android focus).
+ * in INVENTED_ON_ANDROID.md (the shared host WebView, the indent animation and the
+ * delete ghost living in the host page, the WebView also having to take Android
+ * focus).
  */
 @Composable
 fun EditableBlock(
     row: BlockRow,
     index: Int,
     session: PageSession,
-    listState: LazyListState? = null,
-    lazyIndex: Int = index,
+    host: WebView,
     pageScroll: PageScroll? = null,
     onOpenPage: (String) -> Unit = {},
     onFocused: () -> Unit = {},
 ) {
     val isTitle = row.isTitle
-    val context = LocalContext.current
-    val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
     val currentOnOpenPage by rememberUpdatedState(onOpenPage)
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     var showMenu by remember { mutableStateOf(false) }
 
     // Indent transition (lab BlockTransitionLab "Indent settle"): 22dp -> 0 over 500 ms
     // with a -5.5dp overshoot at 200 ms. Plays when the first character is typed into an
     // empty body block (PageSession.onInput bumps indentGen), not on Enter.
-    val reduced = LocalReducedMotion.current
-    val indentX = remember { Animatable(0f) }
+    //
+    // The animation itself lives in the host page now: the block is a div there, so
+    // moving it is one CSS animation instead of a Compose graphicsLayer.
     LaunchedEffect(row.indentGen) {
         if (row.indentGen == row.indentPlayedGen) return@LaunchedEffect
         row.indentPlayedGen = row.indentGen
-        if (reduced) return@LaunchedEffect
-        indentX.snapTo(22f)
-        indentX.animateTo(
-            targetValue = 0f,
-            animationSpec = keyframes {
-                durationMillis = 500
-                -5.5f at 200
-            },
-        )
+        Cm.playIndent(row.blockId)
     }
-
-
-    // WebView: one per block, reused across recompositions.
-    val webView = remember(row.blockId) {
-        android.webkit.WebView(context).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = android.webkit.WebView.OVER_SCROLL_NEVER
-            isFocusable = true
-            isFocusableInTouchMode = true
-        }
-    }
-
-    // Rendered height (CSS px == Compose dp on Android given the viewport meta).
-    var webViewHeightDp by remember { mutableFloatStateOf(0f) }
-
-    val measureHeight: () -> Unit = {
-        Cm.getContentHeight(row.blockId) { px ->
-            if (px > 1f) {
-                webViewHeightDp = px + 4f
-            }
-        }
-    }
-
-    // Views (incl. WebViews) get Android focus on tap; use that as the "last
-    // focused block" signal for the special menu. rememberUpdatedState so the
-    // callback stays current if the caller passes a stable lambda over time.
-    val latestOnFocused by rememberUpdatedState(onFocused)
 
     // The token this mount registered its editor handle under. Kept so dispose
     // can remove only its own registration: the same block id can re-mount, and
@@ -178,25 +135,12 @@ fun EditableBlock(
     // delivered before the first has been fully handled.
     val changesInOrder = row.changesInOrder
 
-    // Create once per block id. Events are forwarded through the JS bridge.
+    // Create once per block id, in the shared host page. Events are forwarded
+    // through the JS bridge; the callbacks arrive on the JS bridge thread, so
+    // anything that touches Compose state hops to Main first.
     DisposableEffect(row.blockId) {
-        webView.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                latestOnFocused()
-                // Every structural action ends by moving Android focus to the
-                // block that should now take typing. Scrolling here means split,
-                // merge, delete and arrow-nav all bring the new block into view,
-                // and it is the only place that scrolls.
-                scope.launch {
-                    runCatching {
-                        if (pageScroll != null) pageScroll.scrollToBlock(row.blockId, density)
-                        else listState?.animateScrollToItem(lazyIndex)
-                    }
-                }
-            }
-        }
         Cm.create(
-            webView = webView,
+            webView = host,
             id = row.blockId,
             initial = row.textFieldValue.text,
             onEvent = { event ->
@@ -210,11 +154,10 @@ fun EditableBlock(
                                 }
                             } finally {
                                 // Counted as handled as soon as Main has applied
-                                // it; the measure tail below is not part of it.
+                                // it. Block heights are no longer measured here:
+                                // the host page's ResizeObserver reports them.
                                 E2eEditorRegistry.eventHandled()
                             }
-                            delay(30)
-                            measureHeight()
                         }
                         false
                     }
@@ -241,8 +184,6 @@ fun EditableBlock(
                                 } finally {
                                     E2eEditorRegistry.eventHandled()
                                 }
-                                delay(30)
-                                measureHeight()
                             }
                             true
                         } else {
@@ -261,7 +202,6 @@ fun EditableBlock(
                 }
             },
             onReady = {
-                measureHeight()
                 // Register this block's handle first, so the executor can reach
                 // this editor without going through this composable.
                 val caller = plexgetPageInputQueueCallerHandle()
@@ -278,7 +218,7 @@ fun EditableBlock(
                         blockId = row.blockId,
                         isTitle = isTitle,
                         row = row,
-                        webView = webView,
+                        webView = host,
                         runIntent = { intent ->
                             // Runs on the executor's coroutine, not on Main, and
                             // `PageSession` mutates Compose state.
@@ -321,14 +261,29 @@ fun EditableBlock(
                     }
                 }
             },
+            // The `::` handle is a div in the host page now. Tapping it opens the
+            // same block menu a tap on Compose's handle used to.
+            onHandleClick = {
+                mainHandler.post { showMenu = true }
+            },
+            // Every structural action ends by moving Android focus to the block
+            // that should now take typing. Scrolling here means split, merge,
+            // delete and arrow-nav all bring the new block into view, and it is
+            // the only place that scrolls.
+            onFocused = {
+                mainHandler.post {
+                    onFocused()
+                    pageScroll?.scrollToBlock(row.blockId)
+                }
+            },
         )
-        E2eEditorRegistry.register(row.blockId, webView)
+        E2eEditorRegistry.register(row.blockId, host)
         onDispose {
             E2eEditorRegistry.unregister(row.blockId)
-            webView.setOnFocusChangeListener(null)
             handleToken?.let { unregisterEditorHandleIfStillMine(row.blockId, it) }
+            // Only this block's box and editor go; the WebView itself outlives
+            // every block, and destroying it would kill the whole page.
             Cm.destroy(row.blockId)
-            webView.post { runCatching { webView.destroy() } }
         }
     }
 
@@ -359,8 +314,6 @@ fun EditableBlock(
     // editor change reads as equal here and does nothing. Gated on editorReady so
     // an item is never queued for a handle that is not registered yet; the first
     // emission after ready covers anything written before the editor was reachable.
-    // This supersedes the older note above about writers pushing reconcile items
-    // themselves; an extra push from such a writer is harmless (AlreadyInSync).
     LaunchedEffect(row.blockId, editorReady) {
         if (!editorReady) return@LaunchedEffect
         snapshotFlow { row.textFieldValue.text }.collect { appText ->
@@ -421,34 +374,6 @@ fun EditableBlock(
         }
     }
 
-    val measuredDp = if (webViewHeightDp > 0f) webViewHeightDp.dp else 44.dp
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer { translationX = indentX.value * density }
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Box(
-            modifier = Modifier
-                .width(24.dp)
-                .padding(top = 4.dp)
-                .clickable { showMenu = true },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "::",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-            )
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            AndroidView(
-                factory = { webView },
-                modifier = Modifier.fillMaxWidth().height(measuredDp),
-            )
-        }
-    }
     if (showMenu) {
         BlockActionMenu(
             blockText = row.textFieldValue.text,

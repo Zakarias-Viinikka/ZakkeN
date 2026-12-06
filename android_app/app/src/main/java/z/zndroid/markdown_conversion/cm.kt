@@ -1,10 +1,16 @@
 package z.zndroid.markdown_conversion
 
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebView
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
+import z.zndroid.log.PageLoadTiming
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -73,11 +79,36 @@ object Cm {
     private val inputHandlers = ConcurrentHashMap<String, (RawInput) -> Unit>()
     private val readyIds = ConcurrentHashMap.newKeySet<String>()
     private val pendingOps = ConcurrentHashMap<String, MutableList<() -> Unit>>()
+    private val handleClickHandlers = ConcurrentHashMap<String, () -> Unit>()
+    private val focusedHandlers = ConcurrentHashMap<String, () -> Unit>()
+    private val ghostDoneHandlers = ConcurrentHashMap<String, () -> Unit>()
+    private val readyHandlers = ConcurrentHashMap<String, () -> Unit>()
+
+    // The shared host page: ONE WebView holds every block's editor (PageEditorHost).
+    private val hostLock = Any()
+    private var hostWebView: WebView? = null
+    private var hostLoaded = false
+
+    @Volatile
+    private var hostDead = false
+    private val hostPending = ArrayList<() -> Unit>()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
-     * Create the editor inside [webView]. Must be called before the WebView loads
-     * the host page. The caller is responsible for calling [destroy] when the
-     * WebView goes away.
+     * Where the host page's measured block heights go: (block id, height in dp).
+     * Set by the ViewPage that is on screen. Called on Main.
+     */
+    @Volatile
+    var heightSink: ((List<Pair<String, Float>>) -> Unit)? = null
+
+    /**
+     * Create block [id]'s box and its editor inside the shared host [webView]
+     * (PageEditorHost). Queues until the host page has loaded, so it can be called
+     * before that. The caller is responsible for calling [destroy] when the block
+     * goes away; the WebView itself outlives every block.
+     *
+     * [onHandleClick] fires when the block's `::` handle is tapped, [onFocused]
+     * when its editor takes DOM focus. Both arrive on the JS bridge thread.
      *
      * [onEvent] returns true when a key press should be consumed (forwarded to
      * `preventDefault` on the JS CustomEvent). Non-key events always return false.
@@ -91,41 +122,155 @@ object Cm {
         titles: Map<String, PageTitle> = emptyMap(),
         onReady: (() -> Unit)? = null,
         onInput: ((RawInput) -> Unit)? = null,
+        onHandleClick: (() -> Unit)? = null,
+        onFocused: (() -> Unit)? = null,
     ) {
         webViews[id] = webView
         eventHandlers[id] = onEvent
         if (onInput != null) inputHandlers[id] = onInput
+        if (onHandleClick != null) handleClickHandlers[id] = onHandleClick
+        if (onFocused != null) focusedHandlers[id] = onFocused
+        if (onReady != null) readyHandlers[id] = onReady
+        PageLoadTiming.mark("first_cm_create_called")
+        PageLoadTiming.update("last_cm_create_called")
+        whenHostLoaded {
+            if (webViews.containsKey(id)) {
+                val titlesJson = titlesToJson(titles)
+                val js = "zkHost.createBlock(${jsonQuote(id)}, ${jsonQuote(initial)}, " +
+                    "${jsonQuote(titlesJson)})"
+                PageLoadTiming.mark("first_js_issued")
+                PageLoadTiming.update("last_js_issued")
+                // This makes the block's BOX. Its editor is made later, when the
+                // box is positioned and near the viewport; the host page reports
+                // that with postCreated, and that is this block's "ready".
+                webView.evaluateJavascript(js, null)
+            }
+        }
+    }
+
+    fun isReady(id: String): Boolean = synchronized(pendingOps) { readyIds.contains(id) }
+
+    // ---- the shared host page ---------------------------------------------
+
+    /**
+     * Configure [webView] as the one editor host and start loading
+     * `editor_host.html` into it. Called once by PageEditorHost, on Main. Nothing
+     * else sets up a WebView: blocks are added to this one with [create].
+     */
+    fun attachHost(webView: WebView) {
+        synchronized(hostLock) {
+            hostWebView = webView
+            hostLoaded = false
+            hostDead = false
+            hostPending.clear()
+        }
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
         webView.overScrollMode = WebView.OVER_SCROLL_NEVER
-        webView.addJavascriptInterface(CmHost(id, onInput != null), "CmHost")
+        webView.addJavascriptInterface(CmHost(), "CmHost")
+        // Without this, anything the host page's JS logs — including an
+        // uncaught exception, which leaves the page blank — is invisible on a
+        // device. `onConsoleMessage` is the only way it reaches logcat.
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                Log.i(
+                    TAG,
+                    "console ${message.messageLevel()}: ${message.message()} " +
+                        "(${message.sourceId()}:${message.lineNumber()})",
+                )
+                return true
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                val titlesJson = titlesToJson(titles)
-                val js = "cmBridge.createEditor(${jsonQuote(id)}, document.getElementById('host'), " +
-                    "${jsonQuote(initial)}, ${jsonQuote(titlesJson)})"
-                view?.evaluateJavascript(js) {
-                    // This page is its own JS context, so capture has to be turned
-                    // on in each one. A key swallowed here is replayed by the
-                    // executor later; until this runs, keys go straight into
-                    // CodeMirror the way they always did.
-                    view.evaluateJavascript("cmBridge.setInputCaptureEnabled(true)", null)
-                    synchronized(pendingOps) {
-                        readyIds.add(id)
-                        pendingOps.remove(id)?.forEach { op -> runCatching { op() } }
-                    }
-                    runCatching { onReady?.invoke() }
+                // One JS context for the whole page, so capture is turned on once.
+                // A key swallowed by it is replayed by the executor later.
+                view?.evaluateJavascript("cmBridge.setInputCaptureEnabled(true)", null)
+                val ops = synchronized(hostLock) {
+                    hostLoaded = true
+                    val copy = hostPending.toList()
+                    hostPending.clear()
+                    copy
                 }
+                for (op in ops) runCatching { op() }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?,
+            ): Boolean {
+                // Returning true keeps the app alive. Every editor in the page is
+                // gone with it; PageEditorHost builds a new host on the next open.
+                Log.e(
+                    TAG,
+                    "err_msg=the editor host's render process is gone (crashed=" +
+                        "${detail?.didCrash()}), method=onRenderProcessGone, " +
+                        "file=markdown_conversion/cm.kt",
+                )
+                hostDead = true
+                return true
             }
         }
         webView.loadUrl(CM_EDITOR_URL)
     }
 
-    fun isReady(id: String): Boolean = synchronized(pendingOps) { readyIds.contains(id) }
+    fun hostIsDead(): Boolean = hostDead
+
+    /** Runs [op] on the calling thread once the host page has loaded; call on Main. */
+    private fun whenHostLoaded(op: () -> Unit) {
+        val runNow = synchronized(hostLock) {
+            if (hostLoaded) {
+                true
+            } else {
+                hostPending.add(op)
+                false
+            }
+        }
+        if (runNow) op()
+    }
+
+    /** One call into the host page's `zkHost`, from any thread. */
+    private fun hostCall(js: String) {
+        val webView = hostWebView ?: return
+        val go = { whenHostLoaded { webView.evaluateJavascript(js, null) } }
+        if (Looper.myLooper() == Looper.getMainLooper()) go() else mainHandler.post { go() }
+    }
+
+    /** Engine positions, (block id, y in dp), to the host page. */
+    fun setBlockPositions(positions: List<Pair<String, Float>>) {
+        if (positions.isEmpty()) return
+        val arr = JSONArray()
+        for ((id, y) in positions) arr.put(JSONArray().put(id).put(y.toDouble()))
+        hostCall("zkHost.setPositions($arr)")
+    }
+
+    /** The engine's page height in dp, so the host page is tall enough to scroll. */
+    fun setStageHeight(px: Float) {
+        hostCall("zkHost.setStageHeight($px)")
+    }
+
+    fun scrollBlockIntoView(id: String) {
+        hostCall("zkHost.scrollBlockIntoView(${jsonQuote(id)})")
+    }
+
+    fun playIndent(id: String) {
+        hostCall("zkHost.playIndent(${jsonQuote(id)})")
+    }
+
+    /** Plays a deleted block's drop animation in the host page; [onDone] when it ends. */
+    fun addGhost(id: String, text: String, onDone: () -> Unit) {
+        ghostDoneHandlers[id] = onDone
+        hostCall("zkHost.addGhost(${jsonQuote(id)}, ${jsonQuote(text)})")
+    }
+
+    fun removeGhost(id: String) {
+        ghostDoneHandlers.remove(id)
+        hostCall("zkHost.removeGhost(${jsonQuote(id)})")
+    }
 
     /**
      * Whether [id] has a WebView at all. A call for an id with no editor is
@@ -302,32 +447,21 @@ object Cm {
         }
     }
 
-    /**
-     * Android-only: measure the rendered content height in CSS px (which equal
-     * Compose dp on Android's WebView given the viewport meta in editor_host.html).
-     * Used by EditableBlock to size the WebView that hosts the editor.
-     */
-    fun getContentHeight(id: String, cb: (Float) -> Unit) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript(
-                "(document.getElementById('host')||document.body||document.documentElement).scrollHeight",
-                ValueCallback { raw ->
-                    val v = raw?.trim()?.toFloatOrNull() ?: 0f
-                    cb(v)
-                }
-            )
-        }
-    }
+    // Heights are not read per editor any more: the host page's ResizeObserver
+    // reports every block's box to [heightSink].
 
 
     fun destroy(id: String) {
         webViews[id]?.let { webView ->
-            runCatching { webView.evaluateJavascript("cmBridge.destroy(${jsonQuote(id)})", null) }
-            runCatching { webView.removeJavascriptInterface("CmHost") }
+            // The WebView is shared, so only this block's box and editor go.
+            runCatching { webView.evaluateJavascript("zkHost.destroyBlock(${jsonQuote(id)})", null) }
         }
         webViews.remove(id)
         eventHandlers.remove(id)
         inputHandlers.remove(id)
+        handleClickHandlers.remove(id)
+        focusedHandlers.remove(id)
+        readyHandlers.remove(id)
         synchronized(pendingOps) {
             readyIds.remove(id)
             pendingOps.remove(id)
@@ -346,7 +480,7 @@ object Cm {
 
     /** Turn the window capture phase on or off. Called once, from MainApplication. */
     fun setInputCaptureEnabled(enabled: Boolean) {
-        for (webView in webViews.values) {
+        for (webView in webViews.values.toSet()) {
             webView.post {
                 runCatching {
                     webView.evaluateJavascript(
@@ -481,13 +615,19 @@ object Cm {
     private fun withReady(id: String, op: (WebView) -> Unit) {
         val webView = webViews[id] ?: return
         webView.post {
-            synchronized(pendingOps) {
+            val alreadyReady = synchronized(pendingOps) {
                 if (readyIds.contains(id)) {
                     runCatching { op(webView) }
+                    true
                 } else {
                     pendingOps.getOrPut(id) { mutableListOf() }.add { runCatching { op(webView) } }
+                    false
                 }
             }
+            // A block's editor is built the first time it is near the viewport,
+            // so a call for a block that is off screen would otherwise queue
+            // forever. Asking for it is what makes it exist.
+            if (!alreadyReady) hostCall("zkHost.ensureBuilt(${jsonQuote(id)})")
         }
     }
 
@@ -546,7 +686,52 @@ object Cm {
      * `onEvent`; returns true for consumed key events so `editor_host.html` can
      * call `preventDefault()` synchronously.
      */
-    private class CmHost(private val expectedId: String, private val hasInputHandler: Boolean) {
+    private class CmHost {
+        /**
+         * A block's editor was just built by the host page's JS, which happens
+         * the first time the block is positioned and near the viewport.
+         *
+         * This is that block's "ready": nothing can be typed into it before, so
+         * the queued ops and the editor handle wait for this instead of for the
+         * call that made the box.
+         *
+         * Arrives on the JS bridge thread; what it runs is Compose and queue
+         * work, so it hops to Main first.
+         */
+        @JavascriptInterface
+        fun postCreated(blockId: String) {
+            PageLoadTiming.mark("first_js_created")
+            PageLoadTiming.update("last_js_created")
+            mainHandler.post {
+                if (!webViews.containsKey(blockId)) {
+                    Log.e(
+                        TAG,
+                        "err_msg=block $blockId reported an editor but has no WebView, so its " +
+                            "onReady was not run, method=postCreated, " +
+                            "file=markdown_conversion/cm.kt",
+                    )
+                    return@post
+                }
+                synchronized(pendingOps) {
+                    readyIds.add(blockId)
+                    pendingOps.remove(blockId)?.forEach { op -> runCatching { op() } }
+                }
+                PageLoadTiming.mark("first_editor_callback")
+                PageLoadTiming.update("last_editor_callback")
+                val handler = readyHandlers.remove(blockId)
+                if (handler == null) {
+                    Log.e(
+                        TAG,
+                        "err_msg=block $blockId reported an editor but has no onReady " +
+                            "handler, so nothing was registered for it, method=postCreated, " +
+                            "file=markdown_conversion/cm.kt",
+                    )
+                } else {
+                    runCatching { handler() }
+                }
+            }
+        }
+
         /**
          * The `cm_input` half: input_capture.js saw this before CodeMirror did.
          * Returns nothing — capture already decided, and the queue applies the
@@ -555,9 +740,8 @@ object Cm {
          */
         @JavascriptInterface
         fun postInput(detailJson: String) {
-            if (!hasInputHandler) return
-            val handler = inputHandlers[expectedId] ?: return
             val raw = parseRawInput(detailJson) ?: return
+            val handler = inputHandlers[rawEditorId(raw)] ?: return
             try {
                 handler(raw)
             } catch (e: Throwable) {
@@ -572,9 +756,21 @@ object Cm {
 
         @JavascriptInterface
         fun postEvent(detailJson: String): Boolean {
-            val handler = eventHandlers[expectedId] ?: return false
             val obj = runCatching { JSONObject(detailJson) }.getOrNull() ?: return false
-            if (obj.optString("id") != expectedId) return false
+            val id = obj.optString("id")
+            // One host page serves every block, so the id inside the detail is the
+            // only thing that says which block an event belongs to.
+            when (obj.optString("kind")) {
+                "handle_click" -> {
+                    handleClickHandlers[id]?.invoke()
+                    return false
+                }
+                "focused" -> {
+                    focusedHandlers[id]?.invoke()
+                    return false
+                }
+            }
+            val handler = eventHandlers[id] ?: return false
             val event: CmEvent = when (obj.optString("kind")) {
                 "changes" -> {
                     val arr = obj.optJSONArray("changes") ?: JSONArray()
@@ -606,9 +802,37 @@ object Cm {
                 false
             }
         }
+
+        /** Block heights measured by the host page: JSON `[[id, height], ...]`, dp. */
+        @JavascriptInterface
+        fun postHeights(json: String) {
+            val arr = runCatching { JSONArray(json) }.getOrNull() ?: return
+            val list = ArrayList<Pair<String, Float>>(arr.length())
+            for (i in 0 until arr.length()) {
+                val pair = arr.optJSONArray(i) ?: continue
+                val blockId = pair.optString(0)
+                if (blockId.isEmpty()) continue
+                list.add(blockId to pair.optDouble(1, 0.0).toFloat())
+            }
+            if (list.isEmpty()) return
+            mainHandler.post { heightSink?.invoke(list) }
+        }
+
+        /** A delete ghost finished its drop animation in the host page. */
+        @JavascriptInterface
+        fun postGhostDone(blockId: String) {
+            mainHandler.post { ghostDoneHandlers.remove(blockId)?.invoke() }
+        }
     }
 }
 
+
+private fun rawEditorId(raw: RawInput): String = when (raw) {
+    is RawInput.TypedText -> raw.editorId
+    is RawInput.KeyPress -> raw.editorId
+    is RawInput.PointerDown -> raw.editorId
+    is RawInput.EditorReportedText -> raw.editorId
+}
 
 /** How long one bridge read may take before it is reported as "no answer". */
 const val CM_BRIDGE_READ_TIMEOUT_MS: Long = 2000

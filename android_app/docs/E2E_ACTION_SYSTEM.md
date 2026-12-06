@@ -158,9 +158,7 @@ commands go straight to the actions, so the widget and the menu page are
 driven only by hand.
 
 Typing into a block immediately after Enter creates it, through the real
-IME, so that the keystroke goes to the new block. Each block is its own
-WebView with its own page load, and Android's focus does not move to the
-new block until that WebView exists and takes focus. The step-list tests
-sidestep this by addressing rows explicitly and queueing through
-`withReady`. It is an inherent limit of one WebView per block, not a bug
-to fix here.
+IME. Since 2026-12-06 all blocks share one WebView, which keeps Android focus,
+so the gap is one Compose frame plus a `createEditor` call instead of a
+WebView boot. Letters typed in that gap still go to the old block's editor;
+the real-IME phase of `test_003` is the check for it.

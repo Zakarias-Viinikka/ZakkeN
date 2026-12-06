@@ -22,6 +22,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Build and load the shared editor WebView while the nav page is showing, so
+        // the renderer start-up is not paid on the first page open. Delayed so it
+        // does not hold up the first frame.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            z.zndroid.markdown_conversion.PageEditorHost.prewarm(applicationContext)
+        }, 300)
         setContent {
             ZndroidTheme {
                 MainContainer {

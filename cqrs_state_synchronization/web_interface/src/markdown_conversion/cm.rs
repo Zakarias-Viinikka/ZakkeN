@@ -215,18 +215,84 @@ pub fn CmEditor(
     // Titles are filled in after the editor is ready (see MarkdownConversion).
     let titles_json = "{}".to_string();
 
-    // Create the editor once the host div is mounted.
+    // Create the editor the first time this block comes near the viewport, not
+    // when it mounts.
+    //
+    // A page's editors are made one after another on the same thread that
+    // renders it, at roughly 7-10 ms each. On a 40-block page that is 300+ ms
+    // spent before the page is usable, and all of it for blocks the user cannot
+    // see. A block that has not been built yet keeps its slot: the drag box
+    // gives an unmeasured block UNMEASURED_HEIGHT, so the page lays out around it
+    // and scrolling to it builds it.
+    //
+    // Observing, not polling: the observer fires once on the first crossing and
+    // then disconnects. rootMargin builds a little ahead of the viewport so a
+    // block is ready before it is scrolled to.
     {
         let id = id.clone();
+        let initial = initial.clone();
+        let created = std::rc::Rc::new(std::cell::Cell::new(false));
+        let created_for_effect = created.clone();
         Effect::new(move |_| {
             let Some(div) = host_ref.get() else {
                 return;
             };
             let el: &web_sys::Element = div.as_ref();
-            js_create_editor(&id, el, &initial, &titles_json);
-            if let Some(cb) = on_ready {
-                cb.run(());
-            }
+            let titles_for_build = titles_json.clone();
+            let build = {
+                let id = id.clone();
+                let initial = initial.clone();
+                let el = el.clone();
+                let created = created_for_effect.clone();
+                let titles_json = titles_for_build.clone();
+                std::rc::Rc::new(move || {
+                    if created.replace(true) {
+                        return;
+                    }
+                    js_create_editor(&id, &el, &initial, &titles_json);
+                    if let Some(cb) = on_ready {
+                        cb.run(());
+                    }
+                })
+            };
+
+            let build_for_callback = build.clone();
+            let callback =
+                wasm_bindgen::closure::Closure::<dyn FnMut(js_sys::Array, web_sys::IntersectionObserver)>::new(
+                    move |entries: js_sys::Array, obs: web_sys::IntersectionObserver| {
+                        let hit = entries.iter().any(|entry| {
+                            entry
+                                .dyn_ref::<web_sys::IntersectionObserverEntry>()
+                                .map(|e| e.is_intersecting())
+                                .unwrap_or(false)
+                        });
+                        if hit {
+                            obs.disconnect();
+                            build_for_callback();
+                        }
+                    },
+                );
+            // `into_js_value` moves ownership of the closure into a JsValue, so
+            // it stays alive exactly as long as that value does, and a JsValue is
+            // Send + Sync — which `on_cleanup` requires and a raw Closure is not.
+            let callback = callback.into_js_value();
+            let observer = match web_sys::IntersectionObserver::new_with_options(
+                callback.unchecked_ref(),
+                &web_sys::IntersectionObserverInit::new().root_margin("300px"),
+            ) {
+                Ok(o) => o,
+                Err(_) => {
+                    // No IntersectionObserver: build straight away rather than
+                    // leave a block with no editor.
+                    build();
+                    return;
+                }
+            };
+            let _ = observer.observe(el);
+            on_cleanup(move || {
+                observer.disconnect();
+                drop(callback);
+            });
         });
     }
 

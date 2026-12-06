@@ -14,12 +14,57 @@
     line-height: 1.45;
     -webkit-text-size-adjust: 100%;
   }
-  #host { width: 100%; }
+  /* The stage is as tall as the page's blocks need; the WebView scrolls it. */
+  #stage { position: relative; width: 100%; }
+
+  /* One block: absolutely positioned by the rapier engine (transform), never by
+     document flow. That is web's shape — one document, every editor an ordinary
+     DOM child — with the positions coming from Android's engine instead of CSS. */
+  .zk-block {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    box-sizing: border-box;
+    will-change: transform;
+  }
+  .zk-inner {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    padding: 4px 0;
+    box-sizing: border-box;
+  }
+  /* The :: handle. Tapping it reports to Kotlin, which opens the block menu. */
+  .zk-handle {
+    width: 24px;
+    flex: 0 0 24px;
+    padding-top: 4px;
+    text-align: center;
+    color: rgba(228, 233, 242, 0.35);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .zk-editor { flex: 1 1 auto; min-width: 0; }
+
   .cm-editor, .cm-scroller, .cm-content { background: transparent !important; }
+  /* The block's height is its content's height; the page scrolls, not the editor. */
+  .zk-editor .cm-scroller { overflow: visible !important; }
+  .zk-editor .cm-editor { outline: none !important; }
+
+  /* Delete ghost: a display-only copy of a block playing its drop animation. */
+  .zk-ghost {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    box-sizing: border-box;
+    pointer-events: none;
+  }
 </style>
 </head>
 <body>
-<div id="host"></div>
+<div id="stage"></div>
 <script src="cm_bridge.js"></script>
 <script>
   // Android-only: forward the bridge's "cm" CustomEvent to the Kotlin
@@ -41,6 +86,315 @@
     if (!window.CmHost) return;
     try { window.CmHost.postInput(ev.detail); } catch (e) { /* logged in Kotlin */ }
   });
+
+  // ---------------------------------------------------------------------------
+  // zkHost: the page side of the shared host WebView.
+  //
+  // Kotlin drives it through these calls (see markdown_conversion/cm.kt):
+  //   createBlock(id, initialText, titlesJson)  one block's box
+  //   destroyBlock(id)                          that block goes away
+  //   setPositions([[id, yDp], ...])            the engine's y for each block
+  //   setStageHeight(dp)                        the engine's page height
+  //   scrollBlockIntoView(id)                   caret placement asked for it
+  //   playIndent(id)                            first character into an empty block
+  //   addGhost(id, text) / removeGhost(id)      a deleted block's drop animation
+  //
+  // And it calls back:
+  //   CmHost.postEvent({id, kind: "handle_click" | "focused"})   via the "cm" event
+  //   CmHost.postCreated(id)                                     an editor was built
+  //   CmHost.postHeights([[id, heightDp], ...])                  measured block sizes
+  //   CmHost.postGhostDone(id)                                   drop animation ended
+  //
+  // A block's BOX is made when Kotlin asks for it. Its EDITOR is made later,
+  // the first time the box is both positioned and near the viewport. Building
+  // one editor costs 7-10 ms, so building all of a long page's editors before
+  // anything can be typed into measures the page, not the page opening.
+  // ---------------------------------------------------------------------------
+  (function () {
+    var stage = document.getElementById("stage");
+    var blocks = new Map();    // id -> { box, inner, editor, ro, positioned, built, initial, titlesJson }
+    var ghosts = new Map();    // id -> element
+    var positions = new Map(); // id -> y in dp, kept even after the block goes
+
+    // How far outside the viewport a block starts building, so it is ready by
+    // the time it is scrolled to.
+    var BUILD_MARGIN = 300;
+
+    function post(detail) {
+      window.dispatchEvent(new CustomEvent("cm", { detail: JSON.stringify(detail), cancelable: true }));
+    }
+
+    // ---- heights ----------------------------------------------------------
+    // Every built block's height is measured here, not read back per editor:
+    // one ResizeObserver covers the page, and the batches are what keeps a
+    // burst of typing from crossing the bridge once per keystroke per block.
+    //
+    // A block whose editor has not been built yet reports nothing: its height
+    // is not known, and the engine's estimate is better than the height of an
+    // empty box.
+
+    var heightsScheduled = false;
+    function scheduleHeights() {
+      if (heightsScheduled) return;
+      heightsScheduled = true;
+      requestAnimationFrame(function () {
+        heightsScheduled = false;
+        var out = [];
+        blocks.forEach(function (rec, id) {
+          if (!rec.built) return;
+          var h = rec.box.getBoundingClientRect().height;
+          if (h > 0) out.push([id, Math.round(h * 100) / 100]);
+        });
+        if (!out.length) return;
+        try { window.CmHost.postHeights(JSON.stringify(out)); } catch (e) { /* logged in Kotlin */ }
+      });
+    }
+
+    // ---- building an editor ----------------------------------------------
+
+    function nearViewport(box) {
+      var r = box.getBoundingClientRect();
+      return r.bottom > -BUILD_MARGIN && r.top < window.innerHeight + BUILD_MARGIN;
+    }
+
+    function buildEditor(id) {
+      var rec = blocks.get(id);
+      if (!rec) {
+        console.log("zkHost.buildEditor: no block " + id);
+        return;
+      }
+      if (rec.built) return;
+      console.log("zkHost.buildEditor: " + id + " positioned=" + rec.positioned +
+        " top=" + Math.round(rec.box.getBoundingClientRect().top));
+      rec.built = true;
+      cmBridge.createEditor(id, rec.editor, rec.initial, rec.titlesJson);
+      scheduleHeights();
+      if (window.CmHost && typeof window.CmHost.postCreated === "function") {
+        try { window.CmHost.postCreated(id); } catch (e) { /* logged in Kotlin */ }
+      }
+    }
+
+    function maybeBuild(id) {
+      var rec = blocks.get(id);
+      if (!rec || rec.built) return;
+      // A block with no position yet sits at the origin, where it would look
+      // like it is on screen. Wait for the engine.
+      if (!rec.positioned) return;
+      if (!nearViewport(rec.box)) return;
+      buildEditor(id);
+    }
+
+    // Build this block's editor now, whatever the viewport says.
+    //
+    // Anything that needs a block's editor — a caret to place, text to push, the
+    // harness typing into a row — asks for it through here first, so a block
+    // that was never on screen still works when it is reached.
+    function ensureBuilt(id) {
+      buildEditor(id);
+    }
+
+    // The page scrolls inside this WebView, so this is where an unbuilt block
+    // gets its chance. Coalesced to one check per frame.
+    var scrollScheduled = false;
+    window.addEventListener("scroll", function () {
+      if (scrollScheduled) return;
+      scrollScheduled = true;
+      requestAnimationFrame(function () {
+        scrollScheduled = false;
+        blocks.forEach(function (rec, id) { maybeBuild(id); });
+      });
+    }, { passive: true });
+
+    // ---- blocks -----------------------------------------------------------
+
+    function createBlock(id, initialText, titlesJson) {
+      if (blocks.has(id)) destroyBlock(id);
+      var box = document.createElement("div");
+      box.className = "zk-block";
+      box.setAttribute("data-block-id", id);
+
+      var inner = document.createElement("div");
+      inner.className = "zk-inner";
+
+      var handle = document.createElement("div");
+      handle.className = "zk-handle";
+      handle.textContent = "::";
+      handle.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      handle.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        post({ kind: "handle_click", id: id });
+      });
+
+      var editor = document.createElement("div");
+      editor.className = "zk-editor";
+
+      inner.appendChild(handle);
+      inner.appendChild(editor);
+      box.appendChild(inner);
+      stage.appendChild(box);
+
+      // Focus is the "last pointed at block" signal the special menu and caret
+      // placement use. It arrives from the DOM, not from a Compose view.
+      box.addEventListener("focusin", function () {
+        post({ kind: "focused", id: id });
+      });
+
+      var ro = null;
+      if (typeof ResizeObserver === "function") {
+        ro = new ResizeObserver(function () { scheduleHeights(); });
+        ro.observe(box);
+      }
+
+      var stored = positions.get(id);
+      var positioned = stored !== undefined;
+      if (positioned) box.style.transform = "translate3d(0," + stored + "px,0)";
+
+      blocks.set(id, {
+        box: box,
+        inner: inner,
+        editor: editor,
+        ro: ro,
+        positioned: positioned,
+        built: false,
+        initial: initialText || "",
+        titlesJson: titlesJson || ""
+      });
+      maybeBuild(id);
+    }
+
+    function destroyBlock(id) {
+      var rec = blocks.get(id);
+      if (!rec) return;
+      if (rec.ro) rec.ro.disconnect();
+      if (rec.built) {
+        try { cmBridge.destroy(id); } catch (e) { /* logged in Kotlin */ }
+      }
+      if (rec.box.parentNode) rec.box.parentNode.removeChild(rec.box);
+      blocks.delete(id);
+      scheduleHeights();
+    }
+
+    // ---- positions --------------------------------------------------------
+
+    function setPositions(list) {
+      if (!list) return;
+      for (var i = 0; i < list.length; i++) {
+        var id = list[i][0];
+        var y = list[i][1];
+        positions.set(id, y);
+        var rec = blocks.get(id);
+        if (!rec) continue;
+        rec.box.style.transform = "translate3d(0," + y + "px,0)";
+        rec.positioned = true;
+        maybeBuild(id);
+      }
+    }
+
+    function setStageHeight(px) {
+      if (px > 0) stage.style.height = Math.ceil(px) + "px";
+    }
+
+    function scrollBlockIntoView(id) {
+      var rec = blocks.get(id);
+      if (!rec) return;
+      var rect = rec.box.getBoundingClientRect();
+      var vh = window.innerHeight;
+      var margin = 120;
+      if (rect.top < 0 || rect.bottom > vh - margin) {
+        window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - 60), behavior: "smooth" });
+      }
+    }
+
+    // ---- indent animation -------------------------------------------------
+    // 22px -> 0 over 500 ms with a -5.5px overshoot at 200 ms. Plays when the
+    // first character is typed into an empty body block, not on Enter.
+
+    function playIndent(id) {
+      var rec = blocks.get(id);
+      if (!rec || typeof rec.inner.animate !== "function") return;
+      rec.inner.animate(
+        [
+          { transform: "translateX(22px)", offset: 0 },
+          { transform: "translateX(-5.5px)", offset: 0.4 },
+          { transform: "translateX(0px)", offset: 1 }
+        ],
+        { duration: 500, easing: "ease-out", fill: "none" }
+      );
+    }
+
+    // ---- delete ghosts ----------------------------------------------------
+    // Lift 200 ms, then 300 ms fall with a 3deg tilt and a fade starting at
+    // 135 ms; 120 ms pause; 120 ms height collapse; then report done.
+    //
+    // The ghost is drawn where the deleted block was: its last known y.
+
+    function addGhost(id, text) {
+      removeGhost(id);
+      var el = document.createElement("div");
+      el.className = "zk-ghost";
+      el.style.paddingLeft = "24px";
+      var y = positions.get(id);
+      el.style.transform = "translate3d(0," + (y === undefined ? 0 : y) + "px,0)";
+      var shown = (text && text.length) ? text : "Type '/' for commands...";
+      el.textContent = shown;
+      if (!text || !text.length) el.style.opacity = "0.3";
+      stage.appendChild(el);
+      ghosts.set(id, el);
+
+      var finish = function () {
+        if (ghosts.get(id) === el) {
+          removeGhost(id);
+          try { window.CmHost.postGhostDone(id); } catch (e) { /* logged in Kotlin */ }
+        }
+      };
+
+      if (typeof el.animate !== "function") { finish(); return; }
+
+      el.animate(
+        [
+          { transform: "translateY(0px)", opacity: 1 },
+          { transform: "translateY(-3px)", opacity: 1 }
+        ],
+        { duration: 200, easing: "ease-out", fill: "forwards" }
+      ).finished.then(function () {
+        return el.animate(
+          [
+            { transform: "translateY(-3px) rotate(0deg)", opacity: 1 },
+            { transform: "translateY(37px) rotate(3deg)", opacity: 0.35 }
+          ],
+          { duration: 300, easing: "ease-in", fill: "forwards" }
+        ).finished;
+      }).then(function () {
+        return new Promise(function (r) { setTimeout(r, 120); });
+      }).then(function () {
+        var h = el.getBoundingClientRect().height;
+        return el.animate(
+          [{ height: h + "px" }, { height: "0px" }],
+          { duration: 120, easing: "ease-out", fill: "forwards" }
+        ).finished;
+      }).then(finish).catch(finish);
+    }
+
+    function removeGhost(id) {
+      var el = ghosts.get(id);
+      if (!el) return;
+      if (el.parentNode) el.parentNode.removeChild(el);
+      ghosts.delete(id);
+    }
+
+    window.zkHost = {
+      createBlock: createBlock,
+      destroyBlock: destroyBlock,
+      setPositions: setPositions,
+      setStageHeight: setStageHeight,
+      scrollBlockIntoView: scrollBlockIntoView,
+      ensureBuilt: ensureBuilt,
+      playIndent: playIndent,
+      addGhost: addGhost,
+      removeGhost: removeGhost
+    };
+  })();
 </script>
 </body>
 </html>

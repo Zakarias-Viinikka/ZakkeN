@@ -19,3 +19,6 @@
 **/*ip.kt
 android_app_backup_20261019/
 zakken_server/zakken.sqlite
+
+# Load-speed numbers appended by the page-open tests
+load_speed.log
