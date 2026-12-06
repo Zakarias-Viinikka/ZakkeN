@@ -83,12 +83,12 @@ diff viewer: c r at the web_diff_viewer workspace root serves the demo;
 c t runs the native tests.
 
 Android: build_and_install.sh for a device, or install_on_emulator.sh
-for the emulator. The live e2e suite is `cd ../e2e_android_tests &&
+for the emulator. The live e2e suite is `cd ../android_e2e &&
 ./local_cargo.sh run` (a Rust orchestrator starts the real server and
 serves the web app); `run-ui-tests.sh` only runs the old Appium suite
 under `manual_tests/`.
 
-complete_e2e: needs a built web app and a server; the Rust orchestrator
+web_e2e: needs a built web app and a server; the Rust orchestrator
 spawns pytest. Its web-app build check is content-based (a hash marker
 at dist/.source_fingerprint) rather than mtime-based, because mtime
 missed real changes and silently served stale wasm. The hash covers
@@ -106,7 +106,7 @@ recomputed afterwards. Recomputing afterwards recorded a file edited
 during the build as already built, so the next run served wasm that
 never contained it.
 
-The same file exists in e2e_android_tests/orchestrator and had drifted
+The same file exists in android_e2e/orchestrator and had drifted
 much further: no path-dep walk, no asset folders, no lockfile, so
 editing a path dep there never rebuilt. The two are now identical
 except for the module doc. Keep them in step.

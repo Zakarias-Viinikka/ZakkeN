@@ -95,11 +95,11 @@ has to keep building for. It carries its own docs/ folder, and
 schema_drift_detector, and now the rapier2d_wrapper Rust project (see
 android.md).
 
-complete_e2e - Python + pytest + Playwright harness with a Rust
+web_e2e - Python + pytest + Playwright harness with a Rust
 orchestrator that owns process lifecycle. Drives the real web client and
 the real server, with two separate browsers acting as two clients.
 
-e2e_android_tests - cross-client harness: a Rust orchestrator starts the
+android_e2e - cross-client harness: a Rust orchestrator starts the
 real server and serves the web app, the web client runs in Playwright,
 and the installed Android app is driven over adb only (no Appium). The
 old Appium suite is parked under manual_tests/. The editor is driven

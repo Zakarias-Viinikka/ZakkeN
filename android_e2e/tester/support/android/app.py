@@ -203,6 +203,85 @@ class AndroidApp:
     def nav_state(self):
         return self.cmd("nav_state")
 
+    # ---- markers ---------------------------------------------------
+
+    def place_marker(self, page_id, block_id, which):
+        """Put marker 1 or 2 where the caret of block_id is.
+
+        Calls the same function the special menu's Marker 1 / Marker 2 buttons
+        call: the block half is the focused block, the position half is read out
+        of the live editor.
+        """
+        return self.cmd(
+            "place_marker",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            page_id=page_id,
+            block_id=block_id,
+            which=int(which),
+        )
+
+    def clear_markers(self, page_id):
+        return self.cmd("clear_markers", _timeout=_DEFAULT_STEPS_BUDGET_SECS, page_id=page_id)
+
+    def marker_action(self, page_id, op):
+        """Copy, cut or delete the span. Same three functions the marker menu's
+        Copy / Cut / Delete buttons call."""
+        return self.cmd(
+            "marker_action",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            page_id=page_id,
+            op=op,
+        )
+
+    def marker_state(self, page_id):
+        """Both markers, whether the span is a real selection, and the per-block
+        segments in document order."""
+        return self.cmd("marker_state", _timeout=_DEFAULT_STEPS_BUDGET_SECS, page_id=page_id)
+
+    def marker_decorations(self, block_id):
+        """How many badge-1, badge-2 and highlight elements the block's editor
+        actually drew."""
+        return self.cmd(
+            "marker_decorations",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            block_id=block_id,
+        )
+
+    def clipboard_text(self):
+        return self.cmd("clipboard_text").get("text") or ""
+
+    # ---- page load timing --------------------------------------------
+
+    def page_load_timing(self):
+        """The milestones of the most recent page open, measured inside the app.
+        Offsets are ms from the moment ViewPage's load coroutine started."""
+        return self.cmd("page_load_timing")
+
+    def wait_for_page_load_timing(self, page_id, _timeout=None):
+        """The timing record for page_id, once every block's editor is ready.
+
+        The command fails with not_ready until a page has finished loading, so a
+        miss right after open_page is retried rather than treated as an error.
+        """
+        if _timeout is None:
+            _timeout = _DEFAULT_STEPS_BUDGET_SECS
+        deadline = time.time() + _timeout
+        last = None
+        while time.time() < deadline:
+            try:
+                record = self.page_load_timing()
+            except CommandError as e:
+                last = f"{e.code}: {e.detail}"
+                record = None
+            if record is not None:
+                if record.get("page_id") == page_id and record.get("complete"):
+                    return record
+                last = json.dumps(record)
+            time.sleep(REPLY_POLL_SECS)
+        raise AssertionError(
+            f"no complete page load timing for {page_id} within {_timeout}s (last: {last})"
+        )
+
     def await_pages(self, present=(), absent=(), timeout_ms=None):
         args = {"present": list(present), "absent": list(absent)}
         if timeout_ms is not None:

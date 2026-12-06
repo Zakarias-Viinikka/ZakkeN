@@ -16,7 +16,7 @@ If `playwright install chromium` fails on missing system libraries:
 
 ## Running
 
-`c r` (your shell function; equivalently `./local_cargo.sh r` from `complete_e2e/`) does everything — builds, spawns, serves, runs pytest, tears down. `tester/run_tests.sh` runs pytest alone with the venv already on PATH.
+`c r` (your shell function; equivalently `./local_cargo.sh r` from `web_e2e/`) does everything — builds, spawns, serves, runs pytest, tears down. `tester/run_tests.sh` runs pytest alone with the venv already on PATH.
 
 Run one test with `./local_cargo.sh run -- -k test_010`; the orchestrator
 forwards its argv to pytest.

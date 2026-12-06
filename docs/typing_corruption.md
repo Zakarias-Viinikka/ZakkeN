@@ -18,7 +18,7 @@ same CodeMirror path without the IME, one block ended up holding
 `hellohellohello` and the blocks after it held fragments (`hell`,
 `ohellohello`).
 
-Web, in `complete_e2e/tester/tests/test_010_typing_matrix.py`, typing
+Web, in `web_e2e/tester/tests/test_010_typing_matrix.py`, typing
 `hello` then Enter ten times with no pauses into "Grocery list":
 
     ['Grocery list', 'Milkhello', 'Eggs', 'Bread', 'Butter', 'Coffee beans',
@@ -129,6 +129,26 @@ make that event read as stale; and every bridge read is nullable, because
 `getText` / `getSelection` / `getSnapshot` post to the WebView instead of
 returning synchronously.
 
+## Android: the executor cleared its own target (found 2026-12-06)
+
+Was: typing a word into a block that Enter had just created put the first
+character in the new block and every later character back in the block that
+was just split, so a five-line list came out as `Milkggs`,
+`Ereadutteroffee beans` and stray one-character blocks. Every word was wrong
+in the same way, which is what pointed at the target rather than at the text.
+
+The executor's target rule is web's: `current_target` changes only when an
+item names a new block, and `null` means "leave it alone". Android's
+`runExecutor` assigned the result unconditionally, and every typed character
+returns null, so each character cleared the target. The character after it
+then fell back to the block its keydown physically came from. Enter's caret
+destination had set the target correctly, so only the first character of the
+word after a split landed right.
+
+The trace line that found it names both halves, `target_before` and
+`target_after`, per item. Fixed by assigning only when the item names a
+target. The queue's own rules did not change.
+
 ## What was ruled out
 
 Android's `text_diff` was ruled out for this class: `PageBatcher`
@@ -144,17 +164,17 @@ not this.
 
 ## How to reproduce, today
 
-Android: `cd ~/ProgStuff/ZakkeN/e2e_android_tests && ./local_cargo.sh
-run -- -k test_008` (in-app action runner, typing matrix over several
-gaps) or `-k test_007` (real IME, fifteen rounds). The in-app runner is
-described in `android_app/docs/E2E_ACTION_SYSTEM.md`.
+Android: `cd ~/ProgStuff/ZakkeN/android_e2e && ./local_cargo.sh run`.
+`test_003_typing.py` runs the timing matrix (typing plus Enter at a range of
+gaps) and then the real-IME phase; `test_004_markers.py` builds a five-line
+list in one burst, which is the shortest reproduction of both Android causes
+above. The in-app runner is described in
+`android_app/docs/E2E_ACTION_SYSTEM.md`.
 
-Web: `cd ~/ProgStuff/ZakkeN/complete_e2e && ./local_cargo.sh run -- -k
+Web: `cd ~/ProgStuff/ZakkeN/web_e2e && ./local_cargo.sh run -- -k
 test_010`.
 
-`test_008` passes as of 2026-12-01, across all six gaps. `test_007` types
-cleanly — the `E2EChanges` log reads `h`, `he`, `hel`, `hello` and the
-"rust text != editor text, using editor text" canary fires with the editor
-winning — and then fails at page creation in the harness, before it reaches
-the editor. That is a `uiautomator` problem, not this one; see
-`android_app/docs/MISSING_AND_STALE.md`.
+The matrix and both marker tests pass on Android as of 2026-12-06. Web has
+been failing since at least 2026-12-06 on `cmBridge.hasFocus is not a
+function`, which is a separate missing function (see
+`android_app/docs/INVENTED_ON_ANDROID.md`) and not this corruption.

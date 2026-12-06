@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
@@ -52,9 +53,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import z.zndroid.complex_state.page_input_queue.focusAtPos
 import z.zndroid.complex_state.page_input_queue.focusAtStart
 import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
+import z.zndroid.log.PageLoadTiming
 import z.zndroid.log.ViewPageLogs
+import z.zndroid.MainPages.special_menu.MarkerMenuHandles
 import z.zndroid.MainPages.special_menu.SpecialMenu
 import z.zndroid.MainPages.special_menu.interceptDoubleTap
+import z.zndroid.editor.TextMarker
+import z.zndroid.editor.hasSelection
+import z.zndroid.markdown_conversion.Cm
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +78,71 @@ fun ViewPage(
     var focusedBlockId by remember(pageId) { mutableStateOf<String?>(null) }
     var showSpecialMenu by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    /**
+     * Where a marker goes: the block the user last pointed at, and the caret
+     * position read out of that editor when the button is pressed.
+     *
+     * Web copies its `last_edit` (block id + last reported caret) because its
+     * menu's text field takes focus and its editors only report while focused.
+     * Android has no `last_edit`: the caret is read live through the bridge,
+     * which is the same read `insertWikilinkAtCursor` below already makes. A
+     * CodeMirror keeps its selection across a blur, so the position is still
+     * valid after the menu opens. The block half reuses ViewPage's existing
+     * `focusedBlockId`, the same signal link insertion uses.
+     *
+     * Returns null after logging when there is no block or no editor answer;
+     * the caller has already shown the popup.
+     */
+    suspend fun caretForMarker(): Pair<String, Int>? {
+        val blockId = focusedBlockId
+        if (blockId == null) {
+            GlobalPopupManager.show("Click into a block first, then place the marker.")
+            return null
+        }
+        val selection = Cm.getSelection(blockId)
+        if (selection == null) {
+            android.util.Log.e(
+                "ViewPage",
+                "err_msg=block $blockId never answered with its selection, so a marker was " +
+                    "not placed, method=caretForMarker, file=MainPages/ViewPage/ViewPage.kt",
+            )
+            GlobalPopupManager.show("Could not read the caret, so the marker was not placed.")
+            return null
+        }
+        val (anchor, head) = selection
+        return blockId to minOf(anchor, head).coerceAtLeast(0)
+    }
+
+    fun placeMarker(which: Int) {
+        coroutineScope.launch {
+            val at = caretForMarker() ?: return@launch
+            val currentSession = session ?: return@launch
+            currentSession.setMarker(which, TextMarker(at.first, at.second))
+            // Placing a marker closes the menu and puts the caret back where it
+            // was, so the user can move to the other end and open the menu again
+            // for the second one. Same as web's place_marker callbacks.
+            showSpecialMenu = false
+            focusAtPos(at.first, at.second)
+        }
+    }
+
+    val markerHandles = MarkerMenuHandles(
+        hasMarker1 = { session?.marker1 != null },
+        hasMarker2 = { session?.marker2 != null },
+        hasSelection = {
+            val current = session
+            current != null && hasSelection(current.marker1, current.marker2, current.rows)
+        },
+        placeMarker1 = { placeMarker(1) },
+        placeMarker2 = { placeMarker(2) },
+        clearMarkers = { session?.clearMarkers() },
+        copySelection = { session?.let { mainForCopyingSelection(context, it) } },
+        cutSelection = { session?.let { mainForCuttingSelection(context, it) } },
+        deleteSelection = { session?.let { mainForDeletingSelection(it) } },
+    )
     LaunchedEffect(showSpecialMenu) {
         if (showSpecialMenu) {
             keyboardController?.hide()
@@ -94,6 +164,7 @@ fun ViewPage(
     }
 
     LaunchedEffect(pageId, reloadToken) {
+        PageLoadTiming.start(pageId)
         ViewPageLogs.logPageInit(pageId)
         isLoading = true
         loadFailed = false
@@ -116,15 +187,20 @@ fun ViewPage(
         var createdBoss: rustlib.my_yrs_lib.BossOfYrs? = null
         try {
             DbManager.awaitReady()
+            PageLoadTiming.mark("db_ready")
             val mirrorRows = getBlocksForPageOrdered(pageId).getOrThrow()
+            PageLoadTiming.mark("rows_read")
             val blob = getPageBlob(pageId).getOrThrow()
+            PageLoadTiming.mark("blob_read")
             val userId = StorageAccess.getUserId()
             val isMainMenu = isMainMenuPage(pageId)
             val boss = docFromSnapshot(blob, userId, pageId, System.currentTimeMillis().toString())
+            PageLoadTiming.mark("doc_built")
             createdBoss = boss
             val newSession = PageSession(boss, pageId, isMainMenu, mirrorRows) {
                 reloadToken++
             }
+            PageLoadTiming.mark("session_ready")
             createdBoss = null
 
             if (newSession.rows.isEmpty()) {
@@ -133,8 +209,10 @@ fun ViewPage(
                 newSession.queueEmptyBody()
             }
 
+            PageLoadTiming.expectBlocks(pageId, newSession.rows.map { it.blockId })
             session = newSession
             OpenPageRegistry.register(newSession)
+            PageLoadTiming.mark("session_registered")
 
             if (newSession.rows.size == 2 && newSession.rows[1].textFieldValue.text.isEmpty()) {
                 focusAtStart(newSession.rows[1].blockId)
@@ -150,6 +228,7 @@ fun ViewPage(
             loadFailed = true
         }
         isLoading = false
+        PageLoadTiming.mark("loading_done")
     }
 
     BackHandler { leavePage() }
@@ -333,7 +412,8 @@ fun ViewPage(
                     }
                 }
                 showSpecialMenu = false
-            }
+            },
+            markerHandles = markerHandles,
         )
     }
 }

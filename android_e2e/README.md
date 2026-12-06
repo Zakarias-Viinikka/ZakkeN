@@ -1,4 +1,4 @@
-# e2e_android_tests
+# android_e2e
 
 Cross-client end-to-end tests: the real `zakken_server`, the real web client
 in Playwright, and the real Android app on an emulator, all against one
@@ -27,7 +27,7 @@ server. Android is driven over adb only — no Appium.
 
 ## Running
 
-    cd ~/ProgStuff/ZakkeN/e2e_android_tests
+    cd ~/ProgStuff/ZakkeN/android_e2e
     ./local_cargo.sh run                    # everything
     ./local_cargo.sh run -- -k test_008      # one test
     E2E_SKIP_ANDROID_INSTALL=1 ./local_cargo.sh run   # reuse the installed APK

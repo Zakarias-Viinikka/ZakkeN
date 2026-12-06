@@ -110,9 +110,9 @@ Careful: `./gradlew test` hangs on this PC — the JVM host tests need x86_64 li
 
 ### E2E: driving the app from a test
 
-Entry: `E2E_ACTION_SYSTEM.md`, `../../e2e_android_tests/tester/support/android/app.py`, `../../e2e_android_tests/tester/tests/test_008_typing_matrix.py`.
+Entry: `E2E_ACTION_SYSTEM.md`, `../../android_e2e/tester/support/android/app.py`, `../../android_e2e/tester/tests/test_008_typing_matrix.py`.
 
-Careful: run the live suite with `cd ../../e2e_android_tests && ./local_cargo.sh run`; `run-ui-tests.sh` only runs the old Appium suite under `manual_tests/`. Anything about typing, Enter, Backspace, delete or move goes through `run_steps`, never raw `adb shell input text`, because one broadcast costs 100-200 ms and two edits have to land inside one 500 ms batcher window. The editor tests fail today on the fast-typing corruption; that is a real bug, not a broken test.
+Careful: run the live suite with `cd ../../android_e2e && ./local_cargo.sh run`; `run-ui-tests.sh` only runs the old Appium suite under `manual_tests/`. Anything about typing, Enter, Backspace, delete or move goes through `run_steps`, never raw `adb shell input text`, because one broadcast costs 100-200 ms and two edits have to land inside one 500 ms batcher window. The editor tests fail today on the fast-typing corruption; that is a real bug, not a broken test.
 
 ### Lab (experimental)
 

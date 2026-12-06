@@ -421,3 +421,39 @@ Web: drops `page.boss_of_yrs` so the next read rebuilds the doc, and leaves `pag
 Reference location: `android_app/app/src/main/java/z/zndroid/sync/owner_of_interacting_with_server/ApplyLetter.kt` (`discardingTheOpenPagesDocIfTheMergeFails`), `android_app/app/src/main/java/z/zndroid/editor/PageBatcher.kt` (`destroyWithoutFlushAsync`); web `owner_of_interacting_with_server/main_for_applying_love_letter_from_server_to_app.rs` (`discard_the_open_pages_doc`).
 
 To verify: make `executePlan` throw inside a merge for an open page. The page should reload from the db, exactly one error popup should appear, and nothing typed during the merge should reach the db. Not run (2026-12-05).
+
+## 2026-12-06 Typed text is finished when posted; the mirror is waited for only by split and merge
+
+Android: the executor no longer reads the editor back after a typed character. All calls into one WebView share its post queue, so later reads and writes are ordered after the insert. Reconcile runs under `BlockRow.changesInOrder`, the same lock `handleChanges` holds while it writes the mark and the app's copy. `handleChanges` no longer compares its result with the editor's text, because under async events the editor is normally ahead of the event. Before a Split or MergeUp the executor waits (no polling, a `snapshotFlow`) until the app's copy equals the editor's text. Caret placement no longer waits five frames for focus; it logs one line, `caret placement ... landed=... cmHasFocus=...`.
+
+Web: none of this exists. Its events are handled before the next item starts, so the app's copy is never behind and there is no race between reconcile and the event handler.
+
+Reference location: `page_input_executor/` and `complex_state/page_input_queue/editor_handle.rs` in web_interface.
+
+To verify: `-k test_003` (its matrix phase) and `-k test_004`, both passing as of 2026-12-06. The Android-only divergence to keep in mind: an insert followed by a delete that cancels out leaves the editor equal to the mark while two events are still in flight (see PAGE_INPUT_QUEUE_HANDOVER.md for the rule it could break).
+
+## 2026-12-06 The current target was cleared by every typed character
+
+Android: `runExecutor` did `current_target = result.target` after each item, but `AppliedItem.target == null` means "leave the target as it was" — only `PlaceCaret` and a caret destination ever name one. So the item after a typed character ran with no target and fell back to the block its keydown physically came from, which after a split is the block that was just split. A word typed into a block Enter had just created put its first character in the new block and the rest back in the old one. Fixed by assigning only when the result names a target.
+
+Web: `current_target` has the same "null means unchanged" rule and was always written that way. The bug was in Android's translation of the rule, not in the rule.
+
+Reference location: `page_input_executor/MainForApplyingQueuedPageInputInOrder.kt`.
+
+To verify: type a word, Enter, another word, with no pauses. `test_004_markers.py` builds a five-line list in one burst and every word must sit in its own block.
+
+## 2026-12-06 `cmBridge.hasFocus` did not exist, on either client
+
+Android and web: `cm.rs` declares `cmBridge.hasFocus` and the executor calls it from caret placement and from the pointerdown re-focus, but no JS ever defined it. On web the call throws (`cmBridge.hasFocus is not a function`), which panics the wasm side with `RefCell already borrowed`. On Android `evaluateJavascript` swallows the error and answers `null`, which parses as `false`, so every focus question answered "no" and the `caret placement ... landed=true cmHasFocus=false` line carried no information.
+
+Fixed 2026-12-06 by adding `hasFocus(id)` (returning `view.hasFocus`) to `markdown_js/src/editor.js`, rebuilding with `npm run build`, and letting `update.sh` copy the new bundle into Android's assets. The bundle is generated; never edit the copies.
+
+Reference location: `cqrs_state_synchronization/web_interface/markdown_js/src/editor.js`.
+
+To verify: web's `test_009` used to fail with `pageerror: cmBridge.hasFocus is not a function`. Web has not been re-run since the fix (2026-12-06).
+
+## 2026-12-06 Executor trace and the focus_block diagnostic
+
+Android: `TRACE_PAGE_INPUT` (default off) logs one line per applied item carrying `target_before`, `target_after`, `physical` and `ms_since_capture`. The cleared-target bug above was found by reading `target_before` against `target_after`. `QueueWentIdle` logs the target it clears. `focus_block` logs once on failure with `viewFocused`, `cmFocused` and `windowHasFocus`, so the three things that gate conflates can be told apart.
+
+Reference location: `page_input_executor/MainForApplyingQueuedPageInputInOrder.kt`, `app/src/debug/java/z/zndroid/E2eActionRunner.kt`.

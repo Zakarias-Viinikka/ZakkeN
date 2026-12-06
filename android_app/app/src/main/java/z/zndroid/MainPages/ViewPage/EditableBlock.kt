@@ -55,10 +55,13 @@ import z.zndroid.complex_state.plexgetEditingLockedFlow
 import z.zndroid.editor.BlockRow
 import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.PageSession
+import z.zndroid.editor.overlayForBlock
+import z.zndroid.log.PageLoadTiming
 import z.zndroid.markdown_conversion.Cm
 import z.zndroid.markdown_conversion.CmEvent
 import z.zndroid.markdown_conversion.Decision
 import z.zndroid.markdown_conversion.Intent
+import z.zndroid.markdown_conversion.MarkerOverlay
 import z.zndroid.markdown_conversion.RawInput
 import z.zndroid.markdown_conversion.applyChanges
 import z.zndroid.markdown_conversion.decide
@@ -173,7 +176,7 @@ fun EditableBlock(
     // before any of them has written it, and every one applies its diff to the
     // same stale text. On web that cannot happen: the second change cannot be
     // delivered before the first has been fully handled.
-    val changesInOrder = remember(row.blockId) { kotlinx.coroutines.sync.Mutex() }
+    val changesInOrder = row.changesInOrder
 
     // Create once per block id. Events are forwarded through the JS bridge.
     DisposableEffect(row.blockId) {
@@ -284,6 +287,7 @@ fun EditableBlock(
                     )
                     handleToken = registerEditorHandle(row.blockId, handle)
                     editorReady = true
+                    PageLoadTiming.editorReady(session.pageId, row.blockId)
                 }
             },
             onInput = { raw ->
@@ -377,6 +381,31 @@ fun EditableBlock(
         }
     }
 
+    // The marker overlay this block should draw: its own badges, and the part of
+    // the marker selection that falls inside its text. Derived from the whole
+    // block list, which changes on every keystroke, so an identical push is
+    // skipped — without that guard every block would get an empty push per
+    // character typed anywhere on the page. Same reason web's MarkdownConversion
+    // guards its marker_overlay Effect.
+    //
+    // Rust-equivalent ownership of a marker's position is on this side: the
+    // editor only draws. Mapping in the editor as well would leave two opinions
+    // about where a marker went, which is how a badge ends up one character off.
+    var lastMarkerOverlay by remember(row.blockId) {
+        mutableStateOf(MarkerOverlay())
+    }
+    LaunchedEffect(row.blockId, editorReady) {
+        if (!editorReady) return@LaunchedEffect
+        snapshotFlow {
+            overlayForBlock(session.marker1, session.marker2, session.rows, row.blockId)
+        }.collect { overlay ->
+            if (overlay != lastMarkerOverlay) {
+                lastMarkerOverlay = overlay
+                Cm.setMarkers(row.blockId, overlay)
+            }
+        }
+    }
+
     // The ONE place this editor's editability is decided. While an incoming letter
     // is being merged into the open page (the editing lock), the user must not be
     // able to type. Android has no ghost blocks, so the lock is the whole
@@ -449,18 +478,17 @@ private fun q(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", 
 /**
  * Apply one `changes` event to the app's copy. Runs on Main.
  *
- * This mirrors web's `on_edit` in markdown_conversion.rs exactly, including its
- * canary:
- *
- * 1. diff against the app's copy of the text;
- * 2. ask the editor what it actually holds;
- * 3. if the two disagree, the editor wins and its text is used instead.
- *
- * Step 3 is why there is no separate "text this change was diffed against" field.
- * Web gets away without one because its editor calls are synchronous, so the
- * app's copy is never behind; here the read is a bridge round trip inside this
- * coroutine, which costs time but changes nothing about which text is right. A
- * typed character cannot be recovered, remote text can.
+ * Unlike web's `on_edit`, this has no canary that compares the result with the
+ * editor's text. Web can compare because its editor calls are synchronous: when
+ * `on_edit` runs, the editor holds exactly the text the event describes. Here
+ * the events cross from the WebView's thread, so by the time this runs the
+ * editor is usually AHEAD of the event, and a comparison would fire on nearly
+ * every keystroke of a burst and overwrite the app's copy with text that later
+ * events are about to describe again. What keeps the copy right instead is
+ * order: events arrive in order, each is diffed against the document the
+ * previous one produced, and the per-block lock keeps the reconcile rule from
+ * reading the copy and the mark in the middle of an update. If a diff cannot be
+ * applied at all the copy has genuinely diverged, and then the editor wins.
  *
  * The mark is written BEFORE the app's copy, which is what makes the copy change
  * read as an echo to the reconcile rule instead of as "someone outside changed
@@ -478,18 +506,20 @@ private suspend fun handleChanges(
         return
     }
     val current = row.textFieldValue.text
-    var newText = applyChanges(current, event.changes)
-
-    // The canary. A mismatch means the app's copy and the editor disagreed while
-    // the user was typing, and the editor is the truth for what was typed.
-    val editorText = Cm.getText(row.blockId)
-    if (editorText != null && editorText != newText) {
+    val applied = runCatching { applyChanges(current, event.changes) }.getOrNull()
+    val newText: String = applied ?: run {
+        // The diff does not fit the app's copy: the copy really has diverged.
+        // The editor is the truth for what was typed.
+        val editorText = Cm.getText(row.blockId)
         android.util.Log.e(
             "EditableBlock",
-            "markdown_conversion: rust text != editor text, using editor text. " +
-                "rust=${q(newText)} editor=${q(editorText)} block=${row.blockId}",
+            "err_msg=changes did not apply to the app's copy ${q(current)} of block " +
+                "${row.blockId}; resyncing from the editor (${editorText?.let { q(it) }}), " +
+                "method=handleChanges, file=MainPages/ViewPage/EditableBlock.kt",
         )
-        newText = editorText
+        E2eEditorRegistry.noteStaleDrop()
+        if (editorText == null) return
+        editorText
     }
     if (newText == current) {
         android.util.Log.i("E2EChanges", "block=${row.blockId} applied=no reason=noop")

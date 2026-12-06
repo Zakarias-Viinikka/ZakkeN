@@ -38,6 +38,9 @@ import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
 const val EDITOR_READY_TIMEOUT_MS: Long = 2000
 const val STRUCTURAL_DESTINATION_TIMEOUT_MS: Long = 1000
 const val FOCUS_VERIFY_MAX_FRAMES: Int = 5
+
+/** How long a structural intent waits for the app's copy to catch up with the editor. */
+const val APP_COPY_CATCH_UP_TIMEOUT_MS: Long = 1000
 const val RECONCILE_MAX_ATTEMPTS: Int = 5
 const val EDITING_LOCK_MAX_WAIT_MS: Long = 5000
 
@@ -66,7 +69,11 @@ suspend fun runExecutor(executorHandle: ExecutorHandle) {
         when (message) {
             is ExecutorMessage.ApplyThisItem -> {
                 val result = applyOneItem(message.item, currentTarget, executorHandle)
-                currentTarget = result.target
+                // null means "leave currentTarget as it was", not "clear it".
+                // Assigning unconditionally cleared the target after every typed
+                // character, so the character after it fell back to the editor
+                // its keydown came from — after a split, the block just split.
+                if (result.target != null) currentTarget = result.target
 
                 // A structural item's reply was consumed and applied inside
                 // awaitStructuralDestination. Anything left here belongs to a
@@ -88,6 +95,12 @@ suspend fun runExecutor(executorHandle: ExecutorHandle) {
                 currentTarget = applyCaretDestination(message.destination) ?: currentTarget
             }
             is ExecutorMessage.QueueWentIdle -> {
+                if (currentTarget != null) {
+                    Log.i(
+                        "PageInputExecutor",
+                        "[page input] queue went idle, clearing current target $currentTarget",
+                    )
+                }
                 currentTarget = null
             }
         }
@@ -106,6 +119,7 @@ private suspend fun applyOneItem(
     executorHandle: ExecutorHandle,
 ): AppliedItem {
     val started = nowMs()
+    val targetAtStart = currentTarget
     val result = when (item) {
         is QueuedInput.PlaceCaret -> {
             when (placeCaretInBlockOnceItsEditorIsReady(item.blockId, item.place)) {
@@ -179,8 +193,9 @@ private suspend fun applyOneItem(
         Log.i(
             "PageInputExecutor",
             "[page input] seq=${item.seq} kind=${item.kindName()} " +
-                "target=${result.target ?: currentTarget} outcome=${result.outcome} " +
-                "ms_since_capture=${nowMs() - started}",
+                "target_before=$targetAtStart target_after=${result.target} " +
+                "physical=${item.physicalEditorIdOrNull()} " +
+                "outcome=${result.outcome} ms_since_capture=${nowMs() - started}",
         )
     }
     return result
@@ -370,6 +385,35 @@ private suspend fun applyOneKeyPress(
                         "could run; dropping the intent",
                 )
                 return AppliedItem(null, ItemOutcome.Finished)
+            }
+            // Split and merge read the app's copy of this block's text, and the
+            // `changes` events for the characters just applied may still be
+            // crossing from the WebView's thread to Main. Web has no gap here
+            // (its events are handled before the next item starts), so Android
+            // waits until the app's copy equals what the editor holds. The
+            // editor read is ordered after every insert, so it is the final text.
+            if (intent is z.zndroid.markdown_conversion.Intent.Split ||
+                intent is z.zndroid.markdown_conversion.Intent.MergeUp
+            ) {
+                val editorText = textForDecision ?: handle.currentText()
+                if (editorText == null) {
+                    Log.e(
+                        "PageInputExecutor",
+                        "err_msg=block ${handle.blockId} never answered with its text before " +
+                            "$intent, so the app's copy was not waited for, " +
+                            "method=applyOneKeyPress, " +
+                            "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+                    )
+                } else if (!handle.waitForAppCopyToEqual(editorText, APP_COPY_CATCH_UP_TIMEOUT_MS)) {
+                    Log.e(
+                        "PageInputExecutor",
+                        "err_msg=block ${handle.blockId} app copy ${handle.appText()} never caught " +
+                            "up with editor text $editorText within " +
+                            "$APP_COPY_CATCH_UP_TIMEOUT_MS ms before $intent, " +
+                            "method=applyOneKeyPress, " +
+                            "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+                    )
+                }
             }
             handle.runIntent(intent)
             // The item is not finished until its caret destination is placed or

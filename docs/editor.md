@@ -338,6 +338,12 @@ the caret right after it.
 
 ## Markers
 
+Also on Android since 2026-12-06, one file per file where the shape allowed
+it; see `docs/android_special_menu.md`, "Markers, ported". The two Android
+differences are how a marker learns its caret (a live `Cm.getSelection` read
+instead of a `last_edit` copy) and the clipboard (synchronous, so no refusal
+branch).
+
 Two markers, each a position inside one block. The state is owned by
 `DragReorderContainer`, next to `last_edit`, and lives in
 `bbox_drag_reorder_container/marker_state.rs`: `TextMarker`, `MarkerState`,

@@ -1,6 +1,7 @@
 package z.zndroid.page_input_executor
 
 import android.util.Log
+import kotlinx.coroutines.sync.withLock
 import z.zndroid.complex_state.page_input_queue.EditorHandle
 
 /**
@@ -17,16 +18,21 @@ import z.zndroid.complex_state.page_input_queue.EditorHandle
  *      (the editor has not moved ahead on its own).
  *
  * If the editor is ahead — a native change such as IME composition that has not
- * been reported yet — do not overwrite it. Typed characters cannot be recovered;
- * remote text can. After a push, the "last reported" mark becomes the pushed
- * text, so the change event the push would have produced is not mistaken for a
- * user edit.
+ * been reported yet, or a typed character whose `changes` event has not reached
+ * Main yet — do not overwrite it. Typed characters cannot be recovered; remote
+ * text can. After a push, the "last reported" mark becomes the pushed text, so
+ * the change event the push would have produced is not mistaken for a user edit.
  *
- * Android difference from web, and the reason this is suspending: web reads the
- * editor's text and writes it in the same turn. Android's read goes through a
- * callback, so the check and the write are separated by an await. The editor can
- * move in that gap, which is exactly why the caller re-queues on
- * [ReconcileOutcome.EditorIsAhead] instead of assuming a single check settled it.
+ * Android differences from web:
+ *  - This suspends: the editor's text comes back through a callback, so the
+ *    check and the write are separated by an await.
+ *  - The whole check-and-push runs under the block's `changesInOrder` lock, the
+ *    same one `handleChanges` holds while it writes the mark and the app's copy.
+ *    Without it this function runs on the executor's thread and can read the
+ *    copy and the mark between those two writes, see a difference that is not
+ *    there, and push the stale copy over what was just typed. That was the
+ *    "h" -> "e" corruption: web cannot have it because a change event is fully
+ *    handled before the next item starts.
  */
 sealed class ReconcileOutcome {
     /** The app's copy already equals the last reported text: nothing to do. */
@@ -44,7 +50,10 @@ sealed class ReconcileOutcome {
 
 suspend fun reconcileEditorTextWithContentWhenContentChangedFromOutside(
     handle: EditorHandle,
-): ReconcileOutcome {
+): ReconcileOutcome =
+    handle.row.changesInOrder.withLock { reconcileWhileHoldingTheChangeLock(handle) }
+
+private suspend fun reconcileWhileHoldingTheChangeLock(handle: EditorHandle): ReconcileOutcome {
     val appText = handle.appText()
     val lastReported = handle.lastTextReportedByEditor()
     if (appText == lastReported) return ReconcileOutcome.AlreadyInSync

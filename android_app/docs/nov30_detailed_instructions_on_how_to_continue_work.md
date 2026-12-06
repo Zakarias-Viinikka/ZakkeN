@@ -14,15 +14,15 @@ Where this file and `nov30android_plan.md` disagree, this file is newer.
 
 ## What already works (do not rebuild it)
 
-`e2e_android_tests/` now holds two test suites and one Rust orchestrator.
+`android_e2e/` now holds two test suites and one Rust orchestrator.
 
 - `manual_tests/` is the OLD Appium suite, moved there by `git mv`. It still
   runs via `../run-ui-tests.sh`, which now cds into `manual_tests/` before
   running `pytest tests/`.
 - `tester/` is the NEW suite. Web client via Playwright, Android via adb
   only, no Appium.
-- `orchestrator/` is a copy of `complete_e2e/orchestrator`, extended for the
-  emulator. `./local_cargo.sh run` (or `c r`) from `e2e_android_tests/` runs
+- `orchestrator/` is a copy of `web_e2e/orchestrator`, extended for the
+  emulator. `./local_cargo.sh run` (or `c r`) from `android_e2e/` runs
   it. Pass extra pytest args after `--`, e.g.
   `./local_cargo.sh run -- -k test_003`.
 
@@ -172,7 +172,7 @@ that was disabled in the same session.
 
 ### 1. `CONTRACT.md` and the command bus
 
-`e2e_android_tests/CONTRACT.md` does not exist yet. The spec for it is in
+`android_e2e/CONTRACT.md` does not exist yet. The spec for it is in
 this file's parent plan and in the reasoning below. Write it exactly as
 specified:
 
@@ -241,7 +241,7 @@ The tests below are already written to the contract and skip cleanly today.
 The list of what each does is in `nov30_handoff_current.md` under "Tests"
 and in the original plan. Two porting notes:
 
-- test_007 is a port of `complete_e2e/tester/tests/test_007_drift/test_enter_lonewolf.py`,
+- test_007 is a port of `web_e2e/tester/tests/test_007_drift/test_enter_lonewolf.py`,
   minus the offline-event variant (unwritten on web too).
 - test_009 needs the real key names and popup text from the app source:
   `client_drift_version` and `should_i_drift_popup` in
@@ -251,16 +251,16 @@ and in the original plan. Two porting notes:
 
 ### 4. Docs
 
-- `e2e_android_tests/README.md` — two suites, how to run each
-- `e2e_android_tests/STORED_AI_CONTEXT.md` — this suite in the style of
-  `complete_e2e/STORED_AI_CONTEXT.md`
-- `e2e_android_tests/CONTRACT.md` — see step 1
+- `android_e2e/README.md` — two suites, how to run each
+- `android_e2e/STORED_AI_CONTEXT.md` — this suite in the style of
+  `web_e2e/STORED_AI_CONTEXT.md`
+- `android_e2e/CONTRACT.md` — see step 1
 - an update section in the root `nov30_handoff_current.md`
 - the "E2E android alternative" section of the root `todo.md`
 - fix the stale pointer to `nov30progress.md` in
   `android_app/docs/TESTING_ON_PC.md`
 - record: measured timings, the 005 outcome, whatever failed, the manual
-  recovery commands, and the note that a concurrent `complete_e2e` run
+  recovery commands, and the note that a concurrent `web_e2e` run
   shares the DB path
 
 ## Commands to run
@@ -275,10 +275,10 @@ and in the original plan. Two porting notes:
       && echo "Emulator ready"
 
     # the full run
-    cd ~/ProgStuff/ZakkeN/e2e_android_tests && ./local_cargo.sh run
+    cd ~/ProgStuff/ZakkeN/android_e2e && ./local_cargo.sh run
 
     # a slice
-    cd ~/ProgStuff/ZakkeN/e2e_android_tests && ./local_cargo.sh run -- -k test_007
+    cd ~/ProgStuff/ZakkeN/android_e2e && ./local_cargo.sh run -- -k test_007
 
     # skip the gradle rebuild (the APK is already installed)
     E2E_SKIP_ANDROID_INSTALL=1 ./local_cargo.sh run
@@ -292,7 +292,7 @@ and in the original plan. Two porting notes:
     adb -s emulator-5554 shell am force-stop z.zndroid
 
     # the old Appium suite still works
-    cd ~/ProgStuff/ZakkeN/e2e_android_tests && ./run-ui-tests.sh
+    cd ~/ProgStuff/ZakkeN/android_e2e && ./run-ui-tests.sh
 
 Hard rule, no exceptions: every adb command carries `-s emulator-5554`.
 The human's wireless phone may be connected. Never run adb without `-s`,
@@ -302,7 +302,7 @@ never `connect`, `disconnect`, `kill-server`, `start-server`, `devices`,
 ## The state of the world db during a run
 
 `/tmp/zakken_e2e_world.sqlite`. Wiped at the start of every orchestrator
-run. `E2E_DB_PATH` overrides it. A concurrent `complete_e2e` run can share
+run. `E2E_DB_PATH` overrides it. A concurrent `web_e2e` run can share
 it if the human points both at the same file; by default they do not.
 
 ## What is known to be flaky / suspect

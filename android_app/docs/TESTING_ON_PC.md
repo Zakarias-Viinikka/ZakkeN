@@ -87,7 +87,7 @@ Boot (human's tested command):
 
     (/home/zakke/Android/Sdk/emulator/emulator -avd e2e_x86 -port 5554 -no-snapshot -gpu host > "$HOME/.android/e2e_x86.log" 2>&1 </dev/null &) && adb -s emulator-5554 wait-for-device && until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done && adb -s emulator-5554 shell wm size 720x1600 && adb -s emulator-5554 shell wm density 280 && echo "Emulator ready: GPU host, 720x1600, density 280"
 
-Install: `ANDROID_SERIAL=emulator-5554 ./build_and_install.sh` (a physical phone, if attached, wins without ANDROID_SERIAL). Always pass `-s emulator-5554` to adb. The wireless phone may be attached; never touch it. `e2e_android_tests/run-ui-tests.sh` refuses emulators; do not use it for the
-emulator. Use the cross-client harness instead. The cross-client harness is `e2e_android_tests/` (run with `./local_cargo.sh run`); how to continue it is in `android_app/docs/nov30_detailed_instructions_on_how_to_continue_work.md`.
+Install: `ANDROID_SERIAL=emulator-5554 ./build_and_install.sh` (a physical phone, if attached, wins without ANDROID_SERIAL). Always pass `-s emulator-5554` to adb. The wireless phone may be attached; never touch it. `android_e2e/run-ui-tests.sh` refuses emulators; do not use it for the
+emulator. Use the cross-client harness instead. The cross-client harness is `android_e2e/` (run with `./local_cargo.sh run`); how to continue it is in `android_app/docs/nov30_detailed_instructions_on_how_to_continue_work.md`.
 
 `android_app/install_on_emulator.sh [--launch]` is the safe way to install on the emulator. It checks that `emulator-5554` is online, booted and x86_64, then runs `build_and_install.sh` with `ANDROID_SERIAL=emulator-5554`. `--launch` starts the app afterwards. It never targets a physical phone.

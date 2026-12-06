@@ -4,13 +4,13 @@ Written 2026-11-30. This file is self-contained and supersedes `nov30progress.md
 
 ## Mission
 
-Run the cross-client E2E suite on a PC emulator for the first time, fix what breaks, and make the harness resilient. Web client: Playwright (like `complete_e2e/`). Android client: x86_64 emulator driven by Appium/adb. Server: the real `zakken_server`. The todo.md section "E2E android alternative" is the whole original handoff; there is no separate preplan file (checked git history, commit 9dd1fdbe).
+Run the cross-client E2E suite on a PC emulator for the first time, fix what breaks, and make the harness resilient. Web client: Playwright (like `web_e2e/`). Android client: x86_64 emulator driven by Appium/adb. Server: the real `zakken_server`. The todo.md section "E2E android alternative" is the whole original handoff; there is no separate preplan file (checked git history, commit 9dd1fdbe).
 
 ## Ground rules from the human
 
 - Files come through zapcli: ask for several files in ONE code block, `cat /abs/a /abs/b`. Absolute paths only. Always pass a path to `t` (a bare `t` once printed an unrelated project).
 - File changes are zap chains. `append` and `overwrite` fail if the file is missing, `create` fails if it exists.
-- Update docs without asking the human. Concise answers, no word vomit. Do not touch `e2e_android_tests/` unless the task is about it. Known bugs are test material, not fixes.
+- Update docs without asking the human. Concise answers, no word vomit. Do not touch `android_e2e/` unless the task is about it. Known bugs are test material, not fixes.
 - HARD RULE: every adb command uses `-s emulator-5554`. The human's wireless phone (`192.168.0.118:40431`) may be attached. Never run adb without `-s`, never disconnect or target it.
 
 ## Run commands (correct ones)
@@ -32,18 +32,18 @@ Check the app on the emulator:
     adb -s emulator-5554 shell pidof z.zndroid                     # non-empty if the app process is alive
     adb -s emulator-5554 logcat -d | grep -E "z.zndroid|AndroidRuntime|UnsatisfiedLink"
 
-Planned test run (from `complete_e2e/`, where `c r` runs the orchestrator; it forwards argv and the environment to pytest, so no Rust change is needed):
+Planned test run (from `web_e2e/`, where `c r` runs the orchestrator; it forwards argv and the environment to pytest, so no Rust change is needed):
 
     ANDROID_SERIAL=emulator-5554 c r -- -k android
 
-`run-ui-tests.sh` in `e2e_android_tests/` refuses emulators in three places and demands exactly one device. Do not use it for the emulator.
+`run-ui-tests.sh` in `android_e2e/` refuses emulators in three places and demands exactly one device. Do not use it for the emulator.
 
 ## Verification state of the app on the emulator
 
 - ABI confirmed x86_64. The human says the app appears to run.
 - `adb -s emulator-5554 logcat -d -s MainApplication:V SyncCore:V AndroidRuntime:E` printed NOTHING. That means no crash and no "DB init failed" line, but it is not proof the app ran: `SyncCore` should log "minted server_url" on a true first launch, and an empty result may only mean the app was not launched since the logcat buffer was last filled. Run the three check commands above after launching the app on the emulator to settle it. If `UnsatisfiedLinkError` shows up, fix the x86_64 libs first.
 
-## How complete_e2e works (details in `complete_e2e/STORED_AI_CONTEXT.md`)
+## How web_e2e works (details in `web_e2e/STORED_AI_CONTEXT.md`)
 
 - Rust `orchestrator/` builds the server and web app, picks two free ports, wipes `/tmp/zakken_e2e_world.sqlite` (+ -wal/-shm), spawns the server with `zzport <port> zzpath <db>`, serves `web_interface/dist`, runs `python3 -m pytest -v <argv>` in `tester/` with env `WEB_APP_URL` and `SERVER_PORT`, kills the server, exits with pytest's code. It hard-codes the `tester/` folder.
 - ONE server per orchestrator run, shared by all tests. Tests reset the world with window events (`wipe_server`, `reset_everything`, `insert_three_pages`), never by restarting the server.
@@ -65,9 +65,9 @@ Planned test run (from `complete_e2e/`, where `c r` runs the orchestrator; it fo
 
 ## Decision 1: fork vs flag. Recommended: IN-TREE, OPT-IN (human has not answered)
 
-- `complete_e2e/tester/support/` and `e2e_android_tests/support/` are both top-level packages named `support`, each with a `conftest.py`, so importing both cannot work.
+- `web_e2e/tester/support/` and `android_e2e/support/` are both top-level packages named `support`, each with a `conftest.py`, so importing both cannot work.
 - A fork copies six orchestrator files plus fresh_world, db, popup, narrate and speed helpers. In-tree needs no Rust change.
-- Plan inside `complete_e2e/tester/`: `tests/test_008_android/`; `support/android/` (namespaced subpackage with a small copy of the Appium/adb pieces: driver, ui primitives, logcat, adb helpers; do NOT import `e2e_android_tests/support`); Android fixtures skip when `ANDROID_SERIAL` is unset and import Appium lazily, so a plain `c r` is unchanged. The `.venv` needs `Appium-Python-Client`. The fixture starts and stops the Appium server. Android waits use named constants; add a `speed_config.json` entry per module.
+- Plan inside `web_e2e/tester/`: `tests/test_008_android/`; `support/android/` (namespaced subpackage with a small copy of the Appium/adb pieces: driver, ui primitives, logcat, adb helpers; do NOT import `android_e2e/support`); Android fixtures skip when `ANDROID_SERIAL` is unset and import Appium lazily, so a plain `c r` is unchanged. The `.venv` needs `Appium-Python-Client`. The fixture starts and stops the Appium server. Android waits use named constants; add a `speed_config.json` entry per module.
 
 ## Decision 2: debug-only server URL override. Recommended (human has not answered)
 

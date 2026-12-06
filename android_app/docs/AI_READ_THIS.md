@@ -112,7 +112,7 @@ Editor rules:
   This subsumes the "at least one body block" rule, so a page always keeps title + at least one body block.
 - Arrow keys with a collapsed selection at the boundary (`decide` returns `Intent.NavUp` / `Intent.NavDown` only when `empty && head == 0` / `empty && head == docLen`; dispatched to `PageSession.onArrow`): Down at end -> focus start of next block; Up at pos 0 -> focus end of previous block. Shift or a non-collapsed selection skips this.
 - Move Up / Move Down via the block action menu (tap the `::` handle; it is a plain clickable, not a long-press). The menu's H1 and Todo buttons are placeholders that do nothing. Title can't move, nothing moves above it (`canMoveUp` requires `index >= 2`; `canMoveDown` requires `!isTitle && index < rows.size - 1`). Uses the OPEN boss.
-- Focus via `focusAtStart` / `focusAtEnd` / `focusAtPos` in `complex_state/page_input_queue/Focus.kt`, each returning a `CaretDestination.PlaceCaretAt` that `page_input_executor/PlaceCaretInBlockOnceItsEditorIsReady.kt` applies: reconcile, clamp the offset, `Cm.setSelection` + `Cm.focusKeepCaret`, request Android focus, verify focus, read the selection back. The scroll to the focused row is `PageScroll.scrollToBlock`. There is no retry loop; the bridge queues the call until CM6 is ready.
+- Focus via `focusAtStart` / `focusAtEnd` / `focusAtPos` in `complex_state/page_input_queue/Focus.kt`, each returning a `CaretDestination.PlaceCaretAt` that `page_input_executor/PlaceCaretInBlockOnceItsEditorIsReady.kt` applies: reconcile, clamp the offset, `Cm.setSelection` + `Cm.focusKeepCaret`, request Android focus, then log one line (`caret placement ... landed=... cmHasFocus=...`) instead of waiting for focus. The scroll to the focused row is `PageScroll.scrollToBlock`. There is no retry loop; the bridge queues the call until CM6 is ready.
 - Load: build the boss with `docFromSnapshot(blob, userId, pageId, now)`. Rows come from `getBlocksForPageOrdered`. If there's no non-title row, queue an empty body Add. If there are no rows at all, `showError`, and the page still opens with an empty list (the session is set anyway; there is no explicit missing-title check and no reload button). A fresh page (exactly two rows, the second empty) queues focus on the body block at position 0.
 - Leave: always flush. Top-bar arrow, system BackHandler, lifecycle ON_STOP, DisposableEffect.onDispose (async).
 
@@ -130,13 +130,13 @@ Session id:
 
 UI port from the lab (2026-11-20). Zakke's asks are in LAB_WISHES.md. The lab is the separate project `android_labs` (package `com.example.feellabs`); its code was PORTED, not mounted. Steps 0-2 were verified in e2e; steps 3-7 only compile (build green), nothing was run on a device or in e2e.
 - Theme: `ui/theme/Theme.kt` is always dark and uses the lab palette. `FeelColors.kt` holds `FeelColors`, `DarkFeelColors`, `LocalFeelColors`, `LocalReducedMotion` (true when the system animator scale is 0; animations skip then). `Motion.kt` holds the easings (`easeOut`, `easeSpring`, `easeFall`). The palette is also mapped onto the Material3 scheme, so Material screens get it too. `ui/theme/Primitives.kt` has `Btn`, `BtnAccent`, `Label` (Label UPPERCASES its text; don't use it where e2e needs exact text).
-- Popups: `components/GlobalPopup.kt` is the lab toast stack (bottom end, max 4, info 3.2 s, error 5 s, same message coalesces, tap dismisses). API unchanged (`GlobalPopupManager.show/showError`). Each toast is ONE accessibility node with content-desc `popup|<error|info>|<message>`; `e2e_android_tests/support/ui.py` popup helpers read that (the old "Dismiss" button text no longer exists). The frame loop runs only while a toast is live.
+- Popups: `components/GlobalPopup.kt` is the lab toast stack (bottom end, max 4, info 3.2 s, error 5 s, same message coalesces, tap dismisses). API unchanged (`GlobalPopupManager.show/showError`). Each toast is ONE accessibility node with content-desc `popup|<error|info>|<message>`; `android_e2e/support/ui.py` popup helpers read that (the old "Dismiss" button text no longer exists). The frame loop runs only while a toast is live.
 - NewPagePopup: lab look (scrim, panel near the top, big accent title drawn letter by letter with a shake per inserted letter, small real text field below). The big title is display only (semantics cleared); the real EditText is the only text node. The "Type a title" placeholder bug is fixed (letters live in a `mutableStateListOf`). e2e contract: text "New Page" exactly, one EditText, button "Create".
 - Settings: cog (`CogButton`, content-desc "Settings") in the NavPage top bar opens route `settings` (`MainPages/SettingsPage.kt`). Debug builds show a DEVELOPER section with rows Recovery, Database Inspector, Dev Tools (they used to be buttons on NavPage). Release shows "Nothing to configure yet."
 - NavPage rows (`MainPages/NavRow.kt`): the "X" and the "Delete Page" dialog are gone. Eye button (content-desc `Hide <title>`) = hide the page (`disablePage`, data stays). Press: eye closes and the row dims; 1.5 s later the row plays the lab Drop (lift 200 ms, fall 300 ms with 3 deg tilt, fade, 120 ms pause, 120 ms collapse); only then `disablePage` runs and the list refreshes. Pressing the eye again before the drop starts cancels. If `disablePage` fails: error popup, row springs back.
 - Editor animations: indent transition (22dp to 0, 500 ms, -5.5dp at 200 ms) plays on the whole row when the first character is typed into an EMPTY non-title block (`BlockRow.indentGen`, bumped in `PageSession.onInput`; not on Enter, not on remote edits or multiline paste). Delete drop: the row is removed and the DB delete pushed immediately as before; a display-only `GhostRow` (in `PageSession.ghosts`, never in `rows`) plays the drop (`MainPages/ViewPage/GhostBlock.kt`). Ghosts spawn for block menu Del, Backspace on an empty block, and Backspace at the start of a block whose upper neighbour is empty; NOT for Backspace merge. `buildPageEntries` merges rows and ghosts.
 - Cascade engine (invisible, no drag handle, no manual dragging): `cascade/CascadeController.kt` and `CascadeColumn.kt` are ported verbatim from the lab (plus one `known`-ids guard in `setHeight`). Backed by `app/src/main/jniLibs/arm64-v8a/librapier2d_wrapper.so` and `app/src/main/java/cascade/rapier2d_wrapper.kt`, COPIED by hand from `android_labs/app/src/main/...` (`update.sh` does not manage them; do not edit the Rust crate). `cascade/PageCascade.kt` (one per open page) maps String keys (block ids, ghost ids) to Long ids and syncs engine blocks and order from the list; new blocks snap, the rest animate. ViewPage is now `Column(verticalScroll) { CascadeColumn }`, NOT a LazyColumn: every block is composed. Config: blockGap 8dp, all pads 0, mode FALL. Focus scrolling uses `PageScroll.scrollToBlock` (engine y), not `animateScrollToItem`.
-- e2e harness changes (`e2e_android_tests/support/flows.py`): `open_settings` taps the cog; `open_dev_tools` goes cog then Dev Tools; `go_back_from_dev_tools` goes back twice; `delete_page` and `cleanup_test_pages` tap the eye (`Hide <title>`) and wait up to 10 s; `_row_sibling` and `rename_page` are stale and unused.
+- e2e harness changes (`android_e2e/support/flows.py`): `open_settings` taps the cog; `open_dev_tools` goes cog then Dev Tools; `go_back_from_dev_tools` goes back twice; `delete_page` and `cleanup_test_pages` tap the eye (`Hide <title>`) and wait up to 10 s; `_row_sibling` and `rename_page` are stale and unused.
 
 Logging (z.zndroid.log):
 Modular system for background logging and database persistence.
@@ -209,11 +209,11 @@ Both arm64-v8a and x86_64 are supported, minSdk is 31, compileSdk and targetSdk 
 
 ## End-to-end testing
 
-The app is tested by a cross-client harness at `../e2e_android_tests/`: a
+The app is tested by a cross-client harness at `../android_e2e/`: a
 Rust orchestrator starts the real server and serves the web app, the web
 client runs in Playwright, and Android is driven over adb only (no Appium).
 The old Appium suite lives under `manual_tests/` and is not the live one.
-Run the live suite with `cd ../e2e_android_tests && ./local_cargo.sh run`;
+Run the live suite with `cd ../android_e2e && ./local_cargo.sh run`;
 editor tests must go through the command bus's step runner, described in
 `E2E_ACTION_SYSTEM.md`.
 
@@ -232,8 +232,8 @@ The `CHECK_SYNC` broadcast still works: `am broadcast -a z.zndroid.debug.CHECK_S
 
 E2E commands:
 - `cd ~/ProgStuff/ZakkeN/android_app && ./build_and_install.sh` (builds and installs)
-- `~/ProgStuff/ZakkeN/e2e_android_tests/run-ui-tests.sh` (runs the three old Appium tests under `manual_tests/`)
-- Do not edit anything under `../e2e_android_tests/` unless the task is explicitly about the harness. If a test is wrong, report it to the human.
+- `~/ProgStuff/ZakkeN/android_e2e/run-ui-tests.sh` (runs the three old Appium tests under `manual_tests/`)
+- Do not edit anything under `../android_e2e/` unless the task is explicitly about the harness. If a test is wrong, report it to the human.
 - `./gradlew test` runs the tests listed in `RegisterTests` (`app/src/main/java/z/zndroid/Tests/RegisterTests.kt`). Tests that need the native libs (anything touching `client_table_blueprints`) skip on the host JVM.
 
 Editor rules (CM6, 2026-11-25):
@@ -277,12 +277,13 @@ step vocabulary, the pacing modes and the event counters.
 `app/src/debug/java/z/zndroid/editor/E2eEditorRegistry.kt` (release has a
 no-op stub), which `EditableBlock`'s `DisposableEffect` fills in.
 
-The Python client is `e2e_android_tests/tester/support/android/app.py` —
+The Python client is `android_e2e/tester/support/android/app.py` —
 `cmd`, `pages`, `blocks`, `focus_block`, `kv_get` / `kv_set`, `enter_lonewolf`,
 `outbox_size`. Its `require()` skips a test on a missing command;
 `E2E_STRICT_CAPS=1` turns that into a failure. Tests using it:
-`test_006_command_bus.py`, `test_007_type_in_editor.py` and
-`test_008_typing_matrix.py`. What went wrong with typing through it, and the fix, is in
+`test_003_typing.py` (typing matrix plus real-IME phase) and
+`test_004_markers.py` (which builds its list through the same step runner).
+What went wrong with typing through it, and the fix, is in
 `../../../docs/typing_corruption.md`: two owners of each block's text, with
 the Kotlin copy pushed back into CodeMirror while it lagged. Fixed
 2026-12-01 by mirroring web's page input queue.

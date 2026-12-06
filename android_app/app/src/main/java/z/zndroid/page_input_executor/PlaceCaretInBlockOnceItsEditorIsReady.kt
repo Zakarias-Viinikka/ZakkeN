@@ -20,9 +20,10 @@ import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
  * had to be.
  *
  * Android differences from web, both load-bearing:
- *  - `Cm.setSelection` and `Cm.focusKeepCaret` take no callback, so the only way
- *    to know a placement landed is to read the selection back. That read is the
- *    completion signal, and it is bounded.
+ *  - `Cm.setSelection` and `Cm.focusKeepCaret` take no callback. They do not need
+ *    one: every call into one WebView goes through the same post queue, so any
+ *    later read or write is ordered after them. The single read-back below is a
+ *    diagnostic, not a completion signal, and nothing waits for focus.
  *  - The block is its own WebView. Placing CodeMirror's selection does not move
  *    Android focus, so the IME keeps typing into the old block. The WebView has to
  *    take Android focus too, and that has to happen AFTER the selection is set,
@@ -108,22 +109,19 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
     handle.focusKeepCaret()
     handle.requestAndroidFocus()
 
-    var frames = 0
-    while (frames < FOCUS_VERIFY_MAX_FRAMES) {
-        if (handle.hasFocus()) break
-        frames++
-        runOnNextFrame()
-    }
-    if (!handle.hasFocus()) {
-        Log.w(
-            "PageInputExecutor",
-            "page input executor: block $blockId still had no focus after " +
-                "$FOCUS_VERIFY_MAX_FRAMES frames; the window may not be focused",
-        )
-    }
-
+    // One diagnostic read, nothing waits on it. It separates the two things the
+    // old five-frame focus wait conflated: whether the selection landed in
+    // CodeMirror's state (what typing needs), and whether the document reports
+    // focus (which also depends on the OS window holding focus).
     val selection = handle.selection()
-    if (selection == null || selection.first != pos || selection.second != pos) {
+    val focused = handle.hasFocus()
+    val landed = selection != null && selection.first == pos && selection.second == pos
+    Log.i(
+        "PageInputExecutor",
+        "caret placement block=$blockId pos=$pos selection=$selection landed=$landed " +
+            "cmHasFocus=$focused",
+    )
+    if (!landed) {
         Log.w(
             "PageInputExecutor",
             "page input executor: caret placement in block $blockId read back as " +

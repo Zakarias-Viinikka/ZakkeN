@@ -115,7 +115,7 @@ The page input queue cannot hold IME composition: the letters land in
 whatever is focused, and the queue only learns about the commit afterwards.
 Dead keys produce no event at all and stay invisible to it. Undo/redo, paste, cut, select-all and
 mouse dragging stay native and can reorder against queued items during a
-transition. Also: `complete_e2e`'s `two_browser_stage` now keeps its two
+transition. Also: `web_e2e`'s `two_browser_stage` now keeps its two
 browsers for a whole test file and makes fresh contexts per test. Tests
 still share the browser processes, so a crashed renderer affects the rest
 of the file.
@@ -179,7 +179,7 @@ drift/reconcile on a device.
 
 ## Cross-client Android e2e harness, state as of 2026-12-01
 
-The suite in e2e_android_tests/tester/ passes its first six tests:
+The suite in android_e2e/tester/ passes its first six tests:
 orchestrator plumbing, the app lifecycle, receiving three seeded pages,
 picking up pages created after it connected, surviving a wipe with a reset
 and re-register, and the debug command bus itself. The debug bus now exists

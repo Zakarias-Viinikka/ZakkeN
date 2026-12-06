@@ -117,6 +117,16 @@ sealed class QueuedInput {
         val attemptsSoFar: Int,
     ) : QueuedInput()
 
+    /** The editor the input physically happened in, for items that have one. */
+    fun physicalEditorIdOrNull(): String? = when (this) {
+        is TypedText -> physicalEditorId
+        is KeyPress -> physicalEditorId
+        is UserPointedAtEditor -> physicalEditorId
+        is EditorReportedText -> physicalEditorId
+        is PlaceCaret -> null
+        is ReconcileBlockWithContent -> null
+    }
+
     /** Short name for trace lines. */
     fun kindName(): String = when (this) {
         is TypedText -> "typed_text"

@@ -69,20 +69,25 @@ fun Modifier.interceptDoubleTap(onDoubleTap: () -> Unit): Modifier = pointerInpu
 }
 
 private const val KEYWORD_LINK_TO_EXISTING = "link to existing page"
+private const val KEYWORD_MARKER = "marker"
 
 /**
  * Special menu overlay. Mirrors web's leptos_components/special_menu/core.rs.
  *
- * First screen: keyword search field. Only "link to existing page" is wired today.
- * Second screen: title picker (LinkToExistingPage.kt). Picking a title invokes
- * [onFinishLinkingToExistingPage]; the caller inserts the wikilink.
+ * First screen: keyword search field. "Link to existing page" is wired, and
+ * "marker" renders as the marker widget (MarkerCmp.kt) instead of a plain row,
+ * the way web's KEYWORD_PICKER renders that one entry as its own component.
+ * Second screen: the title picker (LinkToExistingPage.kt) or the marker menu.
  *
- * Marker spike was NOT ported (see INVENTED_ON_ANDROID.md).
+ * Picking a title invokes [onFinishLinkingToExistingPage]; the caller inserts
+ * the wikilink. The marker widget's actions reach the page through
+ * [markerHandles], which the owner (ViewPage) builds from its own state.
  */
 @Composable
 fun SpecialMenu(
     onDismiss: () -> Unit,
     onFinishLinkingToExistingPage: (TitleMatch) -> Unit,
+    markerHandles: MarkerMenuHandles,
 ) {
     val colors = LocalFeelColors.current
     var menuState by remember { mutableStateOf<MenuOption?>(null) }
@@ -132,6 +137,7 @@ fun SpecialMenu(
                             null -> "Special menu"
                             is MenuOption.LinkToExistingPage -> "Link to existing page"
                             is MenuOption.MakeNewPageAndLinkToIt -> "New page (todo)"
+                            is MenuOption.MarkerMenu -> "Marker menu"
                         },
                         style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.fg),
                         modifier = Modifier.weight(1f)
@@ -148,7 +154,11 @@ fun SpecialMenu(
                     }
                 }
                 when (menuState) {
-                    null -> WriteField(onSelect = { menuState = it })
+                    null -> WriteField(
+                        onSelect = { menuState = it },
+                        markerHandles = markerHandles,
+                        onOpenMarkerMenu = { menuState = MenuOption.MarkerMenu },
+                    )
                     is MenuOption.LinkToExistingPage -> LinkToExistingPage(
                         onFinish = { onFinishLinkingToExistingPage(it); menuState = null }
                     )
@@ -156,6 +166,7 @@ fun SpecialMenu(
                         "TODO (matches web's NewPage stub)",
                         style = TextStyle(fontSize = 14.sp, color = colors.fgDim)
                     )
+                    is MenuOption.MarkerMenu -> MarkerMenu(markerHandles)
                 }
             }
         }
@@ -163,17 +174,25 @@ fun SpecialMenu(
 }
 
 @Composable
-private fun WriteField(onSelect: (MenuOption) -> Unit) {
+private fun WriteField(
+    onSelect: (MenuOption) -> Unit,
+    markerHandles: MarkerMenuHandles,
+    onOpenMarkerMenu: () -> Unit,
+) {
     val colors = LocalFeelColors.current
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    // Matching mirrors web: key.contains(query.lowercase()). Only one real
-    // keyword today.
+    // Matching mirrors web: key.contains(query.lowercase()). The marker entry is
+    // not a plain row: it carries the marker buttons inline, so it renders as
+    // MarkerWidget the way web's KEYWORD_PICKER renders that one entry as its
+    // own component.
     val matches = remember(text) {
-        if (KEYWORD_LINK_TO_EXISTING.contains(text.lowercase())) {
-            listOf(KEYWORD_LINK_TO_EXISTING)
-        } else emptyList()
+        val query = text.lowercase()
+        buildList {
+            if (KEYWORD_LINK_TO_EXISTING.contains(query)) add(KEYWORD_LINK_TO_EXISTING)
+            if (KEYWORD_MARKER.contains(query)) add(KEYWORD_MARKER)
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BasicTextField(
@@ -195,6 +214,13 @@ private fun WriteField(onSelect: (MenuOption) -> Unit) {
             }
         )
         matches.forEach { keyword ->
+            if (keyword == KEYWORD_MARKER) {
+                MarkerWidget(
+                    handles = markerHandles,
+                    onOpenMarkerMenu = onOpenMarkerMenu,
+                )
+                return@forEach
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

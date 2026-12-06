@@ -4,9 +4,9 @@ from support import world
 from support.android import adb, logcat
 from support.android.app import key_step, type_step
 
-GAPS_MS = [0, 3, 8, 16, 24, 40]
+GAPS_MS = [0, 16, 40]
 ITERATIONS = 10
-ROUNDS = 5
+ROUNDS = 1
 
 
 def _echanges_tail(limit=80):

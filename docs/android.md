@@ -164,13 +164,13 @@ build_and_install.sh runs :app:assembleDebug, insists on exactly one
 physical device unless ANDROID_SERIAL names an emulator, installs with
 adb install -r, and fails if the debug test receiver did not register.
 
-Two e2e harnesses live in ../e2e_android_tests/. manual_tests/ is the
+Two e2e harnesses live in ../android_e2e/. manual_tests/ is the
 old Appium suite, still runnable via ../run-ui-tests.sh. tester/ is the
 new cross-client suite: a Rust orchestrator starts the real server and
 serves the web app, the web client runs in Playwright, Android is driven
 by adb only (no Appium), and the two clients share one server. Run it
-with cd ../e2e_android_tests && ./local_cargo.sh run. Do not edit
-anything under e2e_android_tests/ unless the task is about the harness
+with cd ../android_e2e && ./local_cargo.sh run. Do not edit
+anything under android_e2e/ unless the task is about the harness
 itself; a test that is wrong gets reported, not fixed.
 
 The tester drives the editor through a debug command bus rather than raw

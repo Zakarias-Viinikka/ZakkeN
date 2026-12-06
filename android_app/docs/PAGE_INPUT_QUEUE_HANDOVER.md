@@ -81,6 +81,16 @@ gone.
 an empty block are different things, and writing the first back as the second
 destroys text.
 
+**A null target means "keep the current target", not "clear it".** Every item
+kind except a caret placement returns no target, so writing the result back
+unconditionally clears it after each typed character, and the next character
+falls back to the editor its keydown came from — after a split, the block that
+was just split. That was the last typing corruption (2026-12-06).
+
+**`Cm.hasFocus` had no JS behind it until 2026-12-06.** It answered "no" for
+everything, which made the caret log's `cmHasFocus` meaningless and turned the
+pointerdown re-focus into dead code. See `INVENTED_ON_ANDROID.md`.
+
 **`ApplyEditorReportedText` writes nothing.** The report arrives *before* the
 `changes` event that follows it. Web moves `last_text_reported` here; doing
 that on Android would make `handleChanges` read the incoming change against a

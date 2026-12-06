@@ -1,8 +1,8 @@
-# complete_e2e — stored AI context
+# web_e2e — stored AI context
 
 Written 2026-11-01. Fresh AI: this file gives you the e2e picture. The human will hand you their workflow and style guides separately.
 
-## What complete_e2e is
+## What web_e2e is
 
 Three-layer harness for testing `cqrs_state_synchronization/web_interface` against `zakken_server`, plus the test material that verifies the harness is worth something.
 
@@ -36,7 +36,7 @@ In `web_interface`:
 - `expose_methods_for_testing/` — four `method_*!()` macros: `show_popup`, `set_port`, `connect_to_socket`, `navigate`. Invoked once from `App`'s component body.
 - `setup_page.rs` — `username_input` and `finish_setup_button` testids.
 
-In `complete_e2e/orchestrator/`: build server, build web app (skipped if `dist/` up to date), pick free ports, wipe temp db, spawn server, axum static serve, run pytest with `WEB_APP_URL` + `SERVER_PORT`. `main.rs` wires it.
+In `web_e2e/orchestrator/`: build server, build web app (skipped if `dist/` up to date), pick free ports, wipe temp db, spawn server, axum static serve, run pytest with `WEB_APP_URL` + `SERVER_PORT`. `main.rs` wires it.
 
 ## Tester layout
 
@@ -542,7 +542,7 @@ the second. Rebuilding either left the fingerprint unchanged, so dist
 kept the copy trunk made last time. Both folders and the workspace
 `Cargo.lock` at `cqrs_state_synchronization/` are tracked now.
 
-The `e2e_android_tests/orchestrator` copy of the same file had drifted
+The `android_e2e/orchestrator` copy of the same file had drifted
 much further — no path-dep walk, no asset folders, no lockfile — so a
 path-dep edit never rebuilt the web app there at all. It is now
 identical except for the module doc. Keep them in step.

@@ -27,11 +27,37 @@ So the tester sends a list and the app executes it back to back.
 - `cqrs_state_synchronization/web_interface/markdown_js/src/editor.js` -
   the JS side. `update.sh` copies the built bundle into
   `assets/markdown_web_output/cm_bridge.js`.
-- `e2e_android_tests/tester/support/android/app.py` - the Python client:
+- `android_e2e/tester/support/android/app.py` - the Python client:
   `run_steps`, `await_page_ready`, `await_block_text`, `editor_state`,
   and the step builders `type_step`, `key_step`, `caret_step`,
   `clear_step`, `delete_block_step`, `move_up_step`, `move_down_step`,
-  `pause_step`.
+  `pause_step`. Also the marker commands below.
+
+## Markers
+
+Six one-shot commands, added 2026-12-06 with the marker port. They exist
+because the marker menu is Compose UI the tester cannot reach: no uiautomator
+helper survives in the live suite, and the double-tap that opens the menu is
+at the edge of `doubleTapTimeoutMillis` over adb. So the commands call the
+same functions the buttons call.
+
+- `place_marker {page_id, block_id, which}` — `which` is 1 or 2. Reads the
+  caret out of that block with `Cm.getSelection` and writes it into
+  `PageSession.marker1` / `marker2`, exactly like `ViewPage.placeMarker`.
+- `clear_markers {page_id}`
+- `marker_action {page_id, op}` — `op` is `copy`, `cut` or `delete`.
+- `marker_state {page_id}` — `{marker1, marker2, has_selection, segments}`.
+  `segments` is the derived span block by block, in document order.
+- `marker_decorations {block_id}` — how many badge-1, badge-2 and highlight
+  elements the block's editor actually drew. Uses
+  `cmBridge.markerDecorationCounts`, a read-only hook added to
+  `markdown_js/src/editor.js` for this: web's tests count
+  `.cm-marker-badge-1` straight out of the page, and a test with no DOM needs
+  the same answer some other way.
+- `clipboard_text` — the clipboard's current text, which is how a copy test
+  proves the text arrived without a clipboard permission model.
+
+`test_004_markers.py` is the reader.
 
 `run_steps`, `await_page_ready`, `await_block_text`, `editor_state` and
 `focus_block` are in `E2eReceiver.LONG_COMMANDS`: the receiver calls
@@ -49,7 +75,9 @@ the window's capture-phase listener in `input_capture.js` sees them, so the
 input goes through the page input queue exactly as a finger's does, and the
 executor decides and replays the key against a snapshot taken at apply time.
 `userClear(id)` replaces the document through a normal user transaction.
-`hasFocus(id)` is `view.hasFocus`.
+`hasFocus(id)` is `view.hasFocus`. It was added 2026-12-06: `cm.rs` had always
+declared it and nothing had ever defined it, so every call answered `false` (or
+threw, on web).
 
 A code point typed this way reaches the database through the same path as a
 person's keystroke. That is the point: a step-list test drives the thing under
@@ -117,8 +145,17 @@ of a bug, not as a statistic.
   `move_down` run on Main.
 - Do not add sleeps inside Kotlin to make a test pass. App-side delays
   belong to `gap_ms` and `pause` semantics only.
+- `focus_block` needs `viewFocused && cmFocused`, and `cmFocused` was always
+  false until `cmBridge.hasFocus` existed (2026-12-06). On failure it logs
+  `viewFocused`, `cmFocused` and `windowHasFocus` once, which separates "the
+  window has no OS focus" from "the WebView has focus but CM6 does not".
 
 ## What this does not cover
+
+Not covered: the marker menu's own appearance (which buttons exist, that
+Copy / Cut / Delete are greyed until there is a real selection). The marker
+commands go straight to the actions, so the widget and the menu page are
+driven only by hand.
 
 Typing into a block immediately after Enter creates it, through the real
 IME, so that the keystroke goes to the new block. Each block is its own

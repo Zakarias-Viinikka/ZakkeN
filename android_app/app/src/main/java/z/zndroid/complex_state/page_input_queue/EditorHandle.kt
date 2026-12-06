@@ -1,5 +1,8 @@
 package z.zndroid.complex_state.page_input_queue
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import z.zndroid.editor.BlockRow
 import z.zndroid.markdown_conversion.Cm
 import z.zndroid.markdown_conversion.Snapshot
@@ -119,6 +122,21 @@ class EditorHandle(
     }
 
     suspend fun hasFocus(): Boolean = Cm.hasFocus(editorId)
+
+    /**
+     * Waits until the app's copy of the text equals [text], without polling: it
+     * reacts to the Compose state itself. True when it does, false on timeout.
+     *
+     * Android-only. A structural method (split, merge) reads the app's copy, and
+     * the `changes` events for characters the executor just applied may still be
+     * crossing from the WebView's thread to Main. Web's events are handled
+     * before the next item starts, so web has no gap to wait out.
+     */
+    suspend fun waitForAppCopyToEqual(text: String, timeoutMs: Long): Boolean =
+        withTimeoutOrNull(timeoutMs) {
+            snapshotFlow { appText() }.first { it == text }
+            true
+        } ?: false
 
     suspend fun completionOpen(): Boolean = Cm.completionOpen(editorId)
 

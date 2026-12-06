@@ -74,7 +74,7 @@ class E2eReceiver : BroadcastReceiver() {
         val finishesEarly = cmd in LONG_COMMANDS
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             val reply = try {
-                runCommand(cmd, args)
+                runCommand(context.applicationContext, cmd, args)
             } catch (e: CommandFailure) {
                 failure(e.code, e.detail)
             } catch (e: Throwable) {
@@ -88,7 +88,7 @@ class E2eReceiver : BroadcastReceiver() {
         if (finishesEarly) pending.finish()
     }
 
-    private suspend fun runCommand(cmd: String, args: JSONObject): JSONObject {
+    private suspend fun runCommand(appContext: Context, cmd: String, args: JSONObject): JSONObject {
         return when (cmd) {
         "ping" -> success(JSONObject().put("contract", CONTRACT).put("commands", JSONArray(COMMANDS)))
 
@@ -240,6 +240,24 @@ class E2eReceiver : BroadcastReceiver() {
         "await_block_text" -> success(E2eActionRunner.awaitBlockText(args))
         "editor_state" -> success(E2eActionRunner.editorState(args))
 
+        // Markers. These call the same functions the special menu's marker
+        // buttons and the marker menu's Copy/Cut/Delete call, so a test drives
+        // the app's own entry points rather than a shortcut around them.
+        "place_marker" -> success(E2eActionRunner.placeMarker(args))
+        "clear_markers" -> success(E2eActionRunner.clearMarkers(args))
+        "marker_action" -> success(E2eActionRunner.markerAction(appContext, args))
+        "marker_state" -> success(E2eActionRunner.markerStateCommand(args))
+        "marker_decorations" -> success(E2eActionRunner.markerDecorations(args))
+        "clipboard_text" -> success(E2eActionRunner.clipboardText(appContext))
+
+        // The milestones of the most recent page open, measured inside the app
+        // so no adb round trip sits inside the number. See PageLoadTiming.
+        "page_load_timing" -> {
+            val record = z.zndroid.log.PageLoadTiming.last()
+                ?: throw CommandFailure("not_ready", "no page has finished loading yet")
+            success(record)
+        }
+
         "kv" -> {
             ready()
             val op = requireString(args, "op")
@@ -384,6 +402,13 @@ class E2eReceiver : BroadcastReceiver() {
             "open_page",
             "go_back",
             "await_pages",
+            "place_marker",
+            "clear_markers",
+            "marker_action",
+            "marker_state",
+            "marker_decorations",
+            "clipboard_text",
+            "page_load_timing",
         )
 
         /** Commands that answer asynchronously; see onReceive. */
@@ -396,6 +421,12 @@ class E2eReceiver : BroadcastReceiver() {
             "open_page",
             "go_back",
             "await_pages",
+            "place_marker",
+            "clear_markers",
+            "marker_action",
+            "marker_state",
+            "marker_decorations",
+            "clipboard_text",
         )
     }
 }

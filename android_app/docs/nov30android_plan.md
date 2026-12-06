@@ -5,10 +5,10 @@ Written 2026-12-01. This is the working plan for the second cross-client suite.
 todo list and is ticked as the work lands. Where the two disagree, this file wins.
 
 Scope was extended by the human after the handoff: the tester is a NEW package
-inside `e2e_android_tests/` (not in-tree under `complete_e2e/tester/`), the old
+inside `android_e2e/` (not in-tree under `web_e2e/tester/`), the old
 Appium suite moves to `manual_tests/`, Android is driven by adb only through one
 choke point, and the app talks back over a single debug broadcast "command bus"
-described in `e2e_android_tests/CONTRACT.md`. Handoff Decision 1 (in-tree,
+described in `android_e2e/CONTRACT.md`. Handoff Decision 1 (in-tree,
 opt-in) is therefore dead; Decision 2 (URL override) is implemented and stays.
 
 > Written 2026-11-30, before the debug command bus existed. Where this file
@@ -25,7 +25,7 @@ opt-in) is therefore dead; Decision 2 (URL override) is implemented and stays.
   module in the orchestrator). The serial is a constant, never read from env.
   Whitelisted subcommands only. `test_000` greps the tester source and fails if
   anything else spawns adb.
-- Do not touch `complete_e2e/` or phone-app code. No Kotlin from me. Docs-only
+- Do not touch `web_e2e/` or phone-app code. No Kotlin from me. Docs-only
   edits under `android_app/docs/` are allowed.
 - No padded waits. Every wait has a named constant beside its call site with a
   one-line comment naming the measured number.
@@ -34,13 +34,13 @@ opt-in) is therefore dead; Decision 2 (URL override) is implemented and stays.
 ## Checklist
 
 ### 0. Repo move
-- [x] `git mv tests conftest.py support manual_tests/` inside `e2e_android_tests/`
+- [x] `git mv tests conftest.py support manual_tests/` inside `android_e2e/`
 - [x] `run-ui-tests.sh` runs `pytest tests/` from `manual_tests/`, still refuses emulators
 - [x] `requirements.txt`: add `playwright`, `pytest` (one shared `.venv`)
 - [x] Checkpoint: `pytest --collect-only` from `manual_tests/` -> 3 tests collected
 
 ### 1. Orchestrator + web-only tester
-- [x] Copy `complete_e2e/orchestrator` into `e2e_android_tests/orchestrator`, sibling paths kept
+- [x] Copy `web_e2e/orchestrator` into `android_e2e/orchestrator`, sibling paths kept
 - [x] Add lockfile `/tmp/zakken_e2e_android.lock` (pid, /proc stale check, removed on exit)
 - [x] Emulator preflight: `get-state`=device, `sys.boot_completed`=1, `ro.product.cpu.abi`=x86_64, fail with the boot command
 - [x] Dev-server tripwire on 127.0.0.1:3000 and `server_url_default`, unless `E2E_ALLOW_DEV_SERVER=1`

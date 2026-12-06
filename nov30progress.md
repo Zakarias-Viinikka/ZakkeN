@@ -4,16 +4,16 @@ Written 2026-11-30 by an AI session that read code and docs only. NOTHING has be
 
 ## Mission
 
-Run the cross-client E2E suite on a PC emulator for the first time, fix whatever breaks, and make the harness resilient. Web client = Playwright (like `complete_e2e/`). Android client = x86_64 emulator driven by Appium/adb (like `e2e_android_tests/`). Server = the real `zakken_server`.
+Run the cross-client E2E suite on a PC emulator for the first time, fix whatever breaks, and make the harness resilient. Web client = Playwright (like `web_e2e/`). Android client = x86_64 emulator driven by Appium/adb (like `android_e2e/`). Server = the real `zakken_server`.
 
 The todo.md section "E2E android alternative - preplan handed off" has no separate preplan file behind it (checked git history, commit 9dd1fdbe). That section is the whole handoff.
 
 ## Ground rules from the human
 
 - Files come through zapcli. Ask for several files in ONE code block: `cat /abs/a /abs/b`. Absolute paths only.
-- The human's cwd moves. A bare `t` printed the wrong project once (`/home/zakke/ProgStuff/egui/ai_harness`). Always pass a path: `t /home/zakke/ProgStuff/ZakkeN/complete_e2e`.
+- The human's cwd moves. A bare `t` printed the wrong project once (`/home/zakke/ProgStuff/egui/ai_harness`). Always pass a path: `t /home/zakke/ProgStuff/ZakkeN/web_e2e`.
 - File changes are zap chains (replace/overwrite/create with @old/@new/@end).
-- Concise, action-focused. Ask before running anything. Do not edit `e2e_android_tests/` unless the task is about that harness.
+- Concise, action-focused. Ask before running anything. Do not edit `android_e2e/` unless the task is about that harness.
 - Tests that are wrong get reported to the human. Known bugs are test material, not fixes (todo.md audit list).
 
 ## Environment facts (checked 2026-11-30)
@@ -25,9 +25,9 @@ The todo.md section "E2E android alternative - preplan handed off" has no separa
 - Plan for the image: API 34 `google_apis` `x86_64` (minSdk is 31; NOT a Play Store image, those block `run-as`). Needs cmdline-tools first (zip or Android Studio SDK Manager).
 - With phone and emulator both attached, scripts must pass `ANDROID_SERIAL=emulator-5554` (`build_and_install.sh` honors it) and `DEVICE_SERIAL=emulator-5554` for the Appium driver. `run-ui-tests.sh` demands exactly one device and refuses emulators in three places (`dev_ready`, the `SERIAL` pick, and the `emulator-*` exit 4). Do not reuse it for the emulator.
 
-## How complete_e2e works (read STORED_AI_CONTEXT.md there for detail)
+## How web_e2e works (read STORED_AI_CONTEXT.md there for detail)
 
-- Rust `orchestrator/` builds the server and web app, picks two free ports, wipes `/tmp/zakken_e2e_world.sqlite` (+ -wal/-shm), spawns the server with `zzport <port> zzpath <db>`, serves `web_interface/dist` over axum, then runs `python3 -m pytest -v <argv>` in `tester/` with env `WEB_APP_URL` and `SERVER_PORT`. Kills the server after, exits with pytest's code. `c r -- -k name` forwards args. It runs from `complete_e2e/` (`local_cargo.sh` prepends `.venv/bin`; do not `source activate`).
+- Rust `orchestrator/` builds the server and web app, picks two free ports, wipes `/tmp/zakken_e2e_world.sqlite` (+ -wal/-shm), spawns the server with `zzport <port> zzpath <db>`, serves `web_interface/dist` over axum, then runs `python3 -m pytest -v <argv>` in `tester/` with env `WEB_APP_URL` and `SERVER_PORT`. Kills the server after, exits with pytest's code. `c r -- -k name` forwards args. It runs from `web_e2e/` (`local_cargo.sh` prepends `.venv/bin`; do not `source activate`).
 - ONE server per orchestrator run, shared by all tests. Tests reset the world with window events (`wipe_server`, `reset_everything`, `insert_three_pages`), not by restarting the server. (An earlier proposal in this session assumed a fresh server per test. That was wrong.)
 - The server's bind address is unknown (orchestrator only checks 127.0.0.1). Read `zakken_server/server_side/server_core/src/main.rs` before relying on 10.0.2.2.
 - Tester fixtures: `playwright_instance` (session), `browser`, `page`, `web_app`, `two_browser_stage` (two Chromium windows "Brave"/"Edge", closes the shared `page` first), per-test speed multiplier from `tester/speed_config.json`. Timeouts come from `support/timeouts.py` (`DEFAULT_SECS = 2.0`). Do not pad waits (`how_to_write_tests.md`).
@@ -45,12 +45,12 @@ The todo.md section "E2E android alternative - preplan handed off" has no separa
 - Wiping the server bumps the drift version. A client that stays alive through a wipe goes Lonewolf ("out of sync with server" error popup). So the order for a clean Android is: wipe server, THEN `pm clear` and launch the app. A cleared app mints a new user id, registers, and stores the server's drift version.
 - UI: nav rows are plain text (title rows, "+ New Page" button, eye button content-desc `Hide <title>`). Each block is a CM6 editor in a WebView since 2026-11-25, so block text is probably NOT in the accessibility tree. `flows.add_body_block` looks for `android.widget.EditText` and is probably stale. Prefer nav-title assertions through Appium and DB assertions for block content. Android DB is `my_database.db` (full path under `/data/data/z.zndroid/databases/` unconfirmed; copy it with `run-as`, include the -wal file; a host `sqlite3` binary is unconfirmed).
 - The harness fails any step during which a `GlobalPopup` logcat line appears, including informational popups.
-- `e2e_android_tests` details: `ui.DEFAULT_TIMEOUT` is 3 s; `pytest.ini` has `-x`; Appium session is session-scoped with `noReset`; `driver.py` reads `DEVICE_SERIAL`, `APPIUM_URL`, `APP_PACKAGE`; AI shells need nvm paths for `appium` (see `run-ui-tests.sh`).
+- `android_e2e` details: `ui.DEFAULT_TIMEOUT` is 3 s; `pytest.ini` has `-x`; Appium session is session-scoped with `noReset`; `driver.py` reads `DEVICE_SERIAL`, `APPIUM_URL`, `APP_PACKAGE`; AI shells need nvm paths for `appium` (see `run-ui-tests.sh`).
 - Sync status (docs, 2026-11-15): receive path verified on a real phone. Send path, two-client visibility, drift/reconcile and wipe are NOT verified on Android. Expect real bugs there.
 
 ## Proposed design (partly confirmed)
 
-1. Fork vs flag: recommended a new `complete_e2e_android/` that imports `complete_e2e/tester/support` (web helpers) by sys.path and `e2e_android_tests/support` (Appium/ui/flows), and adds its own `tester/support/android.py`. Needs one small orchestrator change (an env var or arg to choose the tester folder) or a copy of the orchestrator. The human has NOT answered this yet. Ask.
+1. Fork vs flag: recommended a new `web_e2e_android/` that imports `web_e2e/tester/support` (web helpers) by sys.path and `android_e2e/support` (Appium/ui/flows), and adds its own `tester/support/android.py`. Needs one small orchestrator change (an env var or arg to choose the tester folder) or a copy of the orchestrator. The human has NOT answered this yet. Ask.
 2. Driver coexistence: one pytest process, one thread, sequential steps. Playwright sync API and Appium are both blocking; neither needs an event loop. Threads only for a storm test, deferred.
 3. Per-test Android lifecycle: wipe/reset world via web events, `adb reverse`, write the URL override, `pm clear`, launch, assert, force-stop and `adb reverse --remove` on teardown. Appium session itself session-scoped.
 
@@ -70,7 +70,7 @@ Test #2 candidate (reverse direction): Android connected and empty, then web pus
 1. Get an emulator: install cmdline-tools, `sdkmanager "system-images;android-34;google_apis;x86_64"`, `avdmanager create avd`, boot with `/home/zakke/Android/Sdk/emulator/emulator -avd <name>`. Confirm `adb devices` shows `emulator-5554`.
 2. Smoke test the x86_64 libs: `ANDROID_SERIAL=emulator-5554 ./build_and_install.sh`, open the app on the emulator. `TESTING_ON_PC.md` says "done" means settings, nav and opening a page all work. This has never been tried; native lib load failures (`MainApplication.onCreate`) are the first likely breakage.
 3. Ask the human: fork vs flag (above), and OK for the debug-only URL override in `src/debug`/`Core.kt`.
-4. Read before coding: `zakken_server/server_side/server_core/src/main.rs` (bind address), `complete_e2e/tester/support/{setup_page,test_events,popup,client_db,read_conn_state,speed,timeouts}.py`, `tester/speed_config.json`, `e2e_android_tests/support/logcat.py`, `android_app/app/src/main/java/z/zndroid/Storage/StorageAccess.kt`.
+4. Read before coding: `zakken_server/server_side/server_core/src/main.rs` (bind address), `web_e2e/tester/support/{setup_page,test_events,popup,client_db,read_conn_state,speed,timeouts}.py`, `tester/speed_config.json`, `android_e2e/support/logcat.py`, `android_app/app/src/main/java/z/zndroid/Storage/StorageAccess.kt`.
 5. Build the Android support module, then Test #1, run it, fix what breaks, then add resilience (readiness waits, teardown that always removes `adb reverse` and force-stops the app, clear failure messages).
 
 ## UPDATE (later 2026-11-30): emulator done, decisions recommended. Supersedes earlier sections where they conflict
@@ -88,12 +88,12 @@ Test #2 candidate (reverse direction): Android connected and empty, then web pus
 
 ### Decision 1: fork vs flag -> recommended IN-TREE, OPT-IN (human has not said yes yet)
 This reverses the earlier "new directory" recommendation. Reasons:
-- `complete_e2e/tester/support/` and `e2e_android_tests/support/` are both top-level Python packages named `support`, each with its own `conftest.py`, so importing both cannot work.
+- `web_e2e/tester/support/` and `android_e2e/support/` are both top-level Python packages named `support`, each with its own `conftest.py`, so importing both cannot work.
 - The orchestrator runs ONE server per run and hard-codes `tester/`. Tests reset the world with window events (`wipe_server`, `reset_everything`), not by restarting the server. A fork would copy six Rust files plus `fresh_world`, `db.py`, popup, narrate and speed helpers.
 - The orchestrator already forwards argv and the environment, so `ANDROID_SERIAL=emulator-5554 c r -- -k android` needs no Rust change. `SERVER_PORT` is already in the env.
-Plan inside `complete_e2e/tester/`:
+Plan inside `web_e2e/tester/`:
 - `tests/test_008_android/` for the tests.
-- `support/android/` (namespaced subpackage): a small copy of the Appium/adb pieces needed (driver, ui primitives, logcat, adb helpers). Do NOT import `e2e_android_tests/support` (name collision, the "don't edit that tree" rule, physical-device assumptions).
+- `support/android/` (namespaced subpackage): a small copy of the Appium/adb pieces needed (driver, ui primitives, logcat, adb helpers). Do NOT import `android_e2e/support` (name collision, the "don't edit that tree" rule, physical-device assumptions).
 - Android fixtures SKIP when `ANDROID_SERIAL` is unset, and Appium/adb imports are lazy, so a plain `c r` is unchanged.
 - The `.venv` needs `Appium-Python-Client`. The fixture must start and stop the Appium server (see `run-ui-tests.sh`, including the nvm PATH hack).
 - Android timeouts are named constants beside the call sites (allowed by `how_to_write_tests.md`). Add a `speed_config.json` entry per module.

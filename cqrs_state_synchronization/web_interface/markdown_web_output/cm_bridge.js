@@ -26826,6 +26826,14 @@
       if (!rec) return;
       rec.view.focus();
     },
+    // Whether the editor's view reports focus right now: the document has focus
+    // and the content DOM is the active element. CodeMirror's own answer, not
+    // ours. Called by the page input executor on both clients (caret placement
+    // and the pointerdown re-focus); `cm.rs` has declared it all along.
+    hasFocus(id2) {
+      const rec = editors.get(id2);
+      return rec ? rec.view.hasFocus : false;
+    },
     setEditable(id2, editable2) {
       const rec = editors.get(id2);
       if (!rec) return;
@@ -26966,9 +26974,21 @@
       });
       return true;
     },
-    hasFocus(id2) {
+    // How many marker decorations are actually in this editor's DOM: the badges
+    // by number, and the highlight span. Read-only, and the only way a test that
+    // cannot see the DOM (Android's, over a broadcast bus) can assert that the
+    // badge and the highlight were drawn rather than merely computed. Web's own
+    // tests read `.cm-marker-badge-1` and `.cm-marker-highlight` directly, so
+    // this exists for parity, not for the web suite.
+    markerDecorationCounts(id2) {
       const rec = editors.get(id2);
-      return !!(rec && rec.view.hasFocus);
+      if (!rec) return { badge1: 0, badge2: 0, highlight: 0 };
+      const dom = rec.view.dom;
+      return {
+        badge1: dom.querySelectorAll(".cm-marker-badge-1").length,
+        badge2: dom.querySelectorAll(".cm-marker-badge-2").length,
+        highlight: dom.querySelectorAll(".cm-marker-highlight").length
+      };
     },
     destroy(id2) {
       const rec = editors.get(id2);

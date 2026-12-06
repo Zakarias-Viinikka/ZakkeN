@@ -44,7 +44,7 @@ produced outside cargo by `./rebuild_markdown.sh` and the z_db copy
 script, so rebuilding `cm_bridge.js` left the marker fresh and dist kept
 the old bridge that `blocks.py` talks to. Both folders and the workspace
 `Cargo.lock` one level up are tracked now. The
-`e2e_android_tests/orchestrator` copy of the file had drifted much
+`android_e2e/orchestrator` copy of the file had drifted much
 further (no path-dep walk at all) and is now identical.
 
 ## Fast typing (2026-12-01)

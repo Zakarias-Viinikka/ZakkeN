@@ -28,7 +28,7 @@ change the page-level truth and the block-level mirrors agree.
   `app/src/main/java/com/`, or `app/src/main/java/cascade/rapier2d_wrapper.kt`.
   Those are generated and copied by `update.sh`.
 - Do not change behaviour beyond what the new schema forces. Do not add
-  features. Do not touch `complete_e2e/` or `e2e_android_tests/`.
+  features. Do not touch `web_e2e/` or `android_e2e/`.
 - Never call `unwrap()`. Readings that can fail return `Result<T>`. If a
   place cannot return a Result, log with the three things the codebase uses:
   the message, the method, the file path, via `android.util.Log`.

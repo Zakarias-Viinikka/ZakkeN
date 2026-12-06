@@ -53,6 +53,20 @@ sealed class CmEvent {
 /** Title info for wikilink widgets. Key in the map = page id. */
 data class PageTitle(val title: String, val disabled: Boolean)
 
+/**
+ * Everything one block's editor draws about markers: its own badges, and the
+ * part of the marker selection that falls inside its text. Present even when
+ * both are empty, so a block that already shows a badge can be told to drop it.
+ *
+ * Mirror of `MarkerOverlay` in cm.rs.
+ */
+data class MarkerOverlay(
+    /** (which marker, UTF-16 position), in this editor's own text. */
+    val badges: List<Pair<String, Int>> = emptyList(),
+    /** The part of the selection inside this block, UTF-16 offsets. */
+    val highlight: Pair<Int, Int>? = null,
+)
+
 object Cm {
     private val webViews = ConcurrentHashMap<String, WebView>()
     private val eventHandlers = ConcurrentHashMap<String, (CmEvent) -> Boolean>()
@@ -172,6 +186,37 @@ object Cm {
         }
     }
 
+    /**
+     * How many marker decorations are actually present in [id]'s DOM: badges by
+     * number and the highlight span. Mirror of the same hook in editor.js.
+     *
+     * Web's own tests read these class names straight out of the page. A test
+     * that cannot see a DOM (Android's, over a broadcast bus) has no other way
+     * to assert that the badge and the highlight were drawn rather than merely
+     * computed, so this is the parity hook.
+     */
+    fun markerDecorationCounts(id: String, onDone: (MarkerDecorationCounts) -> Unit) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript(
+                "JSON.stringify(cmBridge.markerDecorationCounts(${jsonQuote(id)}))",
+                ValueCallback { raw ->
+                    val parsed = runCatching { JSONTokener(raw).nextValue() }.getOrNull()
+                    val inner = (parsed as? String)?.let {
+                        runCatching { JSONObject(it) }.getOrNull()
+                    }
+                    onDone(
+                        if (inner == null) MarkerDecorationCounts(0, 0, 0)
+                        else MarkerDecorationCounts(
+                            badge1 = inner.optInt("badge1", 0),
+                            badge2 = inner.optInt("badge2", 0),
+                            highlight = inner.optInt("highlight", 0),
+                        )
+                    )
+                }
+            )
+        }
+    }
+
     /** Whether CM6's editor for [id] currently has DOM focus. */
     fun hasFocus(id: String, onDone: (Boolean) -> Unit) {
         withReady(id) { webView ->
@@ -236,6 +281,24 @@ object Cm {
         val json = titlesToJson(titles)
         withReady(id) { webView ->
             webView.evaluateJavascript("cmBridge.setTitles(${jsonQuote(id)}, ${jsonQuote(json)})", null)
+        }
+    }
+
+    /**
+     * Tell one editor which marker badges to draw and which range to highlight.
+     * Mirror of `set_markers` in cm.rs.
+     *
+     * The editor draws them and nothing else: Rust-equivalent ownership of a
+     * marker's position is on this side, so an editor never maps a marker
+     * through its own changes. A keystroke moves the marker in `PageSession`,
+     * the new overlay is pushed down, and the field behind this call is
+     * replaced wholesale. Mapping in both places would leave two opinions about
+     * where a marker went, which is how a badge ends up one character off.
+     */
+    fun setMarkers(id: String, overlay: MarkerOverlay) {
+        val json = markersToJson(overlay) ?: return
+        withReady(id) { webView ->
+            webView.evaluateJavascript("cmBridge.setMarkers(${jsonQuote(id)}, ${jsonQuote(json)})", null)
         }
     }
 
@@ -436,6 +499,36 @@ object Cm {
         return root.toString()
     }
 
+    /**
+     * The wire shape `decorations.js` reads back:
+     * `{positions: [{option, pos}], highlight: [from, to] | null}`.
+     * Null when the payload could not be built, already logged.
+     */
+    private fun markersToJson(overlay: MarkerOverlay): String? {
+        return try {
+            val positions = JSONArray()
+            for ((option, pos) in overlay.badges) {
+                positions.put(JSONObject().put("option", option).put("pos", pos))
+            }
+            val root = JSONObject().put("positions", positions)
+            val highlight = overlay.highlight
+            if (highlight == null) {
+                root.put("highlight", JSONObject.NULL)
+            } else {
+                root.put("highlight", JSONArray().put(highlight.first).put(highlight.second))
+            }
+            root.toString()
+        } catch (e: org.json.JSONException) {
+            Log.e(
+                TAG,
+                "err_msg=could not build marker state: ${e.message}, " +
+                    "method=markersToJson, file=markdown_conversion/cm.kt",
+                e,
+            )
+            null
+        }
+    }
+
     private fun jsonQuote(s: String): String = JSONObject.quote(s)
 
     /**
@@ -519,6 +612,13 @@ object Cm {
 
 /** How long one bridge read may take before it is reported as "no answer". */
 const val CM_BRIDGE_READ_TIMEOUT_MS: Long = 2000
+
+/** How many marker decorations are in one editor's DOM. See [Cm.markerDecorationCounts]. */
+data class MarkerDecorationCounts(
+    val badge1: Int,
+    val badge2: Int,
+    val highlight: Int,
+)
 
 /** What [Cm.getSnapshot] returns. UTF-16 offsets. */
 data class Snapshot(

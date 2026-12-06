@@ -53,6 +53,17 @@ class BlockRow(
      */
     val lastTextReportedByEditor = java.util.concurrent.atomic.AtomicReference(initialText)
 
+    /**
+     * Held by `handleChanges` for the whole of one `changes` event (the mark and
+     * the app's copy are written inside it), and by the reconcile rule for its
+     * whole check-and-push. Without it the executor thread can read the app's
+     * copy and the mark between the two writes, decide "someone outside changed
+     * this block", and push the stale copy into the editor, deleting what was
+     * just typed. Web has no such lock because its events are handled before
+     * the next item starts.
+     */
+    val changesInOrder = kotlinx.coroutines.sync.Mutex()
+
     /** Bumped when the user types the first character into an empty body block. EditableBlock plays the indent transition on change. */
     var indentGen by mutableIntStateOf(0)
 
@@ -78,6 +89,28 @@ class PageSession(
 ) {
     val rows = mutableStateListOf<BlockRow>()
     val ghosts = mutableStateListOf<GhostRow>()
+
+    /**
+     * The two text markers, session only: not in yrs, not sent to the server,
+     * gone when the page closes. Mirror of web's `MarkerState` signals, which
+     * live in `DragReorderContainer`.
+     *
+     * A marker is a position, not a selection; the selection is whatever lies
+     * between the two in row order. See `marker_state.kt`.
+     */
+    var marker1 by mutableStateOf<TextMarker?>(null)
+    var marker2 by mutableStateOf<TextMarker?>(null)
+
+    /** Put [marker] in slot 1 or 2. Web's `place_marker` callbacks do the same write. */
+    fun setMarker(which: Int, marker: TextMarker) {
+        if (which == 1) marker1 = marker else marker2 = marker
+    }
+
+    /** Drop both markers. Web's `clear_markers` callback. */
+    fun clearMarkers() {
+        marker1 = null
+        marker2 = null
+    }
 
     /**
      * Where the last structural action asked for the caret to go, as the caret
@@ -115,6 +148,13 @@ class PageSession(
             row.textFieldValue = newValue
             return
         }
+        // A marker is glued to its spot in the text, so it has to move before
+        // anyone downstream reads the new text and the old marker. Web does the
+        // same thing in its container's on_input wrapper, before the app sees
+        // the event.
+        val shifted = shiftMarkersForBlock(marker1, marker2, row.blockId, old.text, newValue.text)
+        if (shifted.first != marker1) marker1 = shifted.first
+        if (shifted.second != marker2) marker2 = shifted.second
         val diff = getDiff(old.text, newValue.text)
         // First input into an empty body block, and that input is >10 chars:
         // indent transition. Fires on a >10-char paste or IME word commit;
@@ -301,12 +341,38 @@ class PageSession(
         if (normalCount <= 1) return
         val focusIdx = (rowIndex - 1).coerceAtLeast(0)
         val focusRow = rows.getOrNull(focusIdx)
-        batcher.pushDelete(row.blockId)
-        rows.removeAt(rowIndex)
-        spawnGhost(row, rows[rowIndex - 1].blockId)
+        val aboveId = rows.getOrNull(rowIndex - 1)?.blockId
+        deleteBlockById(row.blockId)
+        if (aboveId != null) spawnGhost(row, aboveId)
         if (focusRow != null) {
             focusAtEnd(focusRow.blockId)
         }
+    }
+
+    /**
+     * The page edit half of deleting a block: queue the delete and drop the row.
+     * Nothing about the caret, nothing about the ghost animation, no guard.
+     *
+     * Mirror of web's `db::ui_ops::delete_block`, which is also just the page
+     * edit; web's callers decide the rest. `onDeleteBlock` is the user action
+     * and keeps its guard, ghost and caret request on top of this.
+     *
+     * Returns false when no row has that id, so a caller working from stale ids
+     * can tell.
+     */
+    fun deleteBlockById(blockId: String): Boolean {
+        val index = rows.indexOfFirst { it.blockId == blockId }
+        if (index < 0) {
+            android.util.Log.e(
+                "PageSession",
+                "err_msg=no row has block $blockId, so nothing was deleted, " +
+                    "method=deleteBlockById, file=editor/PageSession.kt",
+            )
+            return false
+        }
+        batcher.pushDelete(blockId)
+        rows.removeAt(index)
+        return true
     }
 
     fun onMoveUp(rowIndex: Int) {
