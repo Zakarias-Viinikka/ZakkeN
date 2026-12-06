@@ -1,6 +1,8 @@
 mod drag_reorder_black_box;
 mod drag_reorder_container;
 mod main_for_inserting_link_to_existing_page;
+mod main_for_marker_actions;
+mod marker_state;
 mod my_block_content;
 mod shared_internally;
 

@@ -4,8 +4,9 @@ Written 2026-11-30. A map, not a spec. Each test says what it asserts;
 each is a link target so `docs/` and `STORED_AI_CONTEXT.md` can point
 at one name instead of describing a test again.
 
-Status = last run 2026-12-01. Every test in the file passes except
-`test_010`, which is the finding described below.
+Status = last run 2026-12-06. Every test in the file passes except
+`test_010`, which is the finding described below. `test_013` (markers)
+was added and passes.
 
 `test_010_typing_matrix.py::test_fast_typing_and_enter_keeps_every_block_exactly_the_word`
 is new and **fails**. Typing `hello` then Enter ten times with no pauses
@@ -78,6 +79,22 @@ All in `test_009_block_editing.py`. These exercise the markdown editor and the d
 - `test_backspace_at_start_of_nonempty_block_merges_with_the_one_above` — Backspace at 0 of "Eggs", merges into "Milk" giving "MilkEggs", count 5. Then Backspace at 0 of "MilkEggs" (block above is the title) must do nothing. `pass`.
 - `test_typing_at_end_of_block_appends_without_splitting` — typing "X" at the end of "Milk" gives "MilkX", count unchanged. `pass`.
 
+## Markers
+
+Both in `test_013_markers.py`, both on the Grocery list seed page, marker 1
+at position 2 of "Milk" and marker 2 at position 2 of "Eggs", so the span is
+"lk" then "Eg" across two adjacent blocks.
+
+- `test_copy_puts_the_selected_span_on_the_clipboard` — both badges drawn,
+  both blocks carry a highlight and "Bread" does not, Copy from the marker
+  menu, success popup, clipboard reads back exactly `"lk\nEg"`, page
+  unchanged. `pass`.
+- `test_delete_removes_the_selected_span_across_two_blocks` — same setup,
+  Delete leaves "Mi" and "gs", both badges gone, block count still 6.
+  `pass`.
+
+Cut has no test; it is Copy followed by Delete.
+
 ## Reconcile
 
 - `test_006_reconcile/test_reconcile_client_only.py::test_reconcile_client_only` — client-only pages survive reconcile. `pass`.
@@ -100,8 +117,15 @@ All in `test_009_block_editing.py`. These exercise the markdown editor and the d
 - Read client db state and titles — `support/client_db.py`.
 - Fire a dev test event — `support/test_events.py`.
 
-## Two things the helpers know that cost an afternoon each
+## Three things the helpers know that cost an afternoon each
 
 `textarea.ps-content` does not exist. The markdown editor is CodeMirror inside a `div.ps-content`; text is not `.value`, and selection is not `setSelectionRange`. Use `support/blocks.py`.
+
+`select_range`, `caret_to` and `caret_to_end` focus the editor *before*
+setting the selection, and that order is load-bearing. CodeMirror reports a
+caret only while the editor has focus, so a selection set first is never
+reported and the app keeps whatever position it had; anything reading
+`last_edit` then acts on a stale one. Found by the marker tests, where the
+marker landed at the previous block's position.
 
 Backspace at the start of the first non-title block does nothing by design. `on_merge_with_above` refuses when the block above is the title. A test that expects a merge there is testing the wrong thing.

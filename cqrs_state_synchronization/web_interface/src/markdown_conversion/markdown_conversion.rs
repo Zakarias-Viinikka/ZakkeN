@@ -33,7 +33,7 @@ use crate::complex_state::page_input_queue::editor_handles_registry::{
     plexset_unregister_editor_handle_if_still_mine,
 };
 use crate::complex_state::page_input_queue::page_input_queue_main::plexget_page_input_queue_caller_handle;
-use crate::markdown_conversion::cm::{self, CmEditor, Edit, PageTitle};
+use crate::markdown_conversion::cm::{self, CmEditor, Edit, MarkerOverlay, PageTitle};
 use crate::db::reads_wrapper::search::get_titles_for_page_ids;
 use crate::markdown_conversion::edit::apply_changes;
 use crate::markdown_conversion::main_for_on_link_click::page_nav::page_ids_in_text;
@@ -57,6 +57,11 @@ pub fn MarkdownConversion(
     /// Fires with the UTF-16 caret offset whenever the caret moves while this editor has focus.
     #[prop(optional)]
     on_caret_moved: Option<Callback<usize>>,
+    /// What to draw for the two text markers: this block's badges, and the part
+    /// of the marker selection that falls inside this block. The editor draws
+    /// it; where a marker is, is decided elsewhere.
+    #[prop(optional)]
+    marker_overlay: Option<Signal<MarkerOverlay>>,
     #[prop(optional, into)] class: Option<String>,
 ) -> impl IntoView {
     let editor_id = format!(
@@ -275,6 +280,33 @@ pub fn MarkdownConversion(
                 return;
             }
             cm::set_placeholder(&id, &text);
+        });
+    }
+
+    // Markers. Rust owns the positions, so this only pushes what the overlay
+    // says; the editor never remaps a marker through a change of its own.
+    //
+    // The overlay is derived from the whole block list, which changes on every
+    // keystroke, so the value is compared against the last one pushed: most
+    // blocks carry no marker and no selection and would otherwise get an empty
+    // push per character typed anywhere on the page.
+    if let Some(overlay) = marker_overlay {
+        let id = editor_id.clone();
+        // The last overlay pushed, so a block with no markers doesn't get an
+        // empty push for every character typed anywhere on the page. A signal
+        // rather than a captured local: the effect closure has to stay `Fn`,
+        // and assigning to a captured local would make it `FnMut`.
+        let last_pushed: RwSignal<Option<MarkerOverlay>> = RwSignal::new(None);
+        Effect::new(move |_| {
+            if !ready.get() {
+                return;
+            }
+            let current = overlay.get();
+            if last_pushed.get_untracked().as_ref() == Some(&current) {
+                return;
+            }
+            cm::set_markers(&id, &current);
+            last_pushed.set(Some(current));
         });
     }
 

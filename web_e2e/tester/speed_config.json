@@ -10,5 +10,6 @@
     "test_004_text_sync": 1.0,
     "test_005_remote_title_edit": 1.0,
     "test_migrates_the_seeded_version_0_pages": 1.0,
-    "test_009_block_editing": 0.3
+    "test_009_block_editing": 0.3,
+    "test_013_markers": 0.3
 }

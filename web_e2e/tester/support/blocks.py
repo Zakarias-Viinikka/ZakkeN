@@ -180,9 +180,15 @@ def _set_selection_and_check(block: Locator, start: int, end: int) -> None:
     the bridge doesn't know the id. Without the read-back a dead bridge
     looks like a passing test until a later keypress misbehaves."""
     eid = _editor_id(block)
+    # Focus first, then set the selection. The editor only reports a caret
+    # while it has focus, so a selection set before focusing is never
+    # reported: the app keeps whatever position it had, which is how a
+    # caller ends up acting on a stale one. The app's own click path has
+    # the focus already, which is why this order looked fine until
+    # something depended on it.
     block.page.evaluate(
-        "([id, a, b]) => { window.cmBridge.setSelection(id, a, b); "
-        "window.cmBridge.focusKeepCaret(id); }",
+        "([id, a, b]) => { window.cmBridge.focusKeepCaret(id); "
+        "window.cmBridge.setSelection(id, a, b); }",
         [eid, start, end],
     )
     got = _selection(block, eid)
@@ -216,3 +222,21 @@ def caret_position(block: Locator) -> int:
 def caret_to(block: Locator, pos: int) -> None:
     """Place the caret at `pos` (UTF-16 offset), focus, and check it landed."""
     _set_selection_and_check(block, pos, pos)
+
+
+def wait_for_block_containing(
+    page: Page, needle: str, timeout_secs: float = None
+) -> list[str]:
+    """Polls until some block's text contains `needle`. Returns the last list
+    of block texts either way, so the caller can pick the block out and print
+    everything on failure. `wait_for_value_in_blocks` is the exact-match
+    version of this; this one is for blocks whose text is built by the app."""
+    if timeout_secs is None:
+        from support.timeouts import secs as default_secs
+        timeout_secs = default_secs()
+    deadline = time.time() + timeout_secs
+    values = block_values(page)
+    while time.time() < deadline and not any(needle in v for v in values):
+        time.sleep(0.1)
+        values = block_values(page)
+    return values

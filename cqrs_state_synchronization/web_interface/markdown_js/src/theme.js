@@ -52,6 +52,27 @@ export const plainTextareaTheme = EditorView.theme(
       backgroundColor: "rgba(255, 255, 255, 0.06)",
       textDecoration: "line-through",
     },
+    ".cm-marker-badge": {
+      display: "inline-block",
+      minWidth: "13px",
+      padding: "0 4px",
+      marginRight: "1px",
+      borderRadius: "3px",
+      fontSize: "0.75em",
+      fontWeight: "700",
+      lineHeight: "1.45",
+      textAlign: "center",
+      color: "#0b1220",
+      verticalAlign: "baseline",
+      cursor: "default",
+      userSelect: "none",
+    },
+    ".cm-marker-badge-1": { backgroundColor: "#8ab4ff" },
+    ".cm-marker-badge-2": { backgroundColor: "#7ddba3" },
+    ".cm-marker-highlight": {
+      backgroundColor: "rgba(138, 180, 255, 0.22)",
+      borderRadius: "1px",
+    },
   },
   { dark: true }
 );

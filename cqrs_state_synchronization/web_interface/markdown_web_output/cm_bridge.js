@@ -26224,6 +26224,27 @@
         color: "rgba(228, 233, 242, 0.5)",
         backgroundColor: "rgba(255, 255, 255, 0.06)",
         textDecoration: "line-through"
+      },
+      ".cm-marker-badge": {
+        display: "inline-block",
+        minWidth: "13px",
+        padding: "0 4px",
+        marginRight: "1px",
+        borderRadius: "3px",
+        fontSize: "0.75em",
+        fontWeight: "700",
+        lineHeight: "1.45",
+        textAlign: "center",
+        color: "#0b1220",
+        verticalAlign: "baseline",
+        cursor: "default",
+        userSelect: "none"
+      },
+      ".cm-marker-badge-1": { backgroundColor: "#8ab4ff" },
+      ".cm-marker-badge-2": { backgroundColor: "#7ddba3" },
+      ".cm-marker-highlight": {
+        backgroundColor: "rgba(138, 180, 255, 0.22)",
+        borderRadius: "1px"
       }
     },
     { dark: true }
@@ -26256,6 +26277,20 @@
       for (const effect of tr.effects) {
         if (effect.is(setTitlesEffect)) {
           return effect.value || {};
+        }
+      }
+      return value;
+    }
+  });
+  var setMarkerStateEffect = StateEffect.define();
+  var markerStateField = StateField.define({
+    create() {
+      return { positions: [], highlight: null };
+    },
+    update(value, tr) {
+      for (const effect of tr.effects) {
+        if (effect.is(setMarkerStateEffect)) {
+          return effect.value || { positions: [], highlight: null };
         }
       }
       return value;
@@ -26308,6 +26343,29 @@
       return true;
     }
   };
+  var MarkerBadgeWidget = class _MarkerBadgeWidget extends WidgetType {
+    constructor(option) {
+      super();
+      this.option = option;
+    }
+    eq(other) {
+      return other instanceof _MarkerBadgeWidget && other.option === this.option;
+    }
+    toDOM() {
+      const span = document.createElement("span");
+      span.className = `cm-marker-badge cm-marker-badge-${this.option}`;
+      span.textContent = this.option;
+      span.title = `Marker ${this.option}`;
+      span.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      return span;
+    }
+    ignoreEvent() {
+      return true;
+    }
+  };
   function selectionTouches(ranges, from, to) {
     for (const r of ranges) {
       if (r.from <= to && r.to >= from) {
@@ -26341,6 +26399,7 @@
     const decos = [];
     const atomicDecos = [];
     const titles = state.field(titlesField);
+    const markerState = state.field(markerStateField);
     for (const link of links) {
       let label = link.command;
       if (link.command === "PageNav") {
@@ -26354,6 +26413,29 @@
       });
       decos.push(widgetDeco.range(link.from, link.to));
       atomicDecos.push(widgetDeco.range(link.from, link.to));
+    }
+    const docLen = doc2.length;
+    const badges = [];
+    for (const b of markerState.positions || []) {
+      const pos = Math.max(0, Math.min(Number(b.pos) | 0, docLen));
+      badges.push(
+        Decoration.widget({
+          widget: new MarkerBadgeWidget(String(b.option)),
+          side: -1
+        }).range(pos)
+      );
+    }
+    badges.sort((a, b) => a.from - b.from);
+    for (const b of badges) {
+      decos.push(b);
+    }
+    const hl = markerState.highlight;
+    if (Array.isArray(hl) && hl.length === 2) {
+      const from = Math.max(0, Math.min(Number(hl[0]) | 0, docLen));
+      const to = Math.max(from, Math.min(Number(hl[1]) | 0, docLen));
+      if (from < to) {
+        decos.push(Decoration.mark({ class: "cm-marker-highlight" }).range(from, to));
+      }
     }
     const seenHeadingLines = /* @__PURE__ */ new Set();
     const tree = syntaxTree(state);
@@ -26445,7 +26527,10 @@
           const titlesChanged = update.transactions.some(
             (tr) => tr.effects.some((e) => e.is(setTitlesEffect))
           );
-          if (update.docChanged || update.selectionSet || update.viewportChanged || titlesChanged || update.focusChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+          const markersChanged = update.transactions.some(
+            (tr) => tr.effects.some((e) => e.is(setMarkerStateEffect))
+          );
+          if (update.docChanged || update.selectionSet || update.viewportChanged || titlesChanged || markersChanged || update.focusChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
             const built = buildDecorations(update.view, onLinkClick);
             this.decorations = built.decorations;
             this.atomicLinks = built.atomicLinks;
@@ -26669,6 +26754,7 @@
             keymap.of([...defaultKeymap, ...historyKeymap]),
             markdown(),
             titlesField.init(() => titles),
+            markerStateField.init(() => ({ positions: [], highlight: null })),
             createMarkdownDecorationsExtension((command2, rest) => {
               emit(id2, "link_click", { command: command2, rest });
             }),
@@ -26763,6 +26849,23 @@
       rec.view.dispatch({
         effects: setTitlesEffect.of(titlesJson ? JSON.parse(titlesJson) : {})
       });
+    },
+    // {positions: [{option, pos}], highlight: [from, to] | null}. Positions are
+    // UTF-16 offsets in this editor's text, and this editor's text only: the
+    // badge for a marker in another block is that block's business.
+    setMarkers(id2, markersJson) {
+      const rec = editors.get(id2);
+      if (!rec) return;
+      let value = { positions: [], highlight: null };
+      if (markersJson) {
+        try {
+          value = JSON.parse(markersJson);
+        } catch (e) {
+          console.error("cmBridge.setMarkers: bad json", e, markersJson);
+          return;
+        }
+      }
+      rec.view.dispatch({ effects: setMarkerStateEffect.of(value) });
     },
     setInputCaptureEnabled(value) {
       setInputCaptureEnabled(!!value);

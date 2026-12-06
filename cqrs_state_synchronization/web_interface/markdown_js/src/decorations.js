@@ -19,6 +19,28 @@ export const titlesField = StateField.define({
   },
 });
 
+// Markers and the selection between them, as Rust sees them. The editor draws
+// them and nothing else: Rust is the single owner of where a marker is, so the
+// positions here are never mapped through a change locally. A keystroke moves
+// the marker in Rust, Rust pushes the new position back down, and this field is
+// replaced wholesale. Mapping in both places would mean two opinions about
+// where the marker went, which is how a badge ends up one character off.
+export const setMarkerStateEffect = StateEffect.define();
+
+export const markerStateField = StateField.define({
+  create() {
+    return { positions: [], highlight: null };
+  },
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setMarkerStateEffect)) {
+        return effect.value || { positions: [], highlight: null };
+      }
+    }
+    return value;
+  },
+});
+
 const ALLOWED_TREE_NODES = new Set([
   "ATXHeading1",
   "ATXHeading2",
@@ -78,6 +100,34 @@ class WikiLinkWidget extends WidgetType {
   }
 }
 
+class MarkerBadgeWidget extends WidgetType {
+  constructor(option) {
+    super();
+    this.option = option;
+  }
+
+  eq(other) {
+    return other instanceof MarkerBadgeWidget && other.option === this.option;
+  }
+
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = `cm-marker-badge cm-marker-badge-${this.option}`;
+    span.textContent = this.option;
+    span.title = `Marker ${this.option}`;
+    // A click on the badge must not move the caret or steal focus.
+    span.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    return span;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
 function selectionTouches(ranges, from, to) {
   for (const r of ranges) {
     if (r.from <= to && r.to >= from) {
@@ -116,6 +166,7 @@ function buildDecorations(view, onLinkClick) {
   const atomicDecos = [];
 
   const titles = state.field(titlesField);
+  const markerState = state.field(markerStateField);
 
   for (const link of links) {
     // PageNav links show the page's current title; everything else shows its command.
@@ -131,6 +182,33 @@ function buildDecorations(view, onLinkClick) {
     });
     decos.push(widgetDeco.range(link.from, link.to));
     atomicDecos.push(widgetDeco.range(link.from, link.to));
+  }
+
+  // Markers first: a badge sits just before the character at its position, so a
+  // caret at that position reads as being to the right of the badge.
+  const docLen = doc.length;
+  const badges = [];
+  for (const b of markerState.positions || []) {
+    const pos = Math.max(0, Math.min(Number(b.pos) | 0, docLen));
+    badges.push(
+      Decoration.widget({
+        widget: new MarkerBadgeWidget(String(b.option)),
+        side: -1,
+      }).range(pos)
+    );
+  }
+  badges.sort((a, b) => a.from - b.from);
+  for (const b of badges) {
+    decos.push(b);
+  }
+
+  const hl = markerState.highlight;
+  if (Array.isArray(hl) && hl.length === 2) {
+    const from = Math.max(0, Math.min(Number(hl[0]) | 0, docLen));
+    const to = Math.max(from, Math.min(Number(hl[1]) | 0, docLen));
+    if (from < to) {
+      decos.push(Decoration.mark({ class: "cm-marker-highlight" }).range(from, to));
+    }
   }
 
   const seenHeadingLines = new Set();
@@ -236,11 +314,15 @@ export function createMarkdownDecorationsExtension(onLinkClick) {
         const titlesChanged = update.transactions.some((tr) =>
           tr.effects.some((e) => e.is(setTitlesEffect))
         );
+        const markersChanged = update.transactions.some((tr) =>
+          tr.effects.some((e) => e.is(setMarkerStateEffect))
+        );
         if (
           update.docChanged ||
           update.selectionSet ||
           update.viewportChanged ||
           titlesChanged ||
+          markersChanged ||
           update.focusChanged ||
           syntaxTree(update.startState) !== syntaxTree(update.state)
         ) {

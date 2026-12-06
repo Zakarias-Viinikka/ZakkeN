@@ -25,7 +25,7 @@ pub fn LinkToNewPage(cb_finish: impl Fn(String) + Send + 'static + Clone) -> imp
         <button on:click=move |_| {
             cb_finish(txt_field_signal.get_untracked())
         }>
-        "New Page"
+        "Create new page with title you typed in input above"
         </button>
     )
 }

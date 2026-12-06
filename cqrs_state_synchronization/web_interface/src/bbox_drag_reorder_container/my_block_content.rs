@@ -3,6 +3,7 @@
 //! the callbacks in `leptos_components/main_content/callbacks/`.
 //! The one thing added here: when the editor reports the caret moved, write it into the
 //! container's `last_edit` (this file knows the block id, the editor does not need to).
+use super::marker_state::MarkerState;
 use super::shared_internally::LastEditInfo;
 use crate::bbox_drag_reorder_container::BlockRenderInput;
 use crate::complex_state::BlockInputEvent;
@@ -19,6 +20,7 @@ pub fn MyBlockContent(
     on_split: Callback<(String, String, String)>,
     on_navigate: Callback<(String, bool)>,
     last_edit: RwSignal<LastEditInfo>,
+    marker_state: MarkerState,
 ) -> impl IntoView {
     let ghost = block.ghost;
     let ghost_signal = Signal::derive(move || ghost.get());
@@ -26,6 +28,12 @@ pub fn MyBlockContent(
     let on_link_click = Callback::new(move |(command, rest): (String, String)| {
         main_on_link_click(&command, &rest);
     });
+    let block_id_for_overlay = block.block_id.clone();
+    // Recomputed whenever either marker moves or the page's blocks change: the
+    // selection is derived from document order, which a drag can change.
+    let marker_overlay =
+        Signal::derive(move || marker_state.overlay_for_block(&block_id_for_overlay));
+
     let block_id_for_caret = block.block_id.clone();
     let on_caret_moved = Callback::new(move |pos: usize| {
         last_edit.set(LastEditInfo {
@@ -48,6 +56,7 @@ pub fn MyBlockContent(
             placeholder=placeholder
             on_link_click=on_link_click
             on_caret_moved=on_caret_moved
+            marker_overlay=marker_overlay
             class="ps-content"
         />
     }

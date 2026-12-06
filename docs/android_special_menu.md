@@ -6,6 +6,11 @@ Re-checked 2026-12-01: the title search is FTS5-backed now (parity with web's
 FTS5 is stale. `Reads.searchPageTitles` uses `DbManager.searchFts5` for
 queries of three characters or more and a substring fallback below that.
 
+Re-checked 2026-12-06: the marker spike was ported to the web client, not to
+Android. Web's version is described in `docs/editor.md` under Markers, and
+none of this file's marker notes were re-checked against Android code, since
+nothing changed there.
+
 Partly shipped. Double-tap on a block opens an overlay, the keyword
 field accepts "link to existing page", the title picker searches page
 titles, and picking one inserts a wikilink at the cursor. That much is
@@ -18,8 +23,9 @@ What is not shipped:
   Web has the same stub.
 - The marker spike. Two markers placed at cursor positions, selection
   highlighted across blocks, and copy / cut / delete over that span. It
-  was built in the old lab and never ported; core.kt says so in its own
-  comment.
+  was built in the old lab and ported to web on 2026-12-06
+  (`docs/editor.md`, Markers) but not to Android; core.kt still says so
+  in its own comment.
 
 The marker spike mattered because Android's native text selection is
 poor, and continuing a selection across blocks is hard when the blocks

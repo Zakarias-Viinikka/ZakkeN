@@ -4,7 +4,8 @@ Written 2026-11-29 from the docs it replaces. The last real check was
 2026-11-25. Treat it as possibly stale. Touched 2026-12-01 to point at
 `docs/typing_corruption.md` from the typing-flow section and to note the
 Android copy of the CM6 bundle, and again to record that the typing flow is
-fixed and mirrored on Android.
+fixed and mirrored on Android. Markers section added 2026-12-06 after the
+two-marker selection was built for web.
 
 Everything here is under
 cqrs_state_synchronization/web_interface/, relative to that root unless
@@ -334,6 +335,58 @@ last_edit.block_id, last_edit.position_last_selected, picked.page_id).
 That shows a popup if the block id is empty (click into a block first)
 or no open page holds the block; otherwise it inserts the link and puts
 the caret right after it.
+
+## Markers
+
+Two markers, each a position inside one block. The state is owned by
+`DragReorderContainer`, next to `last_edit`, and lives in
+`bbox_drag_reorder_container/marker_state.rs`: `TextMarker`, `MarkerState`,
+`selection_segments`, `has_selection`, `copy_text`, `shift_marker_on_edit`,
+`shift_markers_for_block`. Both are plain `RwSignal`s and session only —
+not in yrs, not sent to the server, gone on reload. A marker whose block is
+deleted drops out of the selection instead of pointing at a stale spot.
+
+A marker is a position, not a selection. The selection is whatever lies
+between the two in page (cascade) order, which is what lets it span blocks:
+every block is its own CodeMirror with its own document, and a CodeMirror
+selection cannot reach outside one. Positions are UTF-16 code units, like
+every other caret offset here.
+
+Rust owns the positions; the editor only draws them. A keystroke shifts a
+marker in Rust (`shift_marker_on_edit`, the common prefix/suffix rule, run
+from the container's `on_input` wrapper before the app sees the event), and
+the new overlay is pushed down. Mapping in the editor as well would leave
+two opinions about where a marker went, which is how a badge ends up one
+character off.
+
+Drawing goes through the same decoration layer as markdown and wiki links:
+`markerStateField` in `markdown_js/src/decorations.js`, fed by
+`cmBridge.setMarkers(id, {positions, highlight})` from `cm::set_markers`.
+`MarkdownConversion` takes one optional prop, `marker_overlay:
+Option<Signal<MarkerOverlay>>`, and pushes it from an Effect that skips an
+identical push — the overlay is derived from the whole block list, which
+changes on every keystroke, so without that guard every block would get an
+empty push per character typed anywhere on the page.
+
+The menu is two pieces. `MarkerWidget` is the `KEYWORD_PICKER` entry for
+"marker", rendered as a widget inside the keyword list instead of a button:
+row one is Marker 1 / Marker 2 always, row two is Clear once any marker
+exists plus the way into `MarkerMenu` once both do. Picking a marker copies
+`last_edit` into the signal, closes the menu and calls `focus::at_pos`, so
+the user can move to the other end and place the second one. `MarkerMenu` is
+the page behind "Marker Menu": Copy / Cut / Delete, disabled while there is
+no selection — two markers at the same place is not a selection, and neither
+is an empty span.
+
+The three actions live in
+`bbox_drag_reorder_container/main_for_marker_actions.rs` and edit text the
+same way everything else does: `get_diff`, `push_edit`, update
+`page.blocks`, with the editor following through the reconcile rule. Blocks
+strictly between the two markers are removed with
+`db::ui_ops::delete_block`. The title is never an endpoint and is never
+deleted. Clipboard writes go through the async Clipboard API: the success
+popup goes up only once the promise resolves, and a refused write still lets
+a cut proceed, since the text is going either way.
 
 ## Links
 

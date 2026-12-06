@@ -11,6 +11,8 @@ import { autocompletion, completionStatus } from "@codemirror/autocomplete";
 import { plainTextareaTheme } from "./theme.js";
 import {
   createMarkdownDecorationsExtension,
+  markerStateField,
+  setMarkerStateEffect,
   setTitlesEffect,
   titlesField,
 } from "./decorations.js";
@@ -161,6 +163,7 @@ window.cmBridge = {
           keymap.of([...defaultKeymap, ...historyKeymap]),
           markdown(),
           titlesField.init(() => titles),
+          markerStateField.init(() => ({ positions: [], highlight: null })),
           createMarkdownDecorationsExtension((command, rest) => {
             emit(id, "link_click", { command, rest });
           }),
@@ -264,6 +267,24 @@ window.cmBridge = {
     rec.view.dispatch({
       effects: setTitlesEffect.of(titlesJson ? JSON.parse(titlesJson) : {}),
     });
+  },
+
+  // {positions: [{option, pos}], highlight: [from, to] | null}. Positions are
+  // UTF-16 offsets in this editor's text, and this editor's text only: the
+  // badge for a marker in another block is that block's business.
+  setMarkers(id, markersJson) {
+    const rec = editors.get(id);
+    if (!rec) return;
+    let value = { positions: [], highlight: null };
+    if (markersJson) {
+      try {
+        value = JSON.parse(markersJson);
+      } catch (e) {
+        console.error("cmBridge.setMarkers: bad json", e, markersJson);
+        return;
+      }
+    }
+    rec.view.dispatch({ effects: setMarkerStateEffect.of(value) });
   },
 
   setInputCaptureEnabled(value) {

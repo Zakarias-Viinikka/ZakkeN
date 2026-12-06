@@ -1,13 +1,17 @@
 use super::drag_reorder_black_box::{BlockRenderInput, DragReorderBlackBox, MoveEvent, PageInput};
 use super::main_for_inserting_link_to_existing_page::main_for_inserting_link_to_existing_page_at_position;
+use super::main_for_marker_actions::{
+    main_for_copying_selection, main_for_cutting_selection, main_for_deleting_selection,
+};
 use crate::complex_state::{BlockInputEvent, BlockRow, focus};
 use crate::leptos_components::special_menu::core::SpecialMenu;
-use crate::leptos_components::special_menu::internally_shared::TitleMatch;
+use crate::leptos_components::special_menu::internally_shared::{MarkerMenuHandles, TitleMatch};
 use crate::leptos_components::small_components::popup::show_popup;
 use crate::page_state::OpenPages;
 use leptos::ev::{KeyboardEvent, keydown};
 use leptos::prelude::*;
 
+use super::marker_state::{MarkerState, TextMarker, shift_markers_for_block};
 use super::my_block_content::MyBlockContent;
 use super::shared_internally::LastEditInfo;
 
@@ -28,9 +32,21 @@ pub fn DragReorderContainer(
     // Default (empty block id) means nothing was touched yet.
     let last_edit = RwSignal::new(LastEditInfo::default());
     let special_menu_is_open = RwSignal::new(false);
+    let marker1: RwSignal<Option<TextMarker>> = RwSignal::new(None);
+    let marker2: RwSignal<Option<TextMarker>> = RwSignal::new(None);
+    // Handed to every block's editor, and to the marker menu. `blocks` is the
+    // same signal the drag box renders from, so the selection follows a drag.
+    let marker_state = MarkerState {
+        marker1,
+        marker2,
+        blocks,
+    };
 
     let render_block = Callback::new(move |block: BlockRenderInput| {
         let on_input = Callback::new(move |evt: BlockInputEvent| {
+            // A marker is glued to its spot in the text, so it has to move
+            // before anyone downstream reads the new text and the old marker.
+            shift_markers_for_block(marker_state, &evt);
             on_block_input.run(evt);
         });
         let on_del = Callback::new(move |bid: String| {
@@ -51,12 +67,62 @@ pub fn DragReorderContainer(
                 on_split=on_split_cb
                 on_navigate=on_navigate
                 last_edit=last_edit
+                marker_state=marker_state
             />
         }
         .into_any()
     });
 
     toggle_special_menu_when_user_presses_ctrl_e(special_menu_is_open, last_edit);
+
+    // The marker state lives here because `last_edit` does: placing a marker
+    // means "put it where the caret was last reported". Placing one closes the
+    // menu (and puts the caret back where it was) so the user can move to the
+    // other end and open the menu again for the second marker.
+    let marker_menu_handles = MarkerMenuHandles {
+        has_marker1: Signal::derive(move || marker1.get().is_some()),
+        has_marker2: Signal::derive(move || marker2.get().is_some()),
+        has_selection: Signal::derive(move || marker_state.has_selection()),
+        place_marker1: Callback::new(move |_: ()| {
+            let at = last_edit.get_untracked();
+            if at.block_id.is_empty() {
+                show_popup("Click into a block first, then place the marker.");
+                return;
+            }
+            let block_id = at.block_id;
+            let position = at.position_last_selected;
+
+            marker1.set(Some(TextMarker { block_id: block_id.clone(), position }));
+            special_menu_is_open.set(false);
+            focus::at_pos(block_id, position);
+        }),
+        place_marker2: Callback::new(move |_: ()| {
+            let at = last_edit.get_untracked();
+            if at.block_id.is_empty() {
+                show_popup("Click into a block first, then place the marker.");
+                return;
+            }
+            let block_id = at.block_id;
+            let position = at.position_last_selected;
+
+            marker2.set(Some(TextMarker { block_id: block_id.clone(), position }));
+            special_menu_is_open.set(false);
+            focus::at_pos(block_id, position);
+        }),
+        clear_markers: Callback::new(move |_: ()| {
+            marker1.set(None);
+            marker2.set(None);
+        }),
+        copy_selection: Callback::new(move |_: ()| {
+            main_for_copying_selection(marker_state);
+        }),
+        cut_selection: Callback::new(move |_: ()| {
+            main_for_cutting_selection(open, marker_state);
+        }),
+        delete_selection: Callback::new(move |_: ()| {
+            main_for_deleting_selection(open, marker_state);
+        }),
+    };
 
     view! {
         <DragReorderBlackBox
@@ -66,8 +132,10 @@ pub fn DragReorderContainer(
             render_block=render_block
         />
         {move || {
+            let mm = marker_menu_handles.clone();
             special_menu_is_open.get().then(|| view! {
                 <SpecialMenu
+                    marker_menu=mm
                     cb_finish_linking_to_existing_page=move |picked: TitleMatch| {
                         let at = last_edit.get_untracked();
                         special_menu_is_open.set(false);

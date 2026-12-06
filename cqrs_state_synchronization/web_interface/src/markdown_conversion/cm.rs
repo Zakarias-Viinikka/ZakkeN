@@ -50,6 +50,9 @@ extern "C" {
     #[wasm_bindgen(js_namespace = cmBridge, js_name = setTitles)]
     fn js_set_titles(id: &str, titles_json: &str);
 
+    #[wasm_bindgen(js_namespace = cmBridge, js_name = setMarkers)]
+    fn js_set_markers(id: &str, markers_json: &str);
+
     #[wasm_bindgen(js_namespace = cmBridge, js_name = destroy)]
     fn js_destroy(id: &str);
 }
@@ -106,6 +109,53 @@ pub fn set_placeholder(id: &str, text: &str) {
 
 pub fn set_titles(id: &str, titles: &HashMap<String, PageTitle>) {
     js_set_titles(id, &titles_to_json(titles));
+}
+
+/// One marker badge to draw: which marker, and where.
+#[derive(Clone, Debug, Serialize)]
+pub struct MarkerBadge {
+    /// "1" or "2".
+    pub option: String,
+    /// UTF-16 offset in the editor's own text.
+    pub pos: usize,
+}
+
+/// The wire shape `decorations.js` reads back.
+#[derive(Serialize)]
+struct MarkerStateJson {
+    positions: Vec<MarkerBadge>,
+    highlight: Option<[usize; 2]>,
+}
+
+/// Everything one block's editor draws about markers: its own badges, and the
+/// part of the marker selection that falls inside its text. Present even when
+/// both are empty, so a block that already shows a badge can be told to drop it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MarkerOverlay {
+    pub badges: Vec<(String, usize)>,
+    pub highlight: Option<(usize, usize)>,
+}
+
+/// Tell one editor which marker badges to draw and which range to highlight.
+pub fn set_markers(id: &str, overlay: &MarkerOverlay) {
+    let payload = MarkerStateJson {
+        positions: overlay
+            .badges
+            .iter()
+            .map(|(option, pos)| MarkerBadge {
+                option: option.clone(),
+                pos: *pos,
+            })
+            .collect(),
+        highlight: overlay.highlight.map(|(from, to)| [from, to]),
+    };
+    match serde_json::to_string(&payload) {
+        Ok(json) => js_set_markers(id, &json),
+        Err(e) => leptos::logging::error!(
+            "err_msg=could not serialize marker state: {e}, \
+             method=set_markers, file=markdown_conversion/cm.rs"
+        ),
+    }
 }
 
 /// A user edit: changes in OLD-document coordinates plus the caret after the edit.
