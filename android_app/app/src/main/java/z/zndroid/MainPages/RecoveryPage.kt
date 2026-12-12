@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import z.zndroid.BuildConfig
 import z.zndroid.components.GlobalPopupManager
 import z.zndroid.sync.owner_of_interacting_with_server.ConnState
 import z.zndroid.sync.owner_of_interacting_with_server.ReconcileReady
@@ -152,17 +151,16 @@ fun RecoveryPage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall
             )
 
-            if (BuildConfig.DEBUG) {
-                Button(
-                    onClick = { confirming = RecoveryAction.WipeServer },
-                    enabled = !busy && (conn == ConnState.Lonewolf || conn == ConnState.Connected),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Wipe server (mine wins)") }
-                Text(
-                    "Debug only. Deletes the server's data and uploads this device's pages.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
+            Button(
+                onClick = { confirming = RecoveryAction.WipeServer },
+                enabled = !busy && (conn == ConnState.Lonewolf || conn == ConnState.Connected),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Wipe server (mine wins)") }
+            Text(
+                "Deletes the server's data and uploads this device's pages. " +
+                    "Other devices will see the server change under them.",
+                style = MaterialTheme.typography.bodySmall
+            )
 
             if (busy) CircularProgressIndicator()
         }
