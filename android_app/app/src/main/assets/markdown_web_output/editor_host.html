@@ -14,20 +14,24 @@
     line-height: 1.45;
     -webkit-text-size-adjust: 100%;
   }
-  /* The stage is as tall as the page's blocks need; the WebView scrolls it. */
-  #stage { position: relative; width: 100%; }
+  /* The stage is the page's column: blocks are ordinary children in list order,
+     so it scrolls as one normal document. */
+  #stage { width: 100%; }
 
-  /* One block: absolutely positioned by the rapier engine (transform), never by
-     document flow. That is web's shape — one document, every editor an ordinary
-     DOM child — with the positions coming from Android's engine instead of CSS. */
+  /* One block: a plain block in document flow. Its editor is built by the queue
+     below, so an unbuilt box keeps a minimum height until it is built; that keeps
+     the column's length and the scrollbar roughly right while the page fills in.
+     It is not needed for correctness: nothing can address an editor before it
+     reports ready. */
   .zk-block {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
     box-sizing: border-box;
-    will-change: transform;
+    width: 100%;
+    min-height: 32px;
   }
+  .zk-block.zk-built { min-height: 0; }
+  /* The old engine's 8dp block gap, now ordinary flow spacing. */
+  .zk-block + .zk-block { margin-top: 8px; }
+
   .zk-inner {
     position: relative;
     display: flex;
@@ -52,15 +56,6 @@
   /* The block's height is its content's height; the page scrolls, not the editor. */
   .zk-editor .cm-scroller { overflow: visible !important; }
   .zk-editor .cm-editor { outline: none !important; }
-
-  /* Delete ghost: a display-only copy of a block playing its drop animation. */
-  .zk-ghost {
-    position: absolute;
-    left: 0;
-    width: 100%;
-    box-sizing: border-box;
-    pointer-events: none;
-  }
 </style>
 </head>
 <body>
@@ -77,6 +72,25 @@
     if (consumed) ev.preventDefault();
   });
 
+  // Android-only: a tap that lands nowhere near a block turns the keyboard off.
+  // That is the only thing this reports; a tap ON a block is already reported by
+  // input_capture.js as a `pointer_down` item, and the executor is where a tap
+  // becomes "the keyboard receives for this block" (see ReceivingInput.kt).
+  //
+  // Capture phase, and it does NOT preventDefault: the editor still places its
+  // own caret and keeps its own selection. Only a TOUCH pointer counts; a mouse
+  // or a stylus never raises a soft keyboard.
+  document.addEventListener("pointerdown", function (ev) {
+    if (!window.CmHost) return;
+    if (ev.pointerType !== "touch" && ev.pointerType !== "pen") return;
+    var target = ev.target;
+    var box = (target && target.closest) ? target.closest(".zk-block") : null;
+    if (box) return;
+    try {
+      window.CmHost.postEvent(JSON.stringify({ kind: "tap_outside", id: "" }));
+    } catch (e) { /* logged in Kotlin */ }
+  }, true);
+
   // Android-only: the capture half of the page input queue. "cm_input" carries
   // input that input_capture.js swallowed (or reported) before CodeMirror saw
   // it. It is inert until something calls cmBridge.setInputCaptureEnabled(true).
@@ -90,120 +104,167 @@
   // ---------------------------------------------------------------------------
   // zkHost: the page side of the shared host WebView.
   //
-  // Kotlin drives it through these calls (see markdown_conversion/cm.kt):
-  //   createBlock(id, initialText, titlesJson)  one block's box
-  //   destroyBlock(id)                          that block goes away
-  //   setPositions([[id, yDp], ...])            the engine's y for each block
-  //   setStageHeight(dp)                        the engine's page height
-  //   scrollBlockIntoView(id)                   caret placement asked for it
-  //   playIndent(id)                            first character into an empty block
-  //   addGhost(id, text) / removeGhost(id)      a deleted block's drop animation
+  // Blocks are ordinary divs in normal document flow, in list order, so the
+  // stage scrolls as one document. Kotlin drives it through these calls (see
+  // markdown_conversion/cm.kt):
+  //   createBlock(id, initialText, titlesJson)   that block's box, in its place
+  //   destroyBlock(id)                           that block goes away
+  //   setOrder(ids)                              the page's order, top to bottom
+  //   scrollBlockIntoView(id)                    caret placement asked for it
   //
   // And it calls back:
   //   CmHost.postEvent({id, kind: "handle_click" | "focused"})   via the "cm" event
   //   CmHost.postCreated(id)                                     an editor was built
-  //   CmHost.postHeights([[id, heightDp], ...])                  measured block sizes
-  //   CmHost.postGhostDone(id)                                   drop animation ended
   //
-  // A block's BOX is made when Kotlin asks for it. Its EDITOR is made later,
-  // the first time the box is both positioned and near the viewport. Building
-  // one editor costs 7-10 ms, so building all of a long page's editors before
-  // anything can be typed into measures the page, not the page opening.
+  // createBlock makes the box at once, so it is in the right DOM position
+  // immediately. The editor inside it is built by the queue below, in list order,
+  // roughly one per frame: one editor costs 7-10 ms, so building all of a long
+  // page's editors before anything can be typed into measures the page rather
+  // than the page opening. A block that arrives in an idle page is built
+  // synchronously, so a just-created block (and the first block of a page) is
+  // typable without waiting for a frame.
   // ---------------------------------------------------------------------------
   (function () {
     var stage = document.getElementById("stage");
-    var blocks = new Map();    // id -> { box, inner, editor, ro, positioned, built, initial, titlesJson }
-    var ghosts = new Map();    // id -> element
-    var positions = new Map(); // id -> y in dp, kept even after the block goes
+    var blocks = new Map();  // id -> { box, inner, editor, built, initial, titlesJson }
+    var order = [];          // block ids, top to bottom
+    var buildQueue = [];     // ids waiting for their editor, oldest first
+    var drainScheduled = false;
+    var lastBuildEnd = 0;
 
-    // How far outside the viewport a block starts building, so it is ready by
-    // the time it is scrolled to.
-    var BUILD_MARGIN = 300;
+    // A block built less than this long ago means the page is filling in, not
+    // that someone is waiting: the next one is queued instead of built now.
+    var BUILD_IDLE_MS = 24;
 
     function post(detail) {
       window.dispatchEvent(new CustomEvent("cm", { detail: JSON.stringify(detail), cancelable: true }));
     }
 
-    // ---- heights ----------------------------------------------------------
-    // Every built block's height is measured here, not read back per editor:
-    // one ResizeObserver covers the page, and the batches are what keeps a
-    // burst of typing from crossing the bridge once per keystroke per block.
-    //
-    // A block whose editor has not been built yet reports nothing: its height
-    // is not known, and the engine's estimate is better than the height of an
-    // empty box.
-
-    var heightsScheduled = false;
-    function scheduleHeights() {
-      if (heightsScheduled) return;
-      heightsScheduled = true;
-      requestAnimationFrame(function () {
-        heightsScheduled = false;
-        var out = [];
-        blocks.forEach(function (rec, id) {
-          if (!rec.built) return;
-          var h = rec.box.getBoundingClientRect().height;
-          if (h > 0) out.push([id, Math.round(h * 100) / 100]);
-        });
-        if (!out.length) return;
-        try { window.CmHost.postHeights(JSON.stringify(out)); } catch (e) { /* logged in Kotlin */ }
-      });
+    function nowMs() {
+      return (window.performance && typeof window.performance.now === "function")
+        ? window.performance.now()
+        : Date.now();
     }
 
-    // ---- building an editor ----------------------------------------------
-
-    function nearViewport(box) {
-      var r = box.getBoundingClientRect();
-      return r.bottom > -BUILD_MARGIN && r.top < window.innerHeight + BUILD_MARGIN;
-    }
+    // ---- building editors -------------------------------------------------
 
     function buildEditor(id) {
       var rec = blocks.get(id);
-      if (!rec) {
-        console.log("zkHost.buildEditor: no block " + id);
+      if (!rec) return;      // the block went away while it was queued
+      if (rec.built) return; // already built
+      try {
+        cmBridge.createEditor(id, rec.editor, rec.initial, rec.titlesJson);
+      } catch (e) {
+        console.error(
+          "err_msg=could not create the editor for block " + id + ": " +
+          (e && e.message ? e.message : String(e)) +
+          ", method=buildEditor, file=editor_host.html"
+        );
+        // No postCreated: the block never becomes ready, and it is not retried.
         return;
       }
-      if (rec.built) return;
-      console.log("zkHost.buildEditor: " + id + " positioned=" + rec.positioned +
-        " top=" + Math.round(rec.box.getBoundingClientRect().top));
       rec.built = true;
-      cmBridge.createEditor(id, rec.editor, rec.initial, rec.titlesJson);
-      scheduleHeights();
+      rec.box.classList.add("zk-built");
       if (window.CmHost && typeof window.CmHost.postCreated === "function") {
         try { window.CmHost.postCreated(id); } catch (e) { /* logged in Kotlin */ }
       }
     }
 
-    function maybeBuild(id) {
+    // Build the head of the queue. Ids whose block is gone or already built are
+    // skipped, so a destroyed block can never report postCreated.
+    function drainOne() {
+      while (buildQueue.length > 0) {
+        var id = buildQueue.shift();
+        var rec = blocks.get(id);
+        if (!rec || rec.built) continue;
+        buildEditor(id);
+        lastBuildEnd = nowMs();
+        if (buildQueue.length > 0) scheduleDrain();
+        return;
+      }
+    }
+
+    // One block per frame, with a timer as a fallback so a paused rAF (a WebView
+    // that is prewarmed but not attached or visible) cannot stall the fill.
+    // Whichever fires first wins; the other is ignored.
+    function scheduleDrain() {
+      if (drainScheduled) return;
+      drainScheduled = true;
+      var ran = false;
+      var fire = function () {
+        if (ran) return;
+        ran = true;
+        drainScheduled = false;
+        drainOne();
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(fire);
+      setTimeout(fire, 50);
+    }
+
+    // A block that arrives in an idle page is built right now, so it is typable
+    // immediately; one that arrives on the heels of a build waits its turn.
+    function requestBuild() {
+      if (buildQueue.length === 0) return;
+      if (nowMs() - lastBuildEnd >= BUILD_IDLE_MS) drainOne();
+      else scheduleDrain();
+    }
+
+    // ---- placement --------------------------------------------------------
+
+    // Put this block's box at its index in `order`. Nothing happens for a block
+    // `order` does not name yet: it stays where it is, appended at the end.
+    function placeBlock(id) {
       var rec = blocks.get(id);
-      if (!rec || rec.built) return;
-      // A block with no position yet sits at the origin, where it would look
-      // like it is on screen. Wait for the engine.
-      if (!rec.positioned) return;
-      if (!nearViewport(rec.box)) return;
-      buildEditor(id);
+      if (!rec) return;
+      var index = order.indexOf(id);
+      if (index < 0) return;
+      var target = stage.children[index];
+      if (target === rec.box) return;
+      var hadFocus = !!(document.activeElement && rec.box.contains(document.activeElement));
+      stage.insertBefore(rec.box, target || null);
+      if (hadFocus) focusKeepCaretAfterMove(id);
     }
 
-    // Build this block's editor now, whatever the viewport says.
-    //
-    // Anything that needs a block's editor — a caret to place, text to push, the
-    // harness typing into a row — asks for it through here first, so a block
-    // that was never on screen still works when it is reached.
-    function ensureBuilt(id) {
-      buildEditor(id);
+    // Moving a DOM node blurs it. CodeMirror keeps its own selection, so asking
+    // it to take focus again puts the caret back where it was.
+    function focusKeepCaretAfterMove(id) {
+      try {
+        cmBridge.focusKeepCaret(id);
+      } catch (e) {
+        console.error(
+          "err_msg=could not restore focus to block " + id + " after moving it: " +
+          (e && e.message ? e.message : String(e)) +
+          ", method=focusKeepCaretAfterMove, file=editor_host.html"
+        );
+      }
     }
 
-    // The page scrolls inside this WebView, so this is where an unbuilt block
-    // gets its chance. Coalesced to one check per frame.
-    var scrollScheduled = false;
-    window.addEventListener("scroll", function () {
-      if (scrollScheduled) return;
-      scrollScheduled = true;
-      requestAnimationFrame(function () {
-        scrollScheduled = false;
-        blocks.forEach(function (rec, id) { maybeBuild(id); });
-      });
-    }, { passive: true });
+    // ---- the page's order -------------------------------------------------
+
+    // The page's block order, top to bottom. Reconciles the stage against it:
+    // walking in order and inserting before the child at that index leaves every
+    // position at or before the walked index correct, so a single up/down move
+    // touches only the moved block or its neighbour.
+    function setOrder(ids) {
+      if (!Array.isArray(ids)) {
+        console.error(
+          "err_msg=setOrder expected an array of block ids, got " +
+          Object.prototype.toString.call(ids) +
+          ", method=setOrder, file=editor_host.html"
+        );
+        return;
+      }
+      order = ids.slice();
+      for (var i = 0; i < order.length; i++) {
+        var rec = blocks.get(order[i]);
+        if (!rec) continue;
+        var target = stage.children[i];
+        if (target === rec.box) continue;
+        var hadFocus = !!(document.activeElement && rec.box.contains(document.activeElement));
+        stage.insertBefore(rec.box, target || null);
+        if (hadFocus) focusKeepCaretAfterMove(order[i]);
+      }
+    }
 
     // ---- blocks -----------------------------------------------------------
 
@@ -240,59 +301,31 @@
         post({ kind: "focused", id: id });
       });
 
-      var ro = null;
-      if (typeof ResizeObserver === "function") {
-        ro = new ResizeObserver(function () { scheduleHeights(); });
-        ro.observe(box);
-      }
-
-      var stored = positions.get(id);
-      var positioned = stored !== undefined;
-      if (positioned) box.style.transform = "translate3d(0," + stored + "px,0)";
-
       blocks.set(id, {
         box: box,
         inner: inner,
         editor: editor,
-        ro: ro,
-        positioned: positioned,
         built: false,
         initial: initialText || "",
         titlesJson: titlesJson || ""
       });
-      maybeBuild(id);
+      placeBlock(id);
+      buildQueue.push(id);
+      requestBuild();
     }
 
     function destroyBlock(id) {
+      // A destroyed block must never report postCreated, so drop any pending build.
+      for (var i = buildQueue.length - 1; i >= 0; i--) {
+        if (buildQueue[i] === id) buildQueue.splice(i, 1);
+      }
       var rec = blocks.get(id);
       if (!rec) return;
-      if (rec.ro) rec.ro.disconnect();
       if (rec.built) {
         try { cmBridge.destroy(id); } catch (e) { /* logged in Kotlin */ }
       }
       if (rec.box.parentNode) rec.box.parentNode.removeChild(rec.box);
       blocks.delete(id);
-      scheduleHeights();
-    }
-
-    // ---- positions --------------------------------------------------------
-
-    function setPositions(list) {
-      if (!list) return;
-      for (var i = 0; i < list.length; i++) {
-        var id = list[i][0];
-        var y = list[i][1];
-        positions.set(id, y);
-        var rec = blocks.get(id);
-        if (!rec) continue;
-        rec.box.style.transform = "translate3d(0," + y + "px,0)";
-        rec.positioned = true;
-        maybeBuild(id);
-      }
-    }
-
-    function setStageHeight(px) {
-      if (px > 0) stage.style.height = Math.ceil(px) + "px";
     }
 
     function scrollBlockIntoView(id) {
@@ -306,93 +339,11 @@
       }
     }
 
-    // ---- indent animation -------------------------------------------------
-    // 22px -> 0 over 500 ms with a -5.5px overshoot at 200 ms. Plays when the
-    // first character is typed into an empty body block, not on Enter.
-
-    function playIndent(id) {
-      var rec = blocks.get(id);
-      if (!rec || typeof rec.inner.animate !== "function") return;
-      rec.inner.animate(
-        [
-          { transform: "translateX(22px)", offset: 0 },
-          { transform: "translateX(-5.5px)", offset: 0.4 },
-          { transform: "translateX(0px)", offset: 1 }
-        ],
-        { duration: 500, easing: "ease-out", fill: "none" }
-      );
-    }
-
-    // ---- delete ghosts ----------------------------------------------------
-    // Lift 200 ms, then 300 ms fall with a 3deg tilt and a fade starting at
-    // 135 ms; 120 ms pause; 120 ms height collapse; then report done.
-    //
-    // The ghost is drawn where the deleted block was: its last known y.
-
-    function addGhost(id, text) {
-      removeGhost(id);
-      var el = document.createElement("div");
-      el.className = "zk-ghost";
-      el.style.paddingLeft = "24px";
-      var y = positions.get(id);
-      el.style.transform = "translate3d(0," + (y === undefined ? 0 : y) + "px,0)";
-      var shown = (text && text.length) ? text : "Type '/' for commands...";
-      el.textContent = shown;
-      if (!text || !text.length) el.style.opacity = "0.3";
-      stage.appendChild(el);
-      ghosts.set(id, el);
-
-      var finish = function () {
-        if (ghosts.get(id) === el) {
-          removeGhost(id);
-          try { window.CmHost.postGhostDone(id); } catch (e) { /* logged in Kotlin */ }
-        }
-      };
-
-      if (typeof el.animate !== "function") { finish(); return; }
-
-      el.animate(
-        [
-          { transform: "translateY(0px)", opacity: 1 },
-          { transform: "translateY(-3px)", opacity: 1 }
-        ],
-        { duration: 200, easing: "ease-out", fill: "forwards" }
-      ).finished.then(function () {
-        return el.animate(
-          [
-            { transform: "translateY(-3px) rotate(0deg)", opacity: 1 },
-            { transform: "translateY(37px) rotate(3deg)", opacity: 0.35 }
-          ],
-          { duration: 300, easing: "ease-in", fill: "forwards" }
-        ).finished;
-      }).then(function () {
-        return new Promise(function (r) { setTimeout(r, 120); });
-      }).then(function () {
-        var h = el.getBoundingClientRect().height;
-        return el.animate(
-          [{ height: h + "px" }, { height: "0px" }],
-          { duration: 120, easing: "ease-out", fill: "forwards" }
-        ).finished;
-      }).then(finish).catch(finish);
-    }
-
-    function removeGhost(id) {
-      var el = ghosts.get(id);
-      if (!el) return;
-      if (el.parentNode) el.parentNode.removeChild(el);
-      ghosts.delete(id);
-    }
-
     window.zkHost = {
       createBlock: createBlock,
       destroyBlock: destroyBlock,
-      setPositions: setPositions,
-      setStageHeight: setStageHeight,
-      scrollBlockIntoView: scrollBlockIntoView,
-      ensureBuilt: ensureBuilt,
-      playIndent: playIndent,
-      addGhost: addGhost,
-      removeGhost: removeGhost
+      setOrder: setOrder,
+      scrollBlockIntoView: scrollBlockIntoView
     };
   })();
 </script>

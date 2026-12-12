@@ -121,6 +121,17 @@ class EditorHandle(
         }
     }
 
+    /**
+     * The reverse of [requestAndroidFocus]: the keyboard goes away. Safe to call
+     * on a block that does not hold focus.
+     */
+    fun dropAndroidFocus() {
+        webView.post {
+            webView.clearFocus()
+            (webView.parent as? android.view.ViewGroup)?.requestFocus()
+        }
+    }
+
     suspend fun hasFocus(): Boolean = Cm.hasFocus(editorId)
 
     /**

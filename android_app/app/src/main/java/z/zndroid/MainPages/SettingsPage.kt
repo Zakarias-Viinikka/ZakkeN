@@ -58,7 +58,6 @@ fun SettingsPage(
     onOpenRecovery: () -> Unit,
     onOpenDbInspector: () -> Unit,
     onOpenTests: () -> Unit,
-    onOpenRapierTest: () -> Unit = {},
     onOpenImportExport: () -> Unit = {},
 ) {
     val colors = LocalFeelColors.current
@@ -95,11 +94,7 @@ fun SettingsPage(
                     description = "Run the built-in checks and test actions.",
                     onClick = onOpenTests,
                 )
-                SettingsRow(
-                    title = "Rapier2D Test",
-                    description = "Isolated sandbox for CascadeColumn & Rapier physics.",
-                    onClick = onOpenRapierTest,
-                )
+
                 SettingsRow(
                     title = "Import / Export",
                     description = "Save every page to one JSON file, or replace local pages from one.",

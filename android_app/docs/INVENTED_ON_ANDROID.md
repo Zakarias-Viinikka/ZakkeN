@@ -55,7 +55,7 @@ To verify: Web can't auto-reload, so the Android answer will always differ here.
 
 ### Move Up / Down instead of drag
 
-(Note 2026-11-20: a drag/cascade physics engine now exists in the app as an invisible foundation, see "Invisible cascade engine" below. There is still NO drag handle and no manual dragging; Up/Down in the block menu is still how the user reorders.)
+(Note 2026-12-12: there is no physics engine in the app any more; blocks sit in normal document flow and the block menu's Up/Down is still the only way to reorder.)
 
 Android: block reorder is two buttons in the block action menu (opened by tapping the `::` handle, not a long-press) ("Up" / "Down"). No drag. The title can't move and nothing moves above it.
 
@@ -197,15 +197,13 @@ To verify: the 1.5 s delay is Zakke's ask ("1.5 sec after the eye has been press
 
 ---
 
-### Ghost rows for delete animation
+### No delete animation
 
-Android: a deleted block is removed from `PageSession.rows` and its DB delete is pushed immediately (so indices, focus and IME behave exactly as before). For the drop animation a display-only `GhostRow` (text plus the id of the block above) is added to `PageSession.ghosts` and drawn by `GhostBlock`; it removes itself when its animation ends. Backspace merge spawns no ghost.
+(2026-12-12) The deleted-block drop is gone with the rest of the engine. A deleted block is removed from `PageSession.rows` and its DB delete is pushed immediately; nothing display-only is left behind. `GhostRow`, `PageSession.ghosts` and `GhostBlock.kt` no longer exist.
 
-Web: no delete animation.
+Web: no delete animation either.
 
-Reference location: `editor/PageSession.kt` (`spawnGhost`), `MainPages/ViewPage/GhostBlock.kt`.
-
-To verify: N/A, presentation only. Never let ghosts into `rows` or the batcher.
+To verify: delete a block from the action menu and Backspace an empty block; the blocks below close the gap at once.
 
 ---
 
@@ -219,27 +217,25 @@ To verify: hold Backspace across block boundaries; caret should remain at the en
 
 ---
 
-### Indent transition on first typed character
+### No indent transition
 
-Android: the row's indent settle animation (22dp to 0, 500 ms, -5.5dp at 200 ms) plays when the first character is typed into an empty non-title block (`BlockRow.indentGen`), not on Enter.
+(2026-12-12) The indent settle animation is gone along with the engine's per-block animations. Typing the first character into an empty body block moves nothing.
 
 Web: none.
 
-Reference location: `PageSession.onInput`, `EditableBlock.kt`; lab `BlockTransitionLab`.
-
-To verify: Zakke's ask. Remote edits and multiline paste deliberately do not trigger it.
+To verify: type into an empty body block; it stays put.
 
 ---
 
-### Invisible cascade engine in ViewPage
+### Blocks in normal document flow, built top-down
 
-Android: blocks are positioned by a Rust physics engine (`rapier2d_wrapper`, prebuilt `.so` copied from `android_labs`) through `cascade/PageCascade` and `CascadeColumn`, so inserts, deletes and moves make the blocks below fall into place. There is no drag handle and no manual dragging. ViewPage is a scrolling `Column`, not a LazyColumn, so every block is composed.
+(2026-12-12, replaces the "Invisible cascade engine in ViewPage" entry.) Android has no physics engine. Every block is an ordinary div inside the shared host WebView, in normal document flow, so the page scrolls as one document and nothing about where a block sits comes from a simulation. The host page builds each block's editor top-down from its own queue, one per frame: the first block's editor is ready long before the rest are, which is what keeps the page-open number meaning "the top of the page is typable". Page order is pushed from ViewPage with `Cm.setOrder`, and an up/down move only changes DOM position, so it lands instantly.
 
-Web: `web_interface/src/drag_reorder_container` is a visible drag-and-drop component (a different engine, with handles).
+Web: `web_interface/src/drag_reorder_container` is a visible drag-and-drop component with its own Rust engine.
 
-Reference location: `android_app/app/src/main/java/z/zndroid/cascade/`, lab `notes/CascadeController.kt`.
+Reference location: `android_app/app/src/main/assets/markdown_web_output/editor_host.html` (`zkHost.createBlock` / `setOrder`), `.../markdown_conversion/cm.kt` (`Cm.setOrder`), `MainPages/ViewPage/ViewPage.kt`.
 
-To verify: never run on a device when written (2026-11-20). Check typing, wrapping lines, long pages and IME resize first.
+To verify: open a long page; the top is typable before the rest have editors, the scrollbar keeps roughly the right length while it fills in, and Up/Down in the block menu reorders instantly.
 
 ---
 
@@ -298,13 +294,13 @@ Web: same deletion at the Rust side.
 Reference location: `android_app/app/src/main/java/z/zndroid/db/migrations/SchemaVersion.kt` (`V4`, `V5`, `V5_FROZEN_TABLES`), `.../schema_drift_detector/src/registry.rs`, `.../db/schema/TableDescriptors.kt`.
 To verify: fresh install bootstraps V5 with no `backlinks` table. A V4 DB runs `V4.updateOnce` -> dropTable(backlinks) -> returns `V5`. `Reads.kt` must not query `backlinks` (it does not: only `pages`, `every_block_in_existence`, `key_value_storage`).
 
-(2026-11-25, supersedes the "Indent transition" entry above.) The indent settle animation (22dp to 0, 500 ms, -5.5dp at 200 ms) now plays when a single >10-char input lands in an empty non-title block. `PageSession.onInput` condition is `old.text.isEmpty() && newValue.text.length > 10`. Typing char-by-char never fires it. A >10-char paste or IME word commit does.
+(2026-12-12) The indent transition is removed entirely; see "No indent transition" above.
 
 ---
 ### Special menu: overlay adapted, marker spike not ported
 Android: `MainPages/special_menu/` mirrors web's `leptos_components/special_menu/`. The double-tap trigger is ported from `android_labs/special_menu/MainActivity.kt::interceptDoubleTap`. Overlay is a centered Compose Box, not web's `<div id="menu_container">`.
 
-NOT ported from the spike: `MarkerLogic`, `MarkerVisualTransformation`, BasicTextField marker badges, cascade drag handles, and the Copy/Cut/Delete/Clear action buttons. Those only work with Compose text fields; the block editor is now a CM6 WebView.
+NOT ported from the spike: `MarkerLogic`, `MarkerVisualTransformation`, BasicTextField marker badges, and the Copy/Cut/Delete/Clear action buttons. Those only work with Compose text fields; the block editor is now a CM6 WebView.
 
 Production special menu scope: keyword picker + "link to existing page" → title search → insert wikilink.
 

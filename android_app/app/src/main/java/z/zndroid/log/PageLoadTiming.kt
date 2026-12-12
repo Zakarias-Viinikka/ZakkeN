@@ -9,9 +9,10 @@ import org.json.JSONObject
  *
  * The clock starts in ViewPage's load coroutine, so no adb round trip is inside
  * the number. Every milestone is an offset from that start in milliseconds. The
- * record is published (and logged) once every block's editor has reported ready,
- * because a page a user cannot type into is not loaded; `loading_done` is there
- * to separate "the spinner went away" from "the editors are up".
+ * record is published (and logged) once the FIRST block's editor has reported
+ * ready, because that is when the top of the page can be typed into;
+ * `loading_done` is there to separate "the spinner went away" from "an editor
+ * is up".
  *
  * The e2e harness reads the last record back through the debug command
  * `page_load_timing`. This file only measures; it decides nothing.
@@ -87,11 +88,11 @@ object PageLoadTiming {
      * Called from EditableBlock's onReady, once per mounted editor.
      *
      * The record is published when the FIRST editor is ready, not when every
-     * one is. A block's editor is built the first time the block is near the
-     * viewport, so on a page taller than the screen the rest arrive as the user
-     * scrolls, and waiting for them would measure the whole page rather than
-     * the page opening. `total_ms` is that first-editor time because that is
-     * when the top of the page can be read and typed into.
+     * one is. The host page builds the editors top to bottom, one per frame, so
+     * on a long page the rest arrive well after the first; waiting for all of
+     * them would measure the whole page rather than the page opening.
+     * `total_ms` is that first-editor time because that is when the top of the
+     * page can be read and typed into.
      *
      * `all_editors_ready` is still marked if it happens, so a page that fits on
      * one screen keeps its number too.

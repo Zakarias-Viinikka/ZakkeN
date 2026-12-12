@@ -24,7 +24,7 @@ Start with `AI_READ_THIS.md`. Everything else is grouped by purpose below. This 
 ## Design
 
 - **UX_INTENT.md** — interaction rules (Enter, Backspace, arrows, delete, selection) that the editor implements, and why.
-- **CASCADE_AND_SCROLL.md** — how a page's blocks are physically placed: the physics engine, height measurement, ghosts, and scrolling to a block. All invisible in the UI, so not discoverable by looking.
+- **CASCADE_AND_SCROLL.md** — how a page's blocks are laid out: normal document flow in the shared host WebView, top-down editor building, and scrolling to a block. Invisible in the UI, so not discoverable by looking. (Name kept from the physics engine it used to describe; that engine was removed 2026-12-12.)
 - **LAB_WISHES.md** — specs for lab experiments that may or may not reach production.
 
 ## Historical, do not follow instructions as if current

@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.SideEffect
-import z.zndroid.cascade.CascadeColumn
-import z.zndroid.cascade.PageCascade
-import z.zndroid.ui.theme.LocalReducedMotion
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -64,7 +61,6 @@ import z.zndroid.markdown_conversion.Cm
 import z.zndroid.markdown_conversion.PageEditorHost
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.key
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.viewinterop.AndroidView
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -298,39 +294,47 @@ fun ViewPage(
                 val host = remember { PageEditorHost.acquire(context) }
                 DisposableEffect(host) { onDispose { PageEditorHost.release(host) } }
 
-                // Cascade engine: positions every block, so inserts/deletes/moves
-                // make the blocks below fall into place. Its positions go to the
-                // host page; the heights the page measures come back.
-                val cascade = remember(currentSession) { PageCascade() }
-                PageLoadTiming.mark("cascade_created")
-                val reduced = LocalReducedMotion.current
-                DisposableEffect(cascade) {
-                    val heightSink: (List<Pair<String, Float>>) -> Unit = { reported ->
-                        for ((blockKey, h) in reported) cascade.reportHeight(blockKey, h)
-                    }
-                    cascade.attachPositionSink { moved -> Cm.setBlockPositions(moved) }
-                    Cm.heightSink = heightSink
-                    onDispose {
-                        // A newer page may already have taken the sink over.
-                        if (Cm.heightSink === heightSink) Cm.heightSink = null
-                        cascade.close()
-                    }
-                }
-                LaunchedEffect(cascade) { cascade.controller.runFrames() }
-                LaunchedEffect(cascade, reduced) { cascade.controller.setReduced(reduced) }
-                LaunchedEffect(cascade) {
-                    snapshotFlow { cascade.controller.pageHeightState().floatValue }
-                        .collect { Cm.setStageHeight(it) }
-                }
-
-                // Live blocks plus ghosts (deleted blocks playing their drop animation).
-                val entries = buildPageEntries(currentSession)
+                // The page's block order, top to bottom. The host page lays the
+                // blocks out in normal document flow, so this is what puts them in
+                // page order; a move re-lands instantly, because only the DOM
+                // position changes. Reading `rows` here is what makes this scope
+                // recompose on insert, delete and move.
+                //
+                // A SideEffect runs after the children's DisposableEffects in the
+                // same apply pass, so this block's creates reach the page first;
+                // the page handles either arrival order anyway.
+                val orderIds = currentSession.rows.map { it.blockId }
+                val lastPushedOrder = remember(currentSession) { mutableListOf<String>() }
                 SideEffect {
-                    PageLoadTiming.mark("cascade_sync_first")
-                    cascade.sync(entries.map { it.key })
-                    PageLoadTiming.update("cascade_sync_last")
+                    if (orderIds != lastPushedOrder) {
+                        lastPushedOrder.clear()
+                        lastPushedOrder.addAll(orderIds)
+                        Cm.setOrder(orderIds)
+                    }
                 }
                 val pageScroll = remember { PageScroll() }
+
+                // The other half of "a tap is the only thing that decides
+                // whether the keyboard is up": a tap outside every block turns
+                // it off. The page reports it; `Cm` calls this sink on Main.
+                //
+                // `keyboardController?.hide()` is not enough on its own: the
+                // WebView may still hold Android focus, and a focus holder with
+                // the IME hidden gets it back on the next layout pass. Dropping
+                // the WebView's focus is what makes the hide stick.
+                val tapOutsideSink = remember(host, keyboardController) {
+                    {
+                        keyboardController?.hide()
+                        host.clearFocus()
+                    }
+                }
+                DisposableEffect(host, tapOutsideSink) {
+                    Cm.tapOutsideSink = tapOutsideSink
+                    onDispose {
+                        // A newer page may already have taken the sink over.
+                        if (Cm.tapOutsideSink === tapOutsideSink) Cm.tapOutsideSink = null
+                    }
+                }
 
                 Box(
                     modifier = Modifier
@@ -350,23 +354,17 @@ fun ViewPage(
                     // The per-block composables draw nothing; they own each editor's
                     // registration, effects and menu.
                     Box(Modifier.size(0.dp)) {
-                        for (entry in entries) {
-                            key(entry.key) {
-                                when (entry) {
-                                    is PageListEntry.Real -> EditableBlock(
-                                        row = entry.row,
-                                        index = entry.rowIndex,
-                                        session = currentSession,
-                                        host = host,
-                                        pageScroll = pageScroll,
-                                        onOpenPage = onOpenPage,
-                                        onFocused = { focusedBlockId = entry.row.blockId },
-                                    )
-                                    is PageListEntry.Ghost -> GhostBlock(
-                                        ghost = entry.ghost,
-                                        onDone = { currentSession.removeGhost(entry.ghost) }
-                                    )
-                                }
+                        currentSession.rows.forEachIndexed { index, row ->
+                            key(row.blockId) {
+                                EditableBlock(
+                                    row = row,
+                                    index = index,
+                                    session = currentSession,
+                                    host = host,
+                                    pageScroll = pageScroll,
+                                    onOpenPage = onOpenPage,
+                                    onFocused = { focusedBlockId = row.blockId },
+                                )
                             }
                         }
                     }

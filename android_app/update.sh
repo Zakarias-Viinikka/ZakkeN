@@ -37,7 +37,6 @@ SOURCES=(
     "$ZAKKEN/cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/android_output/kotlin/rustlib/data_builder_for_operations_that_need_to_be_correct/data_builder_for_operations_that_need_to_be_correct.kt"
     "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/kotlin/rustlib/server_link/server_link.kt"
     "$ZAKKEN/cqrs_state_synchronization/web_interface/markdown_web_output/cm_bridge.js"
-    "$ZAKKEN/android_app/rapier2d_wrapper/android_output/jniLibs/arm64-v8a/librapier2d_wrapper.so"
 )
 
 for abi in "${ABIS[@]}"; do
@@ -51,7 +50,6 @@ for abi in "${ABIS[@]}"; do
         "$ZAKKEN/text_diff/android_output_folder/jniLibs/$abi/libtext_diff.so"
         "$ZAKKEN/cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/android_output/jniLibs/$abi/libdata_builder_for_operations_that_need_to_be_correct.so"
         "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/jniLibs/$abi/libserver_link.so"
-        "$ZAKKEN/android_app/rapier2d_wrapper/android_output/jniLibs/$abi/librapier2d_wrapper.so"
     )
 done
 
@@ -87,7 +85,6 @@ for abi in "${ABIS[@]}"; do
     capture_hash "$dest/libtext_diff.so"
     capture_hash "$dest/libdata_builder_for_operations_that_need_to_be_correct.so"
     capture_hash "$dest/libserver_link.so"
-    capture_hash "$dest/librapier2d_wrapper.so"
 done
 
 capture_hash "$KOTLIN_DEST/com/z_db/android_mascot/db_wrapper.kt"
@@ -140,7 +137,6 @@ for abi in "${ABIS[@]}"; do
     copy_file "$ZAKKEN/text_diff/android_output_folder/jniLibs/$abi/libtext_diff.so" "$dest/libtext_diff.so"
     copy_file "$ZAKKEN/cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/android_output/jniLibs/$abi/libdata_builder_for_operations_that_need_to_be_correct.so" "$dest/libdata_builder_for_operations_that_need_to_be_correct.so"
     copy_file "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/jniLibs/$abi/libserver_link.so" "$dest/libserver_link.so"
-    copy_file "$ZAKKEN/android_app/rapier2d_wrapper/android_output/jniLibs/$abi/librapier2d_wrapper.so" "$dest/librapier2d_wrapper.so"
 
     for f in "$ZAKKEN"/client_table_blueprints/android_output/jniLibs/$abi/libmy_yrs_lib-*.so; do
         [ -f "$f" ] && cp "$f" "$dest/"

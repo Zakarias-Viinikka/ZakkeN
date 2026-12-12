@@ -6,12 +6,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import z.zndroid.complex_state.page_input_queue.ItemOutcome
+import z.zndroid.complex_state.page_input_queue.ReceivingInput
 import z.zndroid.complex_state.page_input_queue.getEditorHandleByEditorId
 import kotlin.coroutines.resume
 
 /**
- * Apply one pointerdown: the user touched a block. Sets `current_target` and, if
- * a transition stole focus from the tap, gives it back.
+ * Apply one pointerdown: the user touched a block. Sets `current_target`, makes
+ * this block the one the keyboard receives for, and, if a transition stole focus
+ * from the tap, gives it back.
+ *
+ * Android-only addition: a tap on a block names the block the keyboard receives
+ * for ([ReceivingInput]), and the executor is where that becomes Android focus.
+ * Tapping the block that already has it just moves the caret; it does not close
+ * the keyboard. Tapping outside every block turns it off.
  *
  * Mirror of `apply_user_pointed_at_editor` in
  * cqrs_state_synchronization/web_interface/src/page_input_executor/main_for_applying_queued_page_input_in_order.rs.
@@ -31,6 +38,8 @@ suspend fun applyUserPointedAtEditor(physicalEditorId: String): Pair<String?, It
     // One real frame (web waits for an animation frame), so the WebView's own
     // touch focus and selection work finishes. Focusing before that interferes
     // with the WebView's touch handling, and the selection is never touched here.
+    // A tap on a block is what turns the keyboard on for it.
+    ReceivingInput.turnOn(handle.blockId)
     runOnNextFrame()
     if (!handle.hasFocus()) {
         // A transition may have stolen focus from the tap. Same order as

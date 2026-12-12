@@ -10,6 +10,7 @@ import android.webkit.WebView
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
+import z.zndroid.complex_state.page_input_queue.ReceivingInput
 import z.zndroid.log.PageLoadTiming
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,8 +82,14 @@ object Cm {
     private val pendingOps = ConcurrentHashMap<String, MutableList<() -> Unit>>()
     private val handleClickHandlers = ConcurrentHashMap<String, () -> Unit>()
     private val focusedHandlers = ConcurrentHashMap<String, () -> Unit>()
-    private val ghostDoneHandlers = ConcurrentHashMap<String, () -> Unit>()
     private val readyHandlers = ConcurrentHashMap<String, () -> Unit>()
+
+    /**
+     * The page was tapped outside every block. Set by the ViewPage that is on
+     * screen; it is what closes the keyboard. Called on Main.
+     */
+    @Volatile
+    var tapOutsideSink: (() -> Unit)? = null
 
     // The shared host page: ONE WebView holds every block's editor (PageEditorHost).
     private val hostLock = Any()
@@ -95,20 +102,22 @@ object Cm {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
-     * Where the host page's measured block heights go: (block id, height in dp).
-     * Set by the ViewPage that is on screen. Called on Main.
-     */
-    @Volatile
-    var heightSink: ((List<Pair<String, Float>>) -> Unit)? = null
-
-    /**
-     * Create block [id]'s box and its editor inside the shared host [webView]
-     * (PageEditorHost). Queues until the host page has loaded, so it can be called
-     * before that. The caller is responsible for calling [destroy] when the block
-     * goes away; the WebView itself outlives every block.
+     * Create block [id]'s box inside the shared host [webView] (PageEditorHost).
+     * Queues until the host page has loaded, so it can be called before that. The
+     * caller is responsible for calling [destroy] when the block goes away; the
+     * WebView itself outlives every block.
+     *
+     * The box appears in the page straight away. The block's EDITOR is built by
+     * the host page's own queue, top to bottom one per frame, and the host reports
+     * that with `postCreated`; that is this block's "ready", so [onReady] runs
+     * then. Creating the editor here instead would build every editor of a long
+     * page before anything could be typed into the top of it.
      *
      * [onHandleClick] fires when the block's `::` handle is tapped, [onFocused]
      * when its editor takes DOM focus. Both arrive on the JS bridge thread.
+     *
+     * A pointer going down in the block is not a callback: it makes the block the
+     * one the keyboard receives for (see [ReceivingInput]).
      *
      * [onEvent] returns true when a key press should be consumed (forwarded to
      * `preventDefault` on the JS CustomEvent). Non-key events always return false.
@@ -140,8 +149,8 @@ object Cm {
                     "${jsonQuote(titlesJson)})"
                 PageLoadTiming.mark("first_js_issued")
                 PageLoadTiming.update("last_js_issued")
-                // This makes the block's BOX. Its editor is made later, when the
-                // box is positioned and near the viewport; the host page reports
+                // This makes the block's BOX and puts it in its place. Its editor
+                // is built by the host page's queue in list order; the host reports
                 // that with postCreated, and that is this block's "ready".
                 webView.evaluateJavascript(js, null)
             }
@@ -240,36 +249,20 @@ object Cm {
         if (Looper.myLooper() == Looper.getMainLooper()) go() else mainHandler.post { go() }
     }
 
-    /** Engine positions, (block id, y in dp), to the host page. */
-    fun setBlockPositions(positions: List<Pair<String, Float>>) {
-        if (positions.isEmpty()) return
-        val arr = JSONArray()
-        for ((id, y) in positions) arr.put(JSONArray().put(id).put(y.toDouble()))
-        hostCall("zkHost.setPositions($arr)")
-    }
-
-    /** The engine's page height in dp, so the host page is tall enough to scroll. */
-    fun setStageHeight(px: Float) {
-        hostCall("zkHost.setStageHeight($px)")
-    }
-
     fun scrollBlockIntoView(id: String) {
         hostCall("zkHost.scrollBlockIntoView(${jsonQuote(id)})")
     }
 
-    fun playIndent(id: String) {
-        hostCall("zkHost.playIndent(${jsonQuote(id)})")
-    }
-
-    /** Plays a deleted block's drop animation in the host page; [onDone] when it ends. */
-    fun addGhost(id: String, text: String, onDone: () -> Unit) {
-        ghostDoneHandlers[id] = onDone
-        hostCall("zkHost.addGhost(${jsonQuote(id)}, ${jsonQuote(text)})")
-    }
-
-    fun removeGhost(id: String) {
-        ghostDoneHandlers.remove(id)
-        hostCall("zkHost.removeGhost(${jsonQuote(id)})")
+    /**
+     * The page's block order, top to bottom. The host page lays blocks out in
+     * normal document flow, so this is what puts them in page order; a block that
+     * arrives before its place is named stays at the end until it is.
+     */
+    fun setOrder(ids: List<String>) {
+        if (ids.isEmpty()) return
+        val arr = JSONArray()
+        for (id in ids) arr.put(id)
+        hostCall("zkHost.setOrder($arr)")
     }
 
     /**
@@ -447,10 +440,6 @@ object Cm {
         }
     }
 
-    // Heights are not read per editor any more: the host page's ResizeObserver
-    // reports every block's box to [heightSink].
-
-
     fun destroy(id: String) {
         webViews[id]?.let { webView ->
             // The WebView is shared, so only this block's box and editor go.
@@ -615,19 +604,13 @@ object Cm {
     private fun withReady(id: String, op: (WebView) -> Unit) {
         val webView = webViews[id] ?: return
         webView.post {
-            val alreadyReady = synchronized(pendingOps) {
+            synchronized(pendingOps) {
                 if (readyIds.contains(id)) {
                     runCatching { op(webView) }
-                    true
                 } else {
                     pendingOps.getOrPut(id) { mutableListOf() }.add { runCatching { op(webView) } }
-                    false
                 }
             }
-            // A block's editor is built the first time it is near the viewport,
-            // so a call for a block that is off screen would otherwise queue
-            // forever. Asking for it is what makes it exist.
-            if (!alreadyReady) hostCall("zkHost.ensureBuilt(${jsonQuote(id)})")
         }
     }
 
@@ -688,8 +671,8 @@ object Cm {
      */
     private class CmHost {
         /**
-         * A block's editor was just built by the host page's JS, which happens
-         * the first time the block is positioned and near the viewport.
+         * A block's editor was just built by the host page's JS, which builds
+         * them top to bottom, one per frame, from its own queue.
          *
          * This is that block's "ready": nothing can be typed into it before, so
          * the queued ops and the editor handle wait for this instead of for the
@@ -704,10 +687,13 @@ object Cm {
             PageLoadTiming.update("last_js_created")
             mainHandler.post {
                 if (!webViews.containsKey(blockId)) {
-                    Log.e(
+                    // Expected, not a bug: a block can be built in the page a
+                    // moment before it is destroyed (page close, an undo of a
+                    // split), and this callback is already on its way to Main.
+                    Log.i(
                         TAG,
-                        "err_msg=block $blockId reported an editor but has no WebView, so its " +
-                            "onReady was not run, method=postCreated, " +
+                        "block $blockId reported an editor after it was destroyed; " +
+                            "nothing to run, method=postCreated, " +
                             "file=markdown_conversion/cm.kt",
                     )
                     return@post
@@ -716,6 +702,7 @@ object Cm {
                     readyIds.add(blockId)
                     pendingOps.remove(blockId)?.forEach { op -> runCatching { op() } }
                 }
+
                 PageLoadTiming.mark("first_editor_callback")
                 PageLoadTiming.update("last_editor_callback")
                 val handler = readyHandlers.remove(blockId)
@@ -769,6 +756,18 @@ object Cm {
                     focusedHandlers[id]?.invoke()
                     return false
                 }
+                "tap" -> {
+                    // Tapping a block is what says the keyboard is receiving for
+                    // it. Nothing else decides that; see ReceivingInput.
+                    ReceivingInput.turnOn(id)
+                    return false
+                }
+                "tap_outside" -> {
+                    ReceivingInput.turnOff()
+                    val sink = tapOutsideSink
+                    if (sink != null) mainHandler.post { sink() }
+                    return false
+                }
             }
             val handler = eventHandlers[id] ?: return false
             val event: CmEvent = when (obj.optString("kind")) {
@@ -803,26 +802,6 @@ object Cm {
             }
         }
 
-        /** Block heights measured by the host page: JSON `[[id, height], ...]`, dp. */
-        @JavascriptInterface
-        fun postHeights(json: String) {
-            val arr = runCatching { JSONArray(json) }.getOrNull() ?: return
-            val list = ArrayList<Pair<String, Float>>(arr.length())
-            for (i in 0 until arr.length()) {
-                val pair = arr.optJSONArray(i) ?: continue
-                val blockId = pair.optString(0)
-                if (blockId.isEmpty()) continue
-                list.add(blockId to pair.optDouble(1, 0.0).toFloat())
-            }
-            if (list.isEmpty()) return
-            mainHandler.post { heightSink?.invoke(list) }
-        }
-
-        /** A delete ghost finished its drop animation in the host page. */
-        @JavascriptInterface
-        fun postGhostDone(blockId: String) {
-            mainHandler.post { ghostDoneHandlers.remove(blockId)?.invoke() }
-        }
     }
 }
 

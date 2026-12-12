@@ -16,7 +16,6 @@ fi
 ./client_table_blueprints/build_android.sh
 ./cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/build_android.sh
 ./zakken_server/client_internals/server_link/build_android.sh
-./android_app/rapier2d_wrapper/build_android.sh
 
 echo "all android builds done"
 

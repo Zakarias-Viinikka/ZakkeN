@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Who touches it, and why:
  * - `EditableBlock` — registers a handle once its editor is ready, unregisters on
  *   dispose with [unregisterIfStillMine]. The same block id can re-mount (page
- *   reload, cascade rebuild), so the token says "this registration is mine"; a
+ *   reload), so the token says "this registration is mine"; a
  *   late dispose of a stale mount must not remove the newer registration for the
  *   same block id.
  * - `page_input_executor/` — reads by block id ([get]), reads by the physical

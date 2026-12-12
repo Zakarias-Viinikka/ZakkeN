@@ -83,9 +83,8 @@ import z.zndroid.markdown_conversion.main_for_on_link_click.mainOnLinkClick
  * the editor.
  *
  * Android-only differences vs web's `MarkdownConversion` component are documented
- * in INVENTED_ON_ANDROID.md (the shared host WebView, the indent animation and the
- * delete ghost living in the host page, the WebView also having to take Android
- * focus).
+ * in INVENTED_ON_ANDROID.md (the shared host WebView, the block's box and editor
+ * being divs in that page, the WebView also having to take Android focus).
  */
 @Composable
 fun EditableBlock(
@@ -103,18 +102,6 @@ fun EditableBlock(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     var showMenu by remember { mutableStateOf(false) }
-
-    // Indent transition (lab BlockTransitionLab "Indent settle"): 22dp -> 0 over 500 ms
-    // with a -5.5dp overshoot at 200 ms. Plays when the first character is typed into an
-    // empty body block (PageSession.onInput bumps indentGen), not on Enter.
-    //
-    // The animation itself lives in the host page now: the block is a div there, so
-    // moving it is one CSS animation instead of a Compose graphicsLayer.
-    LaunchedEffect(row.indentGen) {
-        if (row.indentGen == row.indentPlayedGen) return@LaunchedEffect
-        row.indentPlayedGen = row.indentGen
-        Cm.playIndent(row.blockId)
-    }
 
     // The token this mount registered its editor handle under. Kept so dispose
     // can remove only its own registration: the same block id can re-mount, and
@@ -153,9 +140,7 @@ fun EditableBlock(
                                     handleChanges(row, session, event)
                                 }
                             } finally {
-                                // Counted as handled as soon as Main has applied
-                                // it. Block heights are no longer measured here:
-                                // the host page's ResizeObserver reports them.
+                                // Counted as handled as soon as Main has applied it.
                                 E2eEditorRegistry.eventHandled()
                             }
                         }

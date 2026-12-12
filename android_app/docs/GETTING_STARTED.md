@@ -152,4 +152,4 @@ Both fixes are compile-verified and app-launch healthy on the emulator. The firs
 
 New in this session: pen button + Rename dialog on nav rows, Import/Export page, `NeedsReconcile` gate alongside `ConnState`, `launch_emulator.sh`.
 
-Not built: drag-reorder (web's `bbox_drag_reorder_container` has no Android equivalent; the cascade engine handles auto-flow but ignores touch).
+Not built: drag-reorder (web's `bbox_drag_reorder_container` has no Android equivalent; blocks sit in normal document flow and reorder only through Up/Down in the block menu).

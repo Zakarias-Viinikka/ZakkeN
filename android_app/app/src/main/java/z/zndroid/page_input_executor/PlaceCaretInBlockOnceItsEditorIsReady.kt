@@ -2,6 +2,7 @@ package z.zndroid.page_input_executor
 
 import android.util.Log
 import z.zndroid.complex_state.page_input_queue.CaretPlace
+import z.zndroid.complex_state.page_input_queue.ReceivingInput
 import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
 
 
@@ -29,6 +30,9 @@ import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
  *    take Android focus too, and that has to happen AFTER the selection is set,
  *    or the WebView's own focus handling moves the caret back (the "caret twitch
  *    after split" device bug, 2026-11-25).
+ *  - Placing a caret names the block the keyboard receives for ([ReceivingInput]).
+ *    A tap does the same, and a tap outside every block turns it off; a block
+ *    becoming ready does not.
  */
 sealed class PlaceCaretResult {
     object Placed : PlaceCaretResult()
@@ -106,6 +110,14 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
     // own caret placement; arriving after CM's selection is set, it finds the
     // editor already focused and leaves the caret alone.
     handle.setSelection(pos, pos)
+    // A caret request is the user asking for the caret, so it names the block the
+    // keyboard receives for. Two things ask: a tap (already turned on by the
+    // pointerdown item) and a structural action — a split, a merge, arrow nav,
+    // the fresh-page focus. Typing into a block the split just created has to
+    // reach the IME, so the split's destination turns it on too. Nothing else
+    // does: a block becoming ready, a remote merge and a reconcile all leave the
+    // keyboard alone.
+    ReceivingInput.turnOn(blockId)
     handle.focusKeepCaret()
     handle.requestAndroidFocus()
 

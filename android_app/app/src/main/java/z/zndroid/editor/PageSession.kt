@@ -1,7 +1,6 @@
 package z.zndroid.editor
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -64,21 +63,8 @@ class BlockRow(
      */
     val changesInOrder = kotlinx.coroutines.sync.Mutex()
 
-    /** Bumped when the user types the first character into an empty body block. EditableBlock plays the indent transition on change. */
-    var indentGen by mutableIntStateOf(0)
-
-    /** Last indentGen already animated (plain field: stops a re-animation when the row scrolls back into view). */
-    var indentPlayedGen = 0
     val focusRequester = FocusRequester()
 }
-
-/**
- * A just-deleted block kept only for its drop animation. It is NOT part of
- * PageSession.rows (the DB delete and all index logic already treat it as gone).
- * anchorBlockId is the block that was directly above it, so the UI can draw the ghost
- * in place.
- */
-class GhostRow(val blockId: String, val text: String, val anchorBlockId: String)
 
 class PageSession(
     val boss: BossOfYrs,
@@ -88,7 +74,6 @@ class PageSession(
     private val onFailure: () -> Unit
 ) {
     val rows = mutableStateListOf<BlockRow>()
-    val ghosts = mutableStateListOf<GhostRow>()
 
     /**
      * The two text markers, session only: not in yrs, not sent to the server,
@@ -133,14 +118,6 @@ class PageSession(
         }
     }
 
-    private fun spawnGhost(row: BlockRow, anchorBlockId: String) {
-        ghosts.add(GhostRow(row.blockId, row.textFieldValue.text, anchorBlockId))
-    }
-
-    fun removeGhost(ghost: GhostRow) {
-        ghosts.remove(ghost)
-    }
-
     fun onInput(rowIndex: Int, newValue: TextFieldValue) {
         val row = rows[rowIndex]
         val old = row.textFieldValue
@@ -156,13 +133,6 @@ class PageSession(
         if (shifted.first != marker1) marker1 = shifted.first
         if (shifted.second != marker2) marker2 = shifted.second
         val diff = getDiff(old.text, newValue.text)
-        // First input into an empty body block, and that input is >10 chars:
-        // indent transition. Fires on a >10-char paste or IME word commit;
-        // typing one character at a time never reaches this (each later
-        // keystroke's `old` is non-empty).
-        if (!row.isTitle && old.text.isEmpty() && newValue.text.length > 10) {
-            row.indentGen++
-        }
         batcher.pushEdit(row.blockId, diff)
         row.textFieldValue = newValue
     }
@@ -290,7 +260,6 @@ class PageSession(
             if (row.textFieldValue.text.isEmpty() && rows.count { !it.isTitle } > 1) {
                 batcher.pushDelete(row.blockId)
                 rows.removeAt(rowIndex)
-                spawnGhost(row, above.blockId)
                 focusAtEnd(above.blockId)
             } else {
                 focusStay()
@@ -305,12 +274,10 @@ class PageSession(
             )
             batcher.pushDelete(row.blockId)
             rows.removeAt(rowIndex)
-            spawnGhost(row, above.blockId)
             focusAtEnd(above.blockId)
         } else if (above.textFieldValue.text.isEmpty()) {
             batcher.pushDelete(above.blockId)
             rows.removeAt(aboveIndex)
-            spawnGhost(above, rows[aboveIndex - 1].blockId)
             focusAtStart(row.blockId)
         } else {
             val aboveOld = above.textFieldValue.text
@@ -341,9 +308,7 @@ class PageSession(
         if (normalCount <= 1) return
         val focusIdx = (rowIndex - 1).coerceAtLeast(0)
         val focusRow = rows.getOrNull(focusIdx)
-        val aboveId = rows.getOrNull(rowIndex - 1)?.blockId
         deleteBlockById(row.blockId)
-        if (aboveId != null) spawnGhost(row, aboveId)
         if (focusRow != null) {
             focusAtEnd(focusRow.blockId)
         }
@@ -351,11 +316,11 @@ class PageSession(
 
     /**
      * The page edit half of deleting a block: queue the delete and drop the row.
-     * Nothing about the caret, nothing about the ghost animation, no guard.
+     * Nothing about the caret, no guard.
      *
      * Mirror of web's `db::ui_ops::delete_block`, which is also just the page
      * edit; web's callers decide the rest. `onDeleteBlock` is the user action
-     * and keeps its guard, ghost and caret request on top of this.
+     * and keeps its guard and caret request on top of this.
      *
      * Returns false when no row has that id, so a caller working from stale ids
      * can tell.

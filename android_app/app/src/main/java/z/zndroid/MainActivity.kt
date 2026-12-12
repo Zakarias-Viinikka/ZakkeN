@@ -73,14 +73,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenRecovery = { navController.navigate("recovery_page") },
                                 onOpenDbInspector = { navController.navigate("db_gui") },
                                 onOpenTests = { navController.navigate("test_results") },
-                                onOpenRapierTest = { navController.navigate("rapier_test") },
                                 onOpenImportExport = { navController.navigate("import_export") }
                             )
-                        }
-                        if (BuildConfig.DEBUG) {
-                            composable("rapier_test") {
-                                z.zndroid.MainPages.Rapier2dTestPage(onBack = { navController.popBackStack() })
-                            }
                         }
                         composable("recovery_page") {
                             RecoveryPage(onBack = { navController.popBackStack() })

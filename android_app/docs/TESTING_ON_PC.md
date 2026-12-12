@@ -62,7 +62,7 @@ inside `MainApplication.onCreate`. That never runs on a JVM test.
 1. Built every Rust crate for `x86_64-linux-android` additively via `cargo ndk -t arm64-v8a -t x86_64`.
 2. `update.sh` copies the resulting `.so` into `app/src/main/jniLibs/x86_64/` (alongside `arm64-v8a/`).
 3. Confirmed `app/build.gradle.kts` does not strip the extra ABI (no `ndk.abiFilters` set).
-4. `rapier2d_wrapper` has its own `build_android.sh` compiling for both ABIs.
+
 5. `build_and_install.sh` accepts emulators automatically when no physical device is connected.
 
 ## Non-goals
