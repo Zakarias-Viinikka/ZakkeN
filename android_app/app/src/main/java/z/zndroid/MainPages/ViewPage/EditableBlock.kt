@@ -251,15 +251,14 @@ fun EditableBlock(
             onHandleClick = {
                 mainHandler.post { showMenu = true }
             },
-            // Every structural action ends by moving Android focus to the block
-            // that should now take typing. Scrolling here means split, merge,
-            // delete and arrow-nav all bring the new block into view, and it is
-            // the only place that scrolls.
+            // A block taking DOM focus. Every tap on a block does this, not just
+            // the structural actions, so nothing scrolls from here: scrolling on
+            // every focus event made each tap jump the page once the keyboard
+            // shrank the viewport (2026-12-12). The scroll that split, merge,
+            // delete and arrow-nav need lives in the caret placement that ends
+            // them (page_input_executor/PlaceCaretInBlockOnceItsEditorIsReady.kt).
             onFocused = {
-                mainHandler.post {
-                    onFocused()
-                    pageScroll?.scrollToBlock(row.blockId)
-                }
+                mainHandler.post { onFocused() }
             },
         )
         E2eEditorRegistry.register(row.blockId, host)

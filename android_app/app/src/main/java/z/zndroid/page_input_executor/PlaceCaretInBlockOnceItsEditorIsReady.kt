@@ -4,6 +4,7 @@ import android.util.Log
 import z.zndroid.complex_state.page_input_queue.CaretPlace
 import z.zndroid.complex_state.page_input_queue.ReceivingInput
 import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
+import z.zndroid.markdown_conversion.Cm
 
 
 /**
@@ -120,6 +121,12 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
     ReceivingInput.turnOn(blockId)
     handle.focusKeepCaret()
     handle.requestAndroidFocus()
+    // The scroll lives here, not on the block's focus event. A tap focuses a
+    // block too, and scrolling on every focus made each tap jump the page once
+    // the keyboard shrank the viewport (2026-12-12). Caret placement is what
+    // split, merge, delete and arrow-nav end with, so they still bring the new
+    // block into view.
+    Cm.scrollBlockIntoView(blockId)
 
     // One diagnostic read, nothing waits on it. It separates the two things the
     // old five-frame focus wait conflated: whether the selection landed in

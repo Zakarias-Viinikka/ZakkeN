@@ -6,12 +6,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -68,6 +72,10 @@ import z.zndroid.ui.theme.Motion
  * and a click-to-dismiss on the whole row. Toasts auto-dismiss after
  * INFO_LIFE_MS (info) or ERROR_LIFE_MS (error), coalescing on (text, isError)
  * so the same message does not stack.
+ *
+ * A single tap on an ERROR toast expands it in place instead of dismissing:
+ * full width, the message in a scrollable block, no countdown bar, and its
+ * timer is ignored while expanded. The next tap closes it.
  */
 internal data class Popup(val text: String, val isError: Boolean)
 
@@ -101,6 +109,7 @@ internal data class LivePopup(
     val isError: Boolean,
     val bornMs: Long,
     val lifeMs: Long,
+    val expanded: Boolean = false,
 )
 
 private const val INFO_LIFE_MS = 3200L
@@ -116,10 +125,11 @@ fun GlobalPopup() {
     var lastFrameNanos by remember { mutableLongStateOf(0L) }
 
     // One frame loop owns the virtual clock. It only runs while at least one
-    // toast is live, so an idle app requests no frames at all.
-    val hasLive = live.isNotEmpty()
-    LaunchedEffect(hasLive) {
-        if (!hasLive) return@LaunchedEffect
+    // toast still has a running countdown, so an idle app — or one showing
+    // only expanded toasts — requests no frames at all.
+    val isTicking = live.any { !it.expanded }
+    LaunchedEffect(isTicking) {
+        if (!isTicking) return@LaunchedEffect
         lastFrameNanos = 0L
         while (true) {
             withFrameNanos { now ->
@@ -130,7 +140,9 @@ fun GlobalPopup() {
                 val dt = ((now - lastFrameNanos) / 1_000_000L).coerceAtMost(64L)
                 lastFrameNanos = now
                 clock += dt
-                live.removeAll { clock - it.bornMs >= it.lifeMs }
+                // An expanded toast ignores its own countdown; it leaves only
+                // when the user taps it again.
+                live.removeAll { clock - it.bornMs >= it.lifeMs && !it.expanded }
             }
         }
     }
@@ -142,7 +154,10 @@ fun GlobalPopup() {
                 val idx = live.indexOf(existing)
                 live[idx] = existing.copy(bornMs = clock)
             } else {
-                if (live.size >= MAX_VISIBLE) live.removeAt(0)
+                if (live.size >= MAX_VISIBLE) {
+                    val oldest = live.indexOfFirst { !it.expanded }
+                    live.removeAt(if (oldest >= 0) oldest else 0)
+                }
                 val life = if (msg.isError) ERROR_LIFE_MS else INFO_LIFE_MS
                 live.add(LivePopup(nextId++, msg.text, msg.isError, clock, life))
             }
@@ -166,6 +181,10 @@ fun GlobalPopup() {
                         popup = p,
                         clock = clock,
                         reduced = reduced,
+                        onExpand = {
+                            val idx = live.indexOfFirst { it.id == p.id }
+                            if (idx >= 0) live[idx] = live[idx].copy(expanded = true)
+                        },
                         onDismiss = { live.remove(p) },
                     )
                 }
@@ -179,6 +198,7 @@ private fun PopupToast(
     popup: LivePopup,
     clock: Long,
     reduced: Boolean,
+    onExpand: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalFeelColors.current
@@ -192,12 +212,17 @@ private fun PopupToast(
             }
         }
     }
+    val expanded = popup.expanded
     val pct = ((clock - popup.bornMs).toFloat() / popup.lifeMs.toFloat()).coerceIn(0f, 1f)
     val barColor = if (popup.isError) colors.danger else colors.accent
+    // Info taps still dismiss. An error tap opens it; once open, a tap closes it.
+    val onTap = {
+        if (popup.isError && !expanded) onExpand() else onDismiss()
+    }
 
     Row(
         Modifier
-            .widthIn(max = 340.dp)
+            .then(if (expanded) Modifier.fillMaxWidth() else Modifier.widthIn(max = 340.dp))
             .graphicsLayer {
                 this.alpha = alpha.value.coerceIn(0f, 1f)
                 translationX = dx.value * density
@@ -206,13 +231,16 @@ private fun PopupToast(
             .background(colors.surface1)
             .border(1.dp, colors.border, RoundedCornerShape(6.dp))
             .drawBehind {
-                val h = size.height
-                drawLine(
-                    color = barColor,
-                    start = Offset(0f, h),
-                    end = Offset(size.width * (1f - pct), h),
-                    strokeWidth = 2f * density,
-                )
+                // No countdown bar while expanded: the timer is not running.
+                if (!expanded) {
+                    val h = size.height
+                    drawLine(
+                        color = barColor,
+                        start = Offset(0f, h),
+                        end = Offset(size.width * (1f - pct), h),
+                        strokeWidth = 2f * density,
+                    )
+                }
                 drawLine(
                     color = barColor,
                     start = Offset(0f, 0f),
@@ -220,11 +248,11 @@ private fun PopupToast(
                     strokeWidth = 3f * density,
                 )
             }
-            .clickable { onDismiss() }
+            .clickable { onTap() }
             .clearAndSetSemantics {
                 // e2e reads this: "popup|<error|info>|<message>"
                 contentDescription = "popup|${if (popup.isError) "error" else "info"}|${popup.text}"
-                onClick { onDismiss(); true }
+                onClick { onTap(); true }
             }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
@@ -245,10 +273,27 @@ private fun PopupToast(
                     fontWeight = FontWeight.SemiBold,
                 ),
             )
-            BasicText(
-                popup.text,
-                style = TextStyle(color = colors.fgDim, fontSize = 12.sp),
-            )
+            if (expanded) {
+                Column(
+                    Modifier
+                        .heightIn(max = 400.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    BasicText(
+                        popup.text,
+                        style = TextStyle(color = colors.fg, fontSize = 13.sp),
+                    )
+                }
+                BasicText(
+                    "Tap to close",
+                    style = TextStyle(color = colors.fgFaint, fontSize = 11.sp),
+                )
+            } else {
+                BasicText(
+                    popup.text,
+                    style = TextStyle(color = colors.fgDim, fontSize = 12.sp),
+                )
+            }
         }
     }
 }

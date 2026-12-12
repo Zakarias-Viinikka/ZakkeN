@@ -513,3 +513,38 @@ It is built in `pytest_runtest_makereport`, not from a fixture. That is
 where the exception exists: pytest does not throw a test's failure into a
 generator fixture, so an `except` around a fixture's `yield` never runs.
 That is why `artifacts/` was always empty.
+
+## 2026-12-12 device V5 -> V6 migration, popup tap, tap-scroll
+
+The migration that swaps `pages.page_status` (BLOB, a YrsActivePages doc) for
+`pages.page_is_disabled` (TEXT) goes through
+`fundamentally_edit_existing_col`, which rebuilds the table by
+drop-and-rename. That fails on a device with `FOREIGN KEY constraint
+failed, sql: DROP TABLE "pages"`: `every_block_in_existence` holds the only
+reference to `pages`, foreign keys are enforced on Android, and the DROP's
+implicit DELETE violates it. Web gets away with the same code because its
+sqlite build has foreign keys off. Anything else that rebuilds a parent
+table through that helper will hit the same error.
+
+One device was repaired by rewriting its database by hand on 2026-12-12
+(pull, decode each `page_status` blob with the `yrs` crate, rebuild `pages`,
+bump `key_value_storage.schema_version` to 6, push back). A database still
+on V5 will hit the error again.
+
+`z_db`'s rebuild helper and the app's V5 -> V6 step are both untouched.
+Options considered and not taken: `PRAGMA defer_foreign_keys = ON` inside
+the rebuild (switches enforcement off for the whole transaction), the
+rebuild toggling `foreign_keys` off and running `PRAGMA foreign_key_check`
+before the commit, and the V5 -> V6 step doing the rename itself
+(`ALTER TABLE pages RENAME COLUMN page_status TO page_is_disabled`) with no
+table rebuild at all.
+
+Two UI fixes that are in the tree (2026-12-12):
+
+- A tap on an error popup expands it instead of dismissing it. Same
+  mechanism as the rest of the toast stack, no API change.
+- The scroll that split/merge/delete/arrow-nav need moved out of
+  `EditableBlock.onFocused` into caret placement. Every tap focuses a
+  block, so with the keyboard up each tap scrolled the page. `PageScroll`
+  and `EditableBlock`'s `pageScroll` parameter are now unused; they are
+  still in the tree.
