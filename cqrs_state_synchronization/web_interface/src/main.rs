@@ -10,6 +10,7 @@ use web_interface::complex_state::page_input_queue::{
 use web_interface::db::{cached_ids, init};
 use web_interface::expose_methods_main;
 use web_interface::leptos_components::custom_port_setting_page::CustomPortSettingPage;
+use web_interface::leptos_components::disabled_pages::DisabledPagesPage;
 use web_interface::leptos_components::imp_or_export::ImpOrExport;
 use web_interface::leptos_components::main_content::MainContent;
 use web_interface::leptos_components::menu::Menu;
@@ -88,6 +89,7 @@ fn App() -> impl IntoView {
                                 <Route path=path!("/custom_port_setting_page") view=CustomPortSettingPage/>
                                 <Route path=path!("/reconcile") view=ReconcilePage/>
                                 <Route path=path!("/imp_or_export") view=ImpOrExport/>
+                                <Route path=path!("/disabled_pages") view=DisabledPagesPage/>
                             </Routes>
                             <SetupGuard/>
                             <CoolPopup/>

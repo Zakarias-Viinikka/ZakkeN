@@ -1,12 +1,14 @@
 use data_builder_for_operations_that_need_to_be_correct::{
     EverythingForAddBlock, EverythingForDeleteBlock, EverythingForDisablePage,
-    EverythingForEditBlock, EverythingForMoveBlock, EverythingToInsertForNewPage,
+    EverythingForEditBlock, EverythingForEnablePage, EverythingForMoveBlock,
+    EverythingToInsertForNewPage,
 };
 use error_stuff::CqrsErr;
 
 use super::table_writes_internals::every_block::{
     delete_every_block_row, insert_into_every_block_in_existence, insert_single_every_block_row,
-    mark_all_blocks_for_page_disabled, update_block_frac_position, update_every_block_content,
+    mark_all_blocks_for_page_disabled, mark_all_blocks_for_page_enabled, update_block_frac_position,
+    update_every_block_content,
 };
 use super::table_writes_internals::love_letter::insert_into_client_love_letter;
 use super::table_writes_internals::pages::{
@@ -50,6 +52,23 @@ pub async fn disabled_page_requires_three_db_actions(
     run_in_transaction(|| async move {
         update_pages_status(page_id, true).await?;
         mark_all_blocks_for_page_disabled(page_id_for_mark).await?;
+        insert_into_client_love_letter(client_love_letter).await?;
+        Ok(())
+    })
+    .await
+}
+
+pub async fn enabled_page_requires_three_db_actions(
+    everything_to_enable: EverythingForEnablePage,
+) -> Result<(), CqrsErr> {
+    let EverythingForEnablePage {
+        page_id,
+        client_love_letter,
+    } = everything_to_enable;
+    let page_id_for_mark = page_id.clone();
+    run_in_transaction(|| async move {
+        update_pages_status(page_id, false).await?;
+        mark_all_blocks_for_page_enabled(page_id_for_mark).await?;
         insert_into_client_love_letter(client_love_letter).await?;
         Ok(())
     })

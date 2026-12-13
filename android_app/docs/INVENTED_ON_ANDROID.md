@@ -197,6 +197,18 @@ To verify: the 1.5 s delay is Zakke's ask ("1.5 sec after the eye has been press
 
 ---
 
+### Disabled Pages screen is the only way to un-hide a page on Android
+
+Android: dev-only route `disabled_pages`, reached from Settings > Developer > Disabled Pages. Two boxes, split the same way the mirror splits them: pages whose `is_part_of_main_menu_page` is `"true"` in the top box, everything else below. A main-menu row carries an open eye (content-desc `Enable <title>`) that calls `actions.enablePage`, which writes both the `pages.page_is_disabled` column and every mirror row of that page, and enqueues an `EnablePage` love letter. Rows outside the main menu have no eye: no menu lists them, so un-hiding them would be invisible. Refreshes on `menuTick`, so an enable from another client shows up without leaving the page.
+
+Web: same screen at `/disabled_pages`, same split, same eye on the main-menu rows. Row class `disabled_pages_row`; the eye is `button.peek_button:has(circle)`.
+
+Reference location: Android `MainPages/DisabledPagesPage.kt`, `db/reads/Reads.kt::getDisabledPages`, `actions/PageActions.kt::enablePage`; web `web_interface/src/leptos_components/disabled_pages/disabled_pages.rs`.
+
+To verify: hide a page on the phone, open Disabled Pages, tap its eye; the row leaves the screen, the page returns to the menu, and a second client gets it back.
+
+---
+
 ### No delete animation
 
 (2026-12-12) The deleted-block drop is gone with the rest of the engine. A deleted block is removed from `PageSession.rows` and its DB delete is pushed immediately; nothing display-only is left behind. `GhostRow`, `PageSession.ghosts` and `GhostBlock.kt` no longer exist.
@@ -241,7 +253,7 @@ To verify: open a long page; the top is typable before the rest have editors, th
 
 ### Settings page behind a cog
 
-Android: main-menu top bar has a cog opening `SettingsPage`. Debug builds list Recovery, Database Inspector and Dev Tools there (they were NavPage buttons). Web has a dev sidebar instead.
+Android: main-menu top bar has a cog opening `SettingsPage`. Debug builds list Recovery, Database Inspector, Dev Tools, Import / Export and Disabled Pages there (they were NavPage buttons). Web has a dev sidebar instead.
 
 Reference location: `MainPages/SettingsPage.kt`.
 

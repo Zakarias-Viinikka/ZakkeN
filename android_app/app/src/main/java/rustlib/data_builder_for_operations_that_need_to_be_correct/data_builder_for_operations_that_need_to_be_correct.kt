@@ -689,6 +689,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_disable(
     ): Int
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_enable(
+    ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_new_page(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_create_page(
@@ -698,6 +700,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_disable_page(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_edit_block(
+    ): Int
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_enable_page(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_move_block(
     ): Int
@@ -724,6 +728,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_disable(`pageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_enable(`pageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_new_page(`pageId`: RustBuffer.ByValue,`isMainMenuPage`: Byte,`snapshotOfEdit`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,`time`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_create_page(`isMainMenuPage`: Byte,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -733,6 +739,8 @@ internal object UniffiLib {
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_disable_page(`pageId`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_edit_block(`yrs`: Long,`blockId`: RustBuffer.ByValue,`diff`: RustBufferDiffResult.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_enable_page(`pageId`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_move_block(`yrs`: Long,`blockId`: RustBuffer.ByValue,`blockIdOfAbove`: RustBuffer.ByValue,`blockIdOfBelow`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -864,6 +872,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_disable() and 0xFFFF) != 21961) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_enable() and 0xFFFF) != 39155) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_new_page() and 0xFFFF) != 29478) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -877,6 +888,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_edit_block() and 0xFFFF) != 42568) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_enable_page() and 0xFFFF) != 46794) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_move_block() and 0xFFFF) != 11624) {
@@ -1424,6 +1438,44 @@ public object FfiConverterTypeEverythingForEditBlock: FfiConverterRustBuffer<Eve
 
 
 
+data class EverythingForEnablePage (
+    var `pageId`: kotlin.String
+    , 
+    var `clientLoveLetter`: ClientLoveLetterInsertCtx
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEverythingForEnablePage: FfiConverterRustBuffer<EverythingForEnablePage> {
+    override fun read(buf: ByteBuffer): EverythingForEnablePage {
+        return EverythingForEnablePage(
+            FfiConverterString.read(buf),
+            FfiConverterTypeClientLoveLetterInsertCtx.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EverythingForEnablePage) = (
+            FfiConverterString.allocationSize(value.`pageId`) +
+            FfiConverterTypeClientLoveLetterInsertCtx.allocationSize(value.`clientLoveLetter`)
+    )
+
+    override fun write(value: EverythingForEnablePage, buf: ByteBuffer) {
+            FfiConverterString.write(value.`pageId`, buf)
+            FfiConverterTypeClientLoveLetterInsertCtx.write(value.`clientLoveLetter`, buf)
+    }
+}
+
+
+
 data class EverythingForMoveBlock (
     var `pagesUpdate`: PagesUpdateCtx
     , 
@@ -1613,6 +1665,13 @@ data class MergePlan (
     , 
     var `setPageDisabled`: kotlin.Boolean
     , 
+    /**
+     * Sibling of `set_page_disabled`, because a bool cannot also mean "write
+     * false" while its false means "touch nothing". Enabling sets this and
+     * leaves `set_page_disabled` at false.
+     */
+    var `setPageEnabled`: kotlin.Boolean
+    , 
     var `isNewPage`: NewPageInfo?
     , 
     var `reconcile`: List<ReconcileOp>
@@ -1641,6 +1700,7 @@ public object FfiConverterTypeMergePlan: FfiConverterRustBuffer<MergePlan> {
             FfiConverterString.read(buf),
             FfiConverterOptionalByteArray.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalTypeNewPageInfo.read(buf),
             FfiConverterSequenceTypeReconcileOp.read(buf),
             FfiConverterSequenceTypeFinalBlock.read(buf),
@@ -1653,6 +1713,7 @@ public object FfiConverterTypeMergePlan: FfiConverterRustBuffer<MergePlan> {
             FfiConverterString.allocationSize(value.`pageId`) +
             FfiConverterOptionalByteArray.allocationSize(value.`newBlob`) +
             FfiConverterBoolean.allocationSize(value.`setPageDisabled`) +
+            FfiConverterBoolean.allocationSize(value.`setPageEnabled`) +
             FfiConverterOptionalTypeNewPageInfo.allocationSize(value.`isNewPage`) +
             FfiConverterSequenceTypeReconcileOp.allocationSize(value.`reconcile`) +
             FfiConverterSequenceTypeFinalBlock.allocationSize(value.`finalBlocks`) +
@@ -1664,6 +1725,7 @@ public object FfiConverterTypeMergePlan: FfiConverterRustBuffer<MergePlan> {
             FfiConverterString.write(value.`pageId`, buf)
             FfiConverterOptionalByteArray.write(value.`newBlob`, buf)
             FfiConverterBoolean.write(value.`setPageDisabled`, buf)
+            FfiConverterBoolean.write(value.`setPageEnabled`, buf)
             FfiConverterOptionalTypeNewPageInfo.write(value.`isNewPage`, buf)
             FfiConverterSequenceTypeReconcileOp.write(value.`reconcile`, buf)
             FfiConverterSequenceTypeFinalBlock.write(value.`finalBlocks`, buf)
@@ -2382,6 +2444,18 @@ public object FfiConverterSequenceTypeReconcileOp: FfiConverterRustBuffer<List<R
     }
     
 
+    @Throws(BuilderErr::class) fun `buildMergeEnable`(`pageId`: kotlin.String): MergePlan {
+            return FfiConverterTypeMergePlan.lift(
+    uniffiRustCallWithError(BuilderErr) { _status ->
+    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_enable(
+    
+        
+        FfiConverterString.lower(`pageId`),_status)
+}
+    )
+    }
+    
+
     @Throws(BuilderErr::class) fun `buildMergeNewPage`(`pageId`: kotlin.String, `isMainMenuPage`: kotlin.Boolean, `snapshotOfEdit`: kotlin.ByteArray, `userId`: kotlin.String, `time`: kotlin.String): MergePlan {
             return FfiConverterTypeMergePlan.lift(
     uniffiRustCallWithError(BuilderErr) { _status ->
@@ -2447,6 +2521,19 @@ public object FfiConverterSequenceTypeReconcileOp: FfiConverterRustBuffer<List<R
         FfiConverterTypeBossOfYrs.lower(`yrs`),
         FfiConverterString.lower(`blockId`),
         FfiConverterTypeDiffResult.lower(`diff`),
+        FfiConverterString.lower(`sessionId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(BuilderErr::class) fun `enablePage`(`pageId`: kotlin.String, `sessionId`: kotlin.String): EverythingForEnablePage {
+            return FfiConverterTypeEverythingForEnablePage.lift(
+    uniffiRustCallWithError(BuilderErr) { _status ->
+    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_enable_page(
+    
+        
+        FfiConverterString.lower(`pageId`),
         FfiConverterString.lower(`sessionId`),_status)
 }
     )

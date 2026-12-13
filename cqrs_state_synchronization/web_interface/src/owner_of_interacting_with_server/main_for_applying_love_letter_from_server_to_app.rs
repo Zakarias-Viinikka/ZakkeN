@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use data_builder_for_operations_that_need_to_be_correct::{
-    FinalBlock, build_merge_blob, build_merge_disable, build_merge_new_page,
+    FinalBlock, build_merge_blob, build_merge_disable, build_merge_enable, build_merge_new_page,
 };
 use error_stuff::CqrsErr;
 use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db::page_executor::apply_merge_plan;
@@ -80,7 +80,12 @@ pub async fn apply_letter(open: OpenPages, letter: LoveLetter) -> Result<ApplyOu
             snapshot_of_edit,
             ..
         } => apply_blob(open, target_page_id, snapshot_of_edit).await,
-        LoveLetter::DisablePage { page_id } => apply_disable(open, page_id).await,
+        LoveLetter::DisablePage { page_id } => {
+            apply_page_disabled_change(open, page_id, true).await
+        }
+        LoveLetter::EnablePage { page_id } => {
+            apply_page_disabled_change(open, page_id, false).await
+        }
     }
 }
 
@@ -186,7 +191,13 @@ async fn apply_new_page(
     })
 }
 
-async fn apply_disable(open: OpenPages, page_id: String) -> Result<ApplyOutcome, ApplyError> {
+/// Disable and enable are the same write with the flag flipped, so one function
+/// serves both letters.
+async fn apply_page_disabled_change(
+    open: OpenPages,
+    page_id: String,
+    disabled: bool,
+) -> Result<ApplyOutcome, ApplyError> {
     let exists = reads_pages::page_exists(page_id.clone()).await?;
     if !exists {
         return Err(ApplyError::UnknownPage(page_id));
@@ -197,7 +208,11 @@ async fn apply_disable(open: OpenPages, page_id: String) -> Result<ApplyOutcome,
         if !crate::owner_of_interacting_with_server::sync_may_run() {
             return Ok(None);
         }
-        let plan = build_merge_disable(pid_for_plan)?;
+        let plan = if disabled {
+            build_merge_disable(pid_for_plan)?
+        } else {
+            build_merge_enable(pid_for_plan)?
+        };
         apply_merge_plan(plan).await?;
         Ok(Some(()))
     })
@@ -207,10 +222,12 @@ async fn apply_disable(open: OpenPages, page_id: String) -> Result<ApplyOutcome,
     }
 
     if open.page1.page_id.get_untracked() == page_id {
-        crate::leptos_components::small_components::popup::show_popup(
+        let message = if disabled {
             "This page was disabled from another client. You can keep working on it, but it won't appear in the menu anymore."
-                .to_string(),
-        );
+        } else {
+            "This page was enabled from another client. It is back in the menu."
+        };
+        crate::leptos_components::small_components::popup::show_popup(message.to_string());
     }
 
     Ok(ApplyOutcome {

@@ -95,6 +95,7 @@ object OutboxReplayCheck {
                         is LoveLetterSketch.RemoveBlock -> s.targetPageId == pageId
                         is LoveLetterSketch.MoveBlock -> s.targetPageId == pageId
                         is LoveLetterSketch.DisablePage -> false
+                        is LoveLetterSketch.EnablePage -> false
                     }
                 }
 

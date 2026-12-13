@@ -49,6 +49,8 @@ pub fn apply_letter(liver: &LiveForever, letter: LoveLetter) -> Result<(), DbErr
         } => merge_into_page_blob(liver, target_page_id, snapshot_of_edit),
 
         LoveLetter::DisablePage { page_id } => disable_page(liver, page_id),
+
+        LoveLetter::EnablePage { page_id } => enable_page(liver, page_id),
     }
 }
 
@@ -121,4 +123,13 @@ fn disable_page(liver: &LiveForever, page_id: String) -> Result<(), DbError> {
         return Err(DbError::IllegalInput(format!("no such page: '{page_id}'")));
     }
     operations_pages::update_page_status(liver, &page_id, "true".to_string())
+}
+
+/// Enabling writes the same column the other way round. The server keeps no
+/// per-block rows, so there is no marker to clear here.
+fn enable_page(liver: &LiveForever, page_id: String) -> Result<(), DbError> {
+    if !operations_pages::page_exists(liver, &page_id)? {
+        return Err(DbError::IllegalInput(format!("no such page: '{page_id}'")));
+    }
+    operations_pages::update_page_status(liver, &page_id, "false".to_string())
 }

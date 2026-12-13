@@ -53,6 +53,7 @@ object OutboxIntegrityCheck {
                     is LoveLetterSketch.RemoveBlock -> sketch.targetPageId
                     is LoveLetterSketch.MoveBlock -> sketch.targetPageId
                     is LoveLetterSketch.DisablePage -> sketch.pageId
+                    is LoveLetterSketch.EnablePage -> sketch.pageId
                     is LoveLetterSketch.CreateNewPage -> sketch.pageId
                 }
                 val isCreateNewPage = sketch is LoveLetterSketch.CreateNewPage

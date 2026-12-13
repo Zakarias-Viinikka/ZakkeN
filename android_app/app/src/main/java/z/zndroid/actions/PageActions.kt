@@ -88,6 +88,26 @@ suspend fun renamePage(pageId: String, newTitle: String): Result<Unit> {
     return result
 }
 
+suspend fun enablePage(pageId: String): Result<Unit> {
+    val didWork = runCatching {
+        WriteLock.withLock {
+            DbManager.withTransaction {
+                if (!isPageDisabled(pageId)) return@withTransaction false
+                val sessionId = SessionManager.currentSessionId
+                if (!getPageIsDisabled(pageId).getOrThrow()) return@withTransaction false
+                val ctx = enablePage(pageId, sessionId)
+                enabledPageRequiresThreeDbActions(ctx).getOrThrow()
+                true
+            }.getOrThrow()
+        }
+    }.getOrElse { return Result.failure(it) }
+    if (didWork) {
+        kickSend()
+        z.zndroid.sync.owner_of_interacting_with_server.notifyMenuTick()
+    }
+    return Result.success(Unit)
+}
+
 suspend fun disablePage(pageId: String): Result<Unit> {
     val didWork = runCatching {
         WriteLock.withLock {

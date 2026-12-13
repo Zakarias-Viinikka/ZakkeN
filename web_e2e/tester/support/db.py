@@ -68,6 +68,27 @@ def wait_until_server_page_is_disabled(page_id: str, timeout_secs: float = None)
         f"server still has page_is_disabled = {seen!r} for {page_id}, wanted 'true'"
     )
 
+def wait_until_server_page_is_enabled(page_id: str, timeout_secs: float = None) -> None:
+    """The mirror of wait_until_server_page_is_disabled: polls until the
+    server's row for `page_id` reads 'false' again."""
+    if timeout_secs is None:
+        from support.timeouts import secs as default_secs
+        timeout_secs = default_secs()
+    import time
+    deadline = time.time() + timeout_secs
+    seen = "missing"
+    while time.time() < deadline:
+        rows = query("SELECT page_is_disabled FROM pages WHERE page_id = ?", (page_id,))
+        if rows:
+            seen = rows[0][0]
+            if seen == "false":
+                return
+        time.sleep(0.1)
+    raise AssertionError(
+        f"server still has page_is_disabled = {seen!r} for {page_id}, wanted 'false'"
+    )
+
+
 def e2e_server_downloads() -> str:
     """The test server's own Downloads folder. The orchestrator starts the
     server with HOME=/tmp/zakken_e2e_home, so exports land here instead of

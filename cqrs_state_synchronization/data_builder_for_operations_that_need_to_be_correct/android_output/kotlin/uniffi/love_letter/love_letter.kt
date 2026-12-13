@@ -1273,6 +1273,15 @@ sealed class LoveLetter {
         companion object
     }
     
+    data class EnablePage(
+        val `pageId`: kotlin.String) : LoveLetter()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -1325,6 +1334,9 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 FfiConverterString.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterByteArray.read(buf),
+                )
+            8 -> LoveLetter.EnablePage(
+                FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -1396,6 +1408,13 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 + FfiConverterByteArray.allocationSize(value.`snapshotOfEdit`)
             )
         }
+        is LoveLetter.EnablePage -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`pageId`)
+            )
+        }
     }
 
     override fun write(value: LoveLetter, buf: ByteBuffer) {
@@ -1449,6 +1468,11 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 FfiConverterString.write(value.`pageId`, buf)
                 FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
                 FfiConverterByteArray.write(value.`snapshotOfEdit`, buf)
+                Unit
+            }
+            is LoveLetter.EnablePage -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`pageId`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -1534,6 +1558,15 @@ sealed class LoveLetterSketch {
         companion object
     }
     
+    data class EnablePage(
+        val `pageId`: kotlin.String) : LoveLetterSketch()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -1580,6 +1613,9 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
             7 -> LoveLetterSketch.CreateNewPage(
                 FfiConverterString.read(buf),
                 FfiConverterBoolean.read(buf),
+                )
+            8 -> LoveLetterSketch.EnablePage(
+                FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -1645,6 +1681,13 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
                 + FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
             )
         }
+        is LoveLetterSketch.EnablePage -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`pageId`)
+            )
+        }
     }
 
     override fun write(value: LoveLetterSketch, buf: ByteBuffer) {
@@ -1692,6 +1735,11 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
                 buf.putInt(7)
                 FfiConverterString.write(value.`pageId`, buf)
                 FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
+                Unit
+            }
+            is LoveLetterSketch.EnablePage -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`pageId`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

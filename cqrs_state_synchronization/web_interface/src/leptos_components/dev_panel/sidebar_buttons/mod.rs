@@ -1,5 +1,6 @@
 pub mod delete_everything;
 pub mod deliberate_lonewolf_button;
+pub mod disabled_pages_button;
 pub mod imp_or_export_button;
 pub mod insert_three_pages;
 pub mod reconcile_button;
@@ -10,6 +11,7 @@ pub mod wipe_server_and_adopt_me;
 
 pub use delete_everything::DeleteEverythingButton;
 pub use deliberate_lonewolf_button::DeliberateLonewolfButton;
+pub use disabled_pages_button::DisabledPagesButton;
 pub use imp_or_export_button::ImpOrExportButton;
 pub use insert_three_pages::InsertThreePagesButton;
 pub use reconcile_button::ReconcileButton;

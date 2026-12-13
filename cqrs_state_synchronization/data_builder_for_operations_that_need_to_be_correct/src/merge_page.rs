@@ -17,6 +17,10 @@ pub struct MergePlan {
     pub page_id: String,
     pub new_blob: Option<Vec<u8>>,
     pub set_page_disabled: bool,
+    /// Sibling of `set_page_disabled`, because a bool cannot also mean "write
+    /// false" while its false means "touch nothing". Enabling sets this and
+    /// leaves `set_page_disabled` at false.
+    pub set_page_enabled: bool,
     pub is_new_page: Option<NewPageInfo>,
     pub reconcile: Vec<ReconcileOp>,
     pub final_blocks: Vec<FinalBlock>,
@@ -86,6 +90,7 @@ pub fn build_merge_blob(
         page_id,
         new_blob: Some(new_blob),
         set_page_disabled: false,
+        set_page_enabled: false,
         is_new_page: None,
         reconcile,
         final_blocks,
@@ -99,6 +104,21 @@ pub fn build_merge_disable(page_id: String) -> Result<MergePlan, CqrsErr> {
         page_id,
         new_blob: None,
         set_page_disabled: true,
+        set_page_enabled: false,
+        is_new_page: None,
+        reconcile: Vec::new(),
+        final_blocks: Vec::new(),
+        changed: true,
+        is_main_menu_page: false,
+    })
+}
+
+pub fn build_merge_enable(page_id: String) -> Result<MergePlan, CqrsErr> {
+    Ok(MergePlan {
+        page_id,
+        new_blob: None,
+        set_page_disabled: false,
+        set_page_enabled: true,
         is_new_page: None,
         reconcile: Vec::new(),
         final_blocks: Vec::new(),
@@ -124,6 +144,7 @@ pub fn build_merge_new_page(
         page_id,
         new_blob: Some(snapshot_of_edit),
         set_page_disabled: false,
+        set_page_enabled: false,
         is_new_page: Some(NewPageInfo {
             is_main_menu_page,
             version,

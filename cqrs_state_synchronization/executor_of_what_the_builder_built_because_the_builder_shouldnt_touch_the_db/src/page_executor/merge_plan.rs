@@ -5,7 +5,7 @@ use error_stuff::CqrsErr;
 
 use super::table_writes_internals::every_block::{
     delete_every_block_row, insert_block_row, mark_all_blocks_for_page_disabled,
-    update_block_frac_position, update_every_block_content,
+    mark_all_blocks_for_page_enabled, update_block_frac_position, update_every_block_content,
 };
 use super::table_writes_internals::pages::{
     insert_into_pages, update_pages_blob, update_pages_status,
@@ -47,6 +47,8 @@ async fn write_page_row(plan: &MergePlan) -> Result<(), CqrsErr> {
 async fn write_disabled_status(plan: &MergePlan) -> Result<(), CqrsErr> {
     if plan.set_page_disabled {
         update_pages_status(plan.page_id.clone(), true).await?;
+    } else if plan.set_page_enabled {
+        update_pages_status(plan.page_id.clone(), false).await?;
     }
     Ok(())
 }
@@ -54,6 +56,8 @@ async fn write_disabled_status(plan: &MergePlan) -> Result<(), CqrsErr> {
 async fn write_disabled_marker(plan: &MergePlan) -> Result<(), CqrsErr> {
     if plan.set_page_disabled {
         mark_all_blocks_for_page_disabled(plan.page_id.clone()).await?;
+    } else if plan.set_page_enabled {
+        mark_all_blocks_for_page_enabled(plan.page_id.clone()).await?;
     }
     Ok(())
 }

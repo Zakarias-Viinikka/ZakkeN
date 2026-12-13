@@ -12,21 +12,26 @@ use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db
 use my_yrs_lib::{BossOfYrs, yrs_wrapper::PositionToInsert};
 
 use crate::complex_state::batcher_handle;
-use crate::db::cached_ids::current_user_id;
 use crate::db::main_send_unsent_love_letters::main_send_unsent_love_letters;
-use crate::db::reads_wrapper::pages::{get_yrs_unblobbed, is_main_menu_page};
+use crate::db::reads_wrapper::pages::is_main_menu_page;
 use crate::db::yrs_errors::yrs_error_at;
-use crate::get_time;
 
+/// Move a block within its own page.
+///
+/// Takes the open page's boss, the way `add_block` and `delete_block` do.
+/// Loading a fresh boss from the db (the old shape) moved the block in a copy
+/// the open page's doc never saw: the db briefly held the new frac, then the
+/// open page's next flush wrote a blob without the move while the mirror kept
+/// the new frac, and a later remote letter made reconcile emit `UpdateFrac`
+/// and undo the drag for good.
 pub async fn move_block(
-    page_id: String,
+    yrs: Arc<BossOfYrs>,
     block_id: String,
     block_id_of_above: Option<String>,
     block_id_of_below: Option<String>,
     session_id: String,
 ) -> Result<(), CqrsErr> {
     batcher_handle::run_exclusive(|| async move {
-        let yrs = get_yrs_unblobbed(page_id, current_user_id(), get_time()).await?;
         let ctx = build_move_block(
             yrs,
             block_id,

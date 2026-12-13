@@ -44,12 +44,13 @@ import z.zndroid.ui.theme.LocalFeelColors
  *
  * Real full-screen page (the lab's SettingsModalLab is a fixed 700x560dp mock and
  * does not fit a phone, so only its look is reused). Today the only section is
- * Developer (debug builds only): Recovery, Database Inspector, Dev Tools. These used
- * to be text buttons at the bottom of NavPage.
+ * Developer (debug builds only): Recovery, Database Inspector, Dev Tools, Import /
+ * Export, Disabled Pages. These used to be text buttons at the bottom of NavPage.
  *
  * e2e contract: the cog has content-desc "Settings" (see CogButton), the Developer
  * header renders as "DEVELOPER" (Label uppercases), rows have the exact texts
- * "Recovery", "Database Inspector", "Dev Tools", back arrow text is "←".
+ * "Recovery", "Database Inspector", "Dev Tools", "Import / Export", "Disabled Pages",
+ * back arrow text is "←".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +60,7 @@ fun SettingsPage(
     onOpenDbInspector: () -> Unit,
     onOpenTests: () -> Unit,
     onOpenImportExport: () -> Unit = {},
+    onOpenDisabledPages: () -> Unit = {},
 ) {
     val colors = LocalFeelColors.current
     Scaffold(
@@ -99,6 +101,11 @@ fun SettingsPage(
                     title = "Import / Export",
                     description = "Save every page to one JSON file, or replace local pages from one.",
                     onClick = onOpenImportExport,
+                )
+                SettingsRow(
+                    title = "Disabled Pages",
+                    description = "List every page that is hidden from the menu.",
+                    onClick = onOpenDisabledPages,
                 )
             } else {
                 BasicText(

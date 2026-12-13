@@ -110,6 +110,44 @@ suspend fun getBlocksForPageOrdered(pageId: String): Result<List<BlockMirrorRow>
     }
 }
 
+data class DisabledPageRow(
+    val pageId: String,
+    val title: String,
+    val isMainMenuPage: Boolean
+)
+
+/**
+ * Every disabled page, as one row per page: its title row is the row that gets
+ * read, and `is_part_of_main_menu_page` says which box it belongs in. The
+ * opposite filter to [getMenuPages], which asks for `page_is_disabled = "false"`.
+ */
+suspend fun getDisabledPages(): Result<List<DisabledPageRow>> {
+    val columns = listOf(
+        EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name,
+        EveryBlockInExistenceTableSchema.content.name,
+        EveryBlockInExistenceTableSchema.isPartOfMainMenuPage.name
+    )
+    return DbManager.getData(GetDataIn(
+        EveryBlockInExistenceTableSchema.TABLE_NAME,
+        SelectArguments.Two(
+            first = SelectArgument.XEqualY(EveryBlockInExistenceTableSchema.isTitle.name, "true"),
+            join = JoinType.AND,
+            second = SelectArgument.XEqualY(EveryBlockInExistenceTableSchema.pageIsDisabled.name, "true")
+        ),
+        columns
+    )).mapCatching { data ->
+        data.rows.map { row ->
+            DisabledPageRow(
+                pageId = colOf(row, columns, EveryBlockInExistenceTableSchema.idOfPageIBelongTo),
+                title = colOf(row, columns, EveryBlockInExistenceTableSchema.content),
+                isMainMenuPage = colOf(
+                    row, columns, EveryBlockInExistenceTableSchema.isPartOfMainMenuPage
+                ) == "true"
+            )
+        }
+    }
+}
+
 suspend fun getMenuPages(): Result<List<MenuPageRow>> {
     val columns = listOf(
         EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name,

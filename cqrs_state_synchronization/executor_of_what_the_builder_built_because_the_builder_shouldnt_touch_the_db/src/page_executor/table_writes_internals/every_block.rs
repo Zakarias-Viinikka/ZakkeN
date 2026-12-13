@@ -126,6 +126,17 @@ pub async fn mark_all_blocks_for_page_disabled(page_id: String) -> Result<(), Cq
     .await
 }
 
+pub async fn mark_all_blocks_for_page_enabled(page_id: String) -> Result<(), CqrsErr> {
+    set_column_where(
+        tbl_every_block_in_existence::TABLE_NAME,
+        tbl_every_block_in_existence::ID_OF_PAGE_I_BELONG_TO.name,
+        page_id,
+        tbl_every_block_in_existence::PAGE_IS_DISABLED.name,
+        Col::Text("false".to_string()),
+    )
+    .await
+}
+
 pub async fn insert_block_row(
     is_title: bool,
     my_id_as_given_by_yrs: String,

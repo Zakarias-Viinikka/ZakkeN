@@ -21,6 +21,7 @@ use crate::create_page::{EverythingToInsertForNewPage, create_page as real_creat
 use crate::delete_block::{EverythingForDeleteBlock, delete_block as real_delete_block};
 use crate::disable_page::{EverythingForDisablePage, disable_page as real_disable_page};
 use crate::edit_block::{EverythingForEditBlock, edit_block as real_edit_block};
+use crate::enable_page::{EverythingForEnablePage, enable_page as real_enable_page};
 use crate::move_block::{EverythingForMoveBlock, move_block as real_move_block};
 
 /// Error type Android sees. One string, no inner types. Rust code never
@@ -113,6 +114,14 @@ pub fn disable_page(
 }
 
 #[uniffi::export]
+pub fn enable_page(
+    page_id: String,
+    session_id: String,
+) -> Result<EverythingForEnablePage, BuilderErr> {
+    real_enable_page(page_id, session_id).map_err(Into::into)
+}
+
+#[uniffi::export]
 pub fn build_merge_blob(
     page_id: String,
     snapshot_of_edit: Vec<u8>,
@@ -133,6 +142,11 @@ pub fn build_merge_blob(
 #[uniffi::export]
 pub fn build_merge_disable(page_id: String) -> Result<crate::merge_page::MergePlan, BuilderErr> {
     crate::merge_page::build_merge_disable(page_id).map_err(Into::into)
+}
+
+#[uniffi::export]
+pub fn build_merge_enable(page_id: String) -> Result<crate::merge_page::MergePlan, BuilderErr> {
+    crate::merge_page::build_merge_enable(page_id).map_err(Into::into)
 }
 
 #[uniffi::export]

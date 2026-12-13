@@ -34,4 +34,7 @@ pub enum LoveLetterSketch {
         page_id: String,
         is_main_menu_page: bool,
     },
+    EnablePage {
+        page_id: String,
+    },
 }

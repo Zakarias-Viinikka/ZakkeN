@@ -73,7 +73,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenRecovery = { navController.navigate("recovery_page") },
                                 onOpenDbInspector = { navController.navigate("db_gui") },
                                 onOpenTests = { navController.navigate("test_results") },
-                                onOpenImportExport = { navController.navigate("import_export") }
+                                onOpenImportExport = { navController.navigate("import_export") },
+                                onOpenDisabledPages = { navController.navigate("disabled_pages") }
                             )
                         }
                         composable("recovery_page") {
@@ -82,6 +83,9 @@ class MainActivity : ComponentActivity() {
                         if (BuildConfig.DEBUG) {
                             composable("import_export") {
                                 z.zndroid.MainPages.ImportExportPage(onBack = { navController.popBackStack() })
+                            }
+                            composable("disabled_pages") {
+                                z.zndroid.MainPages.DisabledPagesPage(onBack = { navController.popBackStack() })
                             }
                         }
                         composable("nav_page") {

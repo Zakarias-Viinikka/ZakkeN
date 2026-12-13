@@ -61,5 +61,6 @@ pub fn build_a_love_letter(love_letter: LoveLetterSketch, snapshot_of_edit: Vec<
             is_main_menu_page,
             snapshot_of_edit,
         },
+        LoveLetterSketch::EnablePage { page_id } => LoveLetter::EnablePage { page_id },
     }
 }

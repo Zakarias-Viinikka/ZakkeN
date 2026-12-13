@@ -5,6 +5,7 @@ import rustlib.data_builder_for_operations_that_need_to_be_correct.MergePlan
 import rustlib.data_builder_for_operations_that_need_to_be_correct.ReconcileOp
 import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeBlob
 import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeDisable
+import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeEnable
 import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeNewPage
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -31,6 +32,7 @@ import z.zndroid.executor.deleteEveryBlockRow
 import z.zndroid.executor.insertBlockRow
 import z.zndroid.executor.insertPageRow
 import z.zndroid.executor.markAllBlocksForPageDisabled
+import z.zndroid.executor.markAllBlocksForPageEnabled
 import z.zndroid.executor.setPageIsDisabled
 import z.zndroid.executor.updateBlockContent
 import z.zndroid.executor.updateBlockFrac
@@ -58,7 +60,8 @@ internal suspend fun applyLetter(letter: LoveLetter): ApplyResult {
         is LoveLetter.CreateNewBlockWithId -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.MoveBlock -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.RemoveBlock -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
-        is LoveLetter.DisablePage -> applyDisable(letter.pageId)
+        is LoveLetter.DisablePage -> applyPageDisabledChange(letter.pageId, true)
+        is LoveLetter.EnablePage -> applyPageDisabledChange(letter.pageId, false)
     }
 }
 
@@ -165,19 +168,25 @@ private suspend fun createNewPageLocked(
     }
 }
 
-private suspend fun applyDisable(pageId: String): ApplyResult =
+private suspend fun applyPageDisabledChange(pageId: String, disabled: Boolean): ApplyResult =
     inWriteTx<ApplyResult> {
         if (!syncMayRun()) {
             ApplyResult.Gated
         } else if (!pageExists(pageId)) {
             ApplyResult.UnknownPage(pageId)
         } else {
-            val plan = buildMergeDisable(pageId)
+            val plan = if (disabled) buildMergeDisable(pageId) else buildMergeEnable(pageId)
             executePlan(plan)
             if (OpenPageRegistry.get(pageId) != null) {
-                GlobalPopupManager.showError(
-                    "This page was disabled from another client. You can keep working on it, but it won't appear in the menu anymore."
-                )
+                if (disabled) {
+                    GlobalPopupManager.showError(
+                        "This page was disabled from another client. You can keep working on it, but it won't appear in the menu anymore."
+                    )
+                } else {
+                    GlobalPopupManager.show(
+                        "This page was enabled from another client. It is back in the menu."
+                    )
+                }
             }
             ApplyResult.Applied
         }
@@ -267,6 +276,9 @@ internal suspend fun executePlan(plan: MergePlan) {
     if (plan.setPageDisabled) {
         setPageIsDisabled(plan.pageId, true)
         markAllBlocksForPageDisabled(plan.pageId)
+    } else if (plan.setPageEnabled) {
+        setPageIsDisabled(plan.pageId, false)
+        markAllBlocksForPageEnabled(plan.pageId)
     }
 
     for (op in plan.reconcile) {

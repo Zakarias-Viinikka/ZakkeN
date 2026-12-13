@@ -59,6 +59,7 @@ pub(crate) fn edit_to_love_letter(
                 .to_string(),
         ),
         LoveLetterSketch::DisablePage { .. }
+        | LoveLetterSketch::EnablePage { .. }
         | LoveLetterSketch::CreateNewPage { .. } => Err(format!(
             "unexpected page-level sketch in per-page letter builder: {edit:?}"
         )),

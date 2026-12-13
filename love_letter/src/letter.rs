@@ -40,6 +40,9 @@ pub enum LoveLetter {
         is_main_menu_page: bool,
         snapshot_of_edit: Vec<u8>,
     },
+    EnablePage {
+        page_id: String,
+    },
 }
 
 #[derive(uniffi::Record, Serialize, Deserialize)]

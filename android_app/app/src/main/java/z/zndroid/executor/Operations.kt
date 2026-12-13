@@ -62,6 +62,19 @@ suspend fun disabledPageRequiresThreeDbActions(ctx: EverythingForDisablePage): R
     }
 }
 
+suspend fun enabledPageRequiresThreeDbActions(ctx: EverythingForEnablePage): Result<Unit> {
+    return runCatching {
+        setPageIsDisabled(ctx.pageId, false)
+        markAllBlocksForPageEnabled(ctx.pageId)
+        insertClientLoveLetter(
+            snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
+            loveLetterSketch = ctx.clientLoveLetter.loveLetterSketch,
+            sessionId = ctx.clientLoveLetter.sessionId,
+            targetId = ctx.clientLoveLetter.targetId
+        )
+    }
+}
+
 suspend fun addBlockRequiresThreeDbActions(ctx: EverythingForAddBlock): Result<Unit> {
     return runCatching {
         updatePagesBlob(ctx.pagesUpdate.pageId, ctx.pagesUpdate.yrsBlob)

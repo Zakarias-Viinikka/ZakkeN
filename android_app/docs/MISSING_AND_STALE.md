@@ -159,7 +159,7 @@ Historical record from 2026-11-13. Many entries below were fixed on 2026-11-15 (
 Context from `app/build.gradle.kts`: the release build type has no `signingConfig`, so `assembleRelease` gives an unsigned APK that cannot be installed as is. `isMinifyEnabled` is false and `rules.keep` is the unedited template, so turning R8 on would need keep rules for JNA and the uniffi bindings. `app/proguard-rules.pro` now exists (created empty, with a header comment saying what to add when minify is enabled) so the file reference in `proguardFiles` resolves.
 
 - All dev routes in `MainActivity` (`test_results`, `admin_view/{pageId}`, `db_gui`, `schema_viewer`, `inspect_table/{tableName}`) are behind `BuildConfig.DEBUG`. They are unreachable in release.
-- Every dev-facing button is behind `BuildConfig.DEBUG` in its host composable: the Developer rows (Dev Tools, Recovery, Database Inspector) in `SettingsPage`, and the Admin button in `ViewPage`'s top bar (`NavPage` no longer has per-row Admin or Rename buttons).
+- Every dev-facing button is behind `BuildConfig.DEBUG` in its host composable: the Developer rows (Dev Tools, Recovery, Database Inspector, Import / Export, Disabled Pages) in `SettingsPage`, and the Admin button in `ViewPage`'s top bar (`NavPage` no longer has per-row Admin or Rename buttons).
 - `AdminViewOfPage`, `DbGui`, `InspectTable`, `SchemaGui` and the Tests package still compile into the release APK even though they can't be reached. Moving them to `app/src/debug/` would shrink the release APK; not done because it's a structural change and unreachable code is not a security issue.
 
 ## Dead, placeholder or unfinished

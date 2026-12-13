@@ -147,6 +147,9 @@ class AndroidApp:
             "outbox",
             "create_page",
             "rename_page",
+            "disable_page",
+            "enable_page",
+            "disabled_pages",
             "nav_state",
             "open_page",
             "go_back",
@@ -193,6 +196,20 @@ class AndroidApp:
 
     def rename_page(self, page_id, title):
         self.cmd("rename_page", page_id=page_id, title=title, _timeout=_DEFAULT_STEPS_BUDGET_SECS)
+
+    def disable_page(self, page_id):
+        """Hide a page. Same function the menu row's eye calls."""
+        self.cmd("disable_page", page_id=page_id, _timeout=_DEFAULT_STEPS_BUDGET_SECS)
+
+    def enable_page(self, page_id):
+        """Un-hide a page. Same function the Disabled Pages row's eye calls."""
+        self.cmd("enable_page", page_id=page_id, _timeout=_DEFAULT_STEPS_BUDGET_SECS)
+
+    def disabled_pages(self):
+        """The read behind the Disabled Pages screen, split into the main-menu
+        box and the other box."""
+        data = self.cmd("disabled_pages")
+        return data.get("main_menu") or [], data.get("other") or []
 
     def open_page(self, page_id):
         return self.cmd("open_page", page_id=page_id, _timeout=_DEFAULT_STEPS_BUDGET_SECS)

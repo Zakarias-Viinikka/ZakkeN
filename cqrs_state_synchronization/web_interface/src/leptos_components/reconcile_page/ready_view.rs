@@ -36,6 +36,7 @@ pub fn summary_of_one_love_letter(l: &LoveLetter) -> String {
         LoveLetter::MoveBlock { block_id, .. } => format!("MoveBlock({block_id})"),
         LoveLetter::DisablePage { page_id, .. } => format!("DisablePage({page_id})"),
         LoveLetter::CreateNewPage { page_id, .. } => format!("CreateNewPage({page_id})"),
+        LoveLetter::EnablePage { page_id, .. } => format!("EnablePage({page_id})"),
     }
 }
 

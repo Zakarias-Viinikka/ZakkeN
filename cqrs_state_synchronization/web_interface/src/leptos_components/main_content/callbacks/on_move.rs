@@ -19,6 +19,17 @@ pub fn install(open: OpenPages) -> Callback<MoveEvent> {
         // what makes the order survive a reload; the rows are what keeps the
         // screen agreeing with the drag.
         if ev.from_page_id == ev.to_page_id {
+            let Some(boss) = open.boss_for_page(&ev.to_page_id) else {
+                leptos::logging::error!(
+                    "on_move: no boss for page {}",
+                    ev.to_page_id,
+                );
+                show_popup(format!(
+                    "move block failed: no open page with id {}",
+                    ev.to_page_id
+                ));
+                return;
+            };
             if let Some(page) = open.page_by_id(&ev.to_page_id) {
                 reorder_rows(
                     &page,
@@ -30,7 +41,7 @@ pub fn install(open: OpenPages) -> Callback<MoveEvent> {
             }
             spawn_local(async move {
                 if let Err(e) = crate::db::ui_ops::move_block(
-                    ev.to_page_id,
+                    boss,
                     ev.moved_block_id,
                     ev.above,
                     ev.below,

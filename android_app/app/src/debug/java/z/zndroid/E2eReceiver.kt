@@ -126,6 +126,22 @@ class E2eReceiver : BroadcastReceiver() {
             success(JSONObject())
         }
 
+        // The same two functions the menu's eye and the Disabled Pages eye call,
+        // so a test drives the app's own entry points instead of the tables.
+        "disable_page" -> {
+            ready()
+            val pageId = requireString(args, "page_id")
+            z.zndroid.actions.disablePage(pageId).getOrThrow()
+            success(JSONObject().put("page_id", pageId).put("disabled", true))
+        }
+
+        "enable_page" -> {
+            ready()
+            val pageId = requireString(args, "page_id")
+            z.zndroid.actions.enablePage(pageId).getOrThrow()
+            success(JSONObject().put("page_id", pageId).put("disabled", false))
+        }
+
         "nav_state" -> {
             val reader = E2eNavBridge.navState
                 ?: throw CommandFailure("not_ready", "E2eNavBridge not registered")
@@ -213,6 +229,22 @@ class E2eReceiver : BroadcastReceiver() {
                 )
             }
             success(JSONObject().put("pages", out))
+        }
+
+        // The read behind the Disabled Pages screen, split the way the screen
+        // splits it. Lets a test check the list without driving Compose.
+        "disabled_pages" -> {
+            ready()
+            val rows = z.zndroid.db.reads.getDisabledPages().getOrThrow()
+            val mainMenu = JSONArray()
+            val other = JSONArray()
+            for (row in rows) {
+                val entry = JSONObject()
+                    .put("page_id", row.pageId)
+                    .put("title", row.title)
+                if (row.isMainMenuPage) mainMenu.put(entry) else other.put(entry)
+            }
+            success(JSONObject().put("main_menu", mainMenu).put("other", other))
         }
 
         "blocks" -> {
@@ -398,6 +430,9 @@ class E2eReceiver : BroadcastReceiver() {
             "outbox",
             "create_page",
             "rename_page",
+            "disable_page",
+            "enable_page",
+            "disabled_pages",
             "nav_state",
             "open_page",
             "go_back",

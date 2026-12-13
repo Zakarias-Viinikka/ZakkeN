@@ -161,6 +161,16 @@ internal suspend fun markAllBlocksForPageDisabled(pageId: String) {
     )
 }
 
+internal suspend fun markAllBlocksForPageEnabled(pageId: String) {
+    setColumnWhere(
+        table = EveryBlockInExistenceTableSchema.TABLE_NAME,
+        keyCol = EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name,
+        keyValue = pageId,
+        column = EveryBlockInExistenceTableSchema.pageIsDisabled.name,
+        newValue = Col.Text("false")
+    )
+}
+
 internal suspend fun insertClientLoveLetter(
     snapshotOfEdit: ByteArray,
     loveLetterSketch: ByteArray,
