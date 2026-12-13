@@ -74,3 +74,30 @@
 .select_page_to_go_to a > .title_button {
   flex: 1;
 }
+
+/* ============================================
+   New page button
+   ============================================ */
+
+#menu_new_page_row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+#new_page_button {
+  background: #1c1f26;
+  border: 1px solid #2c303a;
+  border-radius: 6px;
+  color: #5fd0b8;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+#new_page_button:hover {
+  border-color: #5fd0b8;
+  background: #22262f;
+}

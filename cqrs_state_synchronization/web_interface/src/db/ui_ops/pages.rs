@@ -36,11 +36,16 @@ pub async fn create_new_main_menu_page() -> Result<(), CqrsErr> {
     Ok(())
 }
 
-/// A regular (non-main-menu) page with the given title. Returns its page id.
-pub async fn create_new_page(title: String) -> Result<String, CqrsErr> {
+/// A new page with the given title. Returns its page id.
+///
+/// `is_main_menu_page` decides whether the page's title block is marked
+/// `is_part_of_main_menu_page`, which is what `get_all_menu_pages` filters on.
+/// The menu's new-page button passes `true`; a page being created only so a link
+/// can point at it passes `false` and stays out of the menu.
+pub async fn create_new_page(title: String, is_main_menu_page: bool) -> Result<String, CqrsErr> {
     let page_id = batcher_handle::run_exclusive(|| async move {
         let session_id = current_session_id();
-        let everything = create_page(false, session_id.clone())?;
+        let everything = create_page(is_main_menu_page, session_id.clone())?;
         let title_block_id = everything
             .blocks_to_insert
             .title_block
@@ -54,6 +59,9 @@ pub async fn create_new_page(title: String) -> Result<String, CqrsErr> {
         Ok(page_id)
     })
     .await?;
+    // The menu refetches on MENU_TICK. Without this a page created from the menu
+    // is missing from the list until something else bumps it.
+    crate::owner_of_interacting_with_server::MENU_TICK.update(|n| *n = n.wrapping_add(1));
     main_send_unsent_love_letters();
     Ok(page_id)
 }

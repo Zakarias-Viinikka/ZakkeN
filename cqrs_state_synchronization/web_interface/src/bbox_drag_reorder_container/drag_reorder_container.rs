@@ -152,7 +152,7 @@ pub fn DragReorderContainer(
                         let at = last_edit.get_untracked();
                         special_menu_is_open.set(false);
                         leptos::reactive::spawn_local(async move {
-                            match crate::db::ui_ops::create_new_page(title).await {
+                            match crate::db::ui_ops::create_new_page(title, false).await {
                                 Ok(page_id) => main_for_inserting_link_to_existing_page_at_position(
                                     open,
                                     at.block_id,

@@ -14,9 +14,13 @@ use leptos::{logging::log, prelude::*, reactive::spawn_local};
 use leptos_meta::Stylesheet;
 use leptos_router::components::A;
 
+use crate::leptos_components::new_page_popup::NewPagePopup;
+
 #[component]
 pub fn Menu() -> impl IntoView {
     let (local_pages, local_pages_set) = create_local_pages();
+    let new_page_open = RwSignal::new(false);
+    let close_new_page = Callback::new(move |_: ()| new_page_open.set(false));
     view! {
         <Stylesheet href="/css/main_menu.css" />
 
@@ -27,6 +31,15 @@ pub fn Menu() -> impl IntoView {
         <p>"placeholder nav page"</p>
 
         <div id="menu_container">
+            <div id="menu_new_page_row">
+                <button
+                    id="new_page_button"
+                    title="New page"
+                    on:click=move |_| new_page_open.set(true)
+                >
+                    "[+]"
+                </button>
+            </div>
             <For
                 each=move || local_pages.get().into_iter().filter(|p| !p.is_disabled)
                 key=|list_item| (list_item.db_id.clone(), list_item.title.clone())
@@ -48,6 +61,12 @@ pub fn Menu() -> impl IntoView {
                 </div>
             </For>
         </div>
+        {move || {
+            if !new_page_open.get() {
+                return None;
+            }
+            Some(view! { <NewPagePopup on_dismiss=close_new_page /> })
+        }}
     }
 }
 

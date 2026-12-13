@@ -6,6 +6,7 @@ pub mod imp_or_export;
 pub mod main_content;
 pub mod menu;
 pub mod navigation_owner;
+pub mod new_page_popup;
 pub mod reconcile_page;
 pub mod setup_guard;
 pub mod setup_page;
