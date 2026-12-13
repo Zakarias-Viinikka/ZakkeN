@@ -5,7 +5,10 @@ It now says what Android does, which of the open questions were decided and
 how, and which traps the mirror has that web does not.
 
 Checked again 2026-12-05 against the caret audit, the editing lock and the
-failed-merge recovery.
+failed-merge recovery. Updated 2026-12-13 for atomic reads and caret placement,
+`beforeinput` capture of letters and newlines, and the target that outlives
+idle — see `INVENTED_ON_ANDROID.md` and the 2026-12-13 entry in
+`cqrs_state_synchronization/AI_UPDATES_THIS_DOC_EVERY_SESSION.md`.
 
 Read it with
 `docs/typing_corruption.md` and, for the rules written platform-neutrally,
@@ -31,6 +34,12 @@ Two packages under `app/src/main/java/z/zndroid/`, one file per web file:
   `PlaceCaretInBlockOnceItsEditorIsReady.kt`,
   `ReconcileEditorTextWithContentWhenContentChangedFromOutside.kt`,
   `ApplyEditorReportedText.kt`, `ApplyUserPointedAtEditor.kt`.
+
+The Android e2e test for the 2026-12-13 bug is
+`android_e2e/tester/tests/test_010_enter_then_letter.py`: twelve
+`input text d` + `input keyevent 66` injected as one device-side burst, no adb
+round trip between them, nothing naming a block for the letter. Run it with
+`E2E_ALLOW_DEV_SERVER=1 ./local_cargo.sh run -- -k test_010`.
 
 The queue is app-wide, spawned in `MainApplication.onCreate` before the DB is
 initialised and before `Cm.setInputCaptureEnabled(true)`. One executor
@@ -70,12 +79,23 @@ explicit push; it is now redundant with the trigger, and harmless.
 ## Traps the mirror has that web does not
 
 Every `Cm.*` call is asynchronous: it posts to the WebView and returns. Reads
-(`getText`, `getSelection`, `getSnapshot`, `hasFocus`, `completionOpen`) take
-a callback and are nullable with a 2 s timeout, `CM_BRIDGE_READ_TIMEOUT_MS`.
-Writes (`setText`, `setSelection`, `focusKeepCaret`) have no callback and no
-completion signal, so a read-back is the only proof a write landed.
-`setSelection` clamps silently and `focusKeepCaret` no-ops when the editor is
-gone.
+(`getText`, `getSelection`, `getSnapshot`, `getFullSnapshot`, `hasFocus`,
+`completionOpen`) take a callback and are nullable with a 2 s timeout,
+`CM_BRIDGE_READ_TIMEOUT_MS`. Writes (`setText`, `setSelection`,
+`focusKeepCaret`) have no callback and no completion signal, so a read-back is
+the only proof a write landed. `setSelection` clamps silently and
+`focusKeepCaret` no-ops when the editor is gone.
+
+**Several reads are several documents.** Each bridge read is a round trip, so
+reading the cursor in one call and the text in the next lets native input land
+between them and the decision applies one document's cursor to another's text.
+That was the 2026-12-13 Enter bug. `cmBridge.getFullSnapshot` answers anchor,
+head, doc length, range count, completion state and the text from one
+`EditorState` and a key is decided from that alone. `cmBridge.placeCaret` does
+the same for caret placement: the offset is computed inside the page in the
+turn that dispatches the selection, and the resulting selection comes back with
+it, so there is no separate read-back on the critical path. Prefer one call that
+answers everything over two that are each correct alone.
 
 **Never read a null as an empty string.** An editor that did not answer and
 an empty block are different things, and writing the first back as the second
@@ -85,7 +105,15 @@ destroys text.
 kind except a caret placement returns no target, so writing the result back
 unconditionally clears it after each typed character, and the next character
 falls back to the editor its keydown came from — after a split, the block that
-was just split. That was the last typing corruption (2026-12-06).
+was just split. That was the 2026-12-06 typing corruption.
+
+**The target also outlives `QueueWentIdle`** (2026-12-13). A letter captured
+just before a split's caret placement carries the block that was split as its
+physical editor and can reach the queue after the ack, i.e. after idle.
+Clearing the target there sent it back to the block that had just been split,
+which is what produced `dd` bodies. It is replaced by the next pointerdown or
+caret destination, and `resolveTargetBlockId` falls back to the physical editor
+when the target's handle is gone.
 
 **`Cm.hasFocus` had no JS behind it until 2026-12-06.** It answered "no" for
 everything, which made the caret log's `cmHasFocus` meaningless and turned the
@@ -122,9 +150,16 @@ stale: the warning that used to be logged when the app's copy disagreed with
 the editor changed nothing.
 
 **The WebView takes Android focus after CodeMirror's selection is set.**
-`setSelection`, then `focusKeepCaret`, then `requestAndroidFocus`. The other
-order is the 2026-11-25 caret-twitch bug: the WebView's own focus handling runs
-its own caret placement. Waits for a frame use `Choreographer`, not `delay(16)`.
+`placeCaretAtomically`, then `focusKeepCaret`, then `requestAndroidFocus`, then
+`focusKeepCaret` again. The other order is the 2026-11-25 caret-twitch bug: the
+WebView's own focus handling runs its own caret placement. Waits for a frame use
+`Choreographer`, not `delay(16)`.
+
+**A WebView that is asked for Android focus it already has hands DOM focus to
+the page's first focusable element** — the title block — so the next letter
+lands there. `requestAndroidFocus` returns early when `webView.hasFocus()`. The
+WebView is shared by every block, so in the steady state it already has focus
+and this costs nothing. That was half of the 2026-12-13 Enter bug.
 
 ## IME composition
 
@@ -136,6 +171,31 @@ therefore ignores keydowns with no `code` while a composition is open, and
 `typedTextFor` returns null during one — the soft keyboard delivers early
 letters as plain keydowns with `code: ""` before `compositionstart`, and
 without that guard each letter arrives twice.
+
+**Outside a composition, letters are captured too** (2026-12-13). A soft
+keyboard's non-composition path and `adb input text` send no usable keydown, so
+`typedTextFor` left them to the browser and they were inserted natively the
+moment they arrived, racing a split's caret placement. `input_capture.js` now
+listens for `beforeinput` in the capture phase: a non-composing `insertText`
+becomes the ordinary `typed_text` item, with `preventDefault` and
+`stopPropagation` (CodeMirror handles `beforeinput` on its own contenteditable
+and would otherwise insert it a second time). The queue is the only writer of
+typed text outside composition.
+
+Guard on `e.isComposing`, never on the module-level `composing` flag: that flag
+is sticky, a `compositionstart` with no matching `compositionend` leaves it
+true for the rest of a burst, and gating on it left half the letters native.
+
+`insertLineBreak` is prevented the same way. It is the browser's default
+newline for an Enter keydown `onWindowKeydown` skipped because it read the key
+as composing; left native it landed in a block outside the queue, and a newline
+inside a block moves where the next Enter splits, so the letter after it went
+into a block that already held one. Enter's real split comes from the key path,
+so that default was a duplicate.
+
+**Instrumenting the listener changes the result.** A `console.log` per
+`beforeinput` crosses the JS bridge and slows the loop enough to make a timing
+test pass. Count events in JS and dump the counters once per Enter instead.
 
 Dead keys produce no event of either kind. Undo/redo, paste, cut, select-all
 and dragging stay native.

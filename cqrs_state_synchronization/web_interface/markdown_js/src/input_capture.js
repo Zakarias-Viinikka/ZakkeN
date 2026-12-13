@@ -127,12 +127,56 @@ function onWindowPointerdown(e) {
   dispatchInput({ kind: "pointer_down", id });
 }
 
+// Typed characters from a source that sends no usable keydown: `adb input text`
+// (none at all) and a soft keyboard's non-composition path (an empty `code`).
+// `typedTextFor` leaves those to the browser, so they were inserted natively the
+// instant they arrived, racing the queue. A letter that lands while a split's
+// caret placement is still in flight breaks the caret: the placement then puts
+// it back in front of the letter (2026-12-13 device bug). Capturing here makes
+// the queue the only writer of typed text.
+//
+// `e.isComposing` ONLY, never the module-level `composing` flag: that flag is
+// sticky (a compositionstart with no matching end left it true for the rest of
+// the burst, so half the letters logged composing=true), and gating on it would
+// leave those letters native.
+//
+// Composition is never prevented: a real soft keyboard types through it and the
+// editor's own `editor_reported_text` report keeps the app's copy in line.
+// `insertLineBreak` is prevented too, see below.
+function onWindowBeforeinput(e) {
+  if (!enabled) return;
+  if (e.isComposing) return;
+  // The browser's own newline for an Enter keydown that `onWindowKeydown` did
+  // not claim (it skips keydowns it reads as composing). Left native it lands in
+  // the editor outside the queue, and a newline inside a block moves where the
+  // next Enter splits, so the letter after it goes to a block that already holds
+  // one (2026-12-13 device bug: bodies "dd" and "\nd"). Enter's real split comes
+  // from the key path, so this default is a duplicate. Leave it alone while a
+  // composition is in progress: that newline is the IME's, not ours.
+  if (e.inputType === "insertLineBreak") {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  if (e.inputType !== "insertText") return;
+  if (!e.data) return;
+  const id = editorIdFor(e.target);
+  if (!id) return;
+  e.preventDefault();
+  // CodeMirror handles beforeinput on its own contenteditable. Capture runs
+  // first, so without this the event still reaches it and the letter would be
+  // inserted twice — once by CM, once by the executor.
+  e.stopPropagation();
+  dispatchInput({ kind: "typed_text", id, text: e.data });
+}
+
 let attached = false;
 export function attachInputCapture() {
   if (attached) return;
   attached = true;
   window.addEventListener("keydown", onWindowKeydown, true);
   window.addEventListener("pointerdown", onWindowPointerdown, true);
+  window.addEventListener("beforeinput", onWindowBeforeinput, true);
   window.addEventListener("compositionstart", () => { composing = true; }, true);
   window.addEventListener("compositionend", () => { composing = false; }, true);
 }

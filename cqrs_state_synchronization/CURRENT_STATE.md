@@ -349,3 +349,19 @@ drift group. It navigates to the route.
 
 Export itself is server-side (see zakken_server docs). The client side
 of the exchange is not built — the button only opens the page.
+
+## Update - 2026-12-13
+
+Enter followed immediately by a letter corrupted blocks on Android. Two causes, both in the page input queue's relationship to native input.
+
+The queue decided a key from several separate bridge reads, so the cursor and the text it was applied to could describe two different documents. `cmBridge.getFullSnapshot` now returns anchor, head, doc length, range count, completion state and the text from one evaluation, and `applyOneKeyPress` decides from that and nothing else. `cmBridge.placeCaret` computes the offset inside the page in the same JS turn that sets the selection, so a position like "end" cannot be stale by the time it lands, and the resulting selection comes back with it — no separate read-back on the critical path.
+
+Letters never entered the queue at all. A soft keyboard's non-composition path and `adb input text` send no usable keydown, so `typedTextFor` left them to the browser and they were inserted natively, racing the split's caret placement. `input_capture.js` now captures `beforeinput`: a non-composing `insertText` becomes a `typed_text` item (preventDefault + stopPropagation) and the queue is the only writer of typed text. `insertLineBreak` is prevented the same way — the browser's default newline for an Enter keydown the capture skipped landed in a block outside the queue and moved where the next Enter split, which is what produced the `dd` and `\nd` bodies. Composition is never prevented; it still reports through `editor_reported_text`.
+
+`currentTarget` in the executor now survives `QueueWentIdle`. A letter captured just before a split's caret placement carries the old block as its physical editor and can reach the queue after the ack; clearing the target there sent it back to the block that had just been split. A target whose block unmounted falls back to the physical editor.
+
+Split and merge catch-up uses `waitForAppCopyToCatchUpTo`, which returns as soon as the app's copy is longer than the snapshot text — more input landed after the read — and re-decides up to `KEY_DECISION_MAX_ATTEMPTS` rather than waiting out a timeout on a comparison that can never succeed.
+
+Test: `android_e2e/tester/tests/test_010_enter_then_letter.py`, twelve `adb input text d` + Enter in one device-side burst.
+
+Unrelated, same session: the web menu has a `[+]` new-page button with a title popup (`leptos_components/new_page_popup.rs`). Create calls `ui_ops::create_new_page` and navigates to `/MainContent/<page_id>`; a failure shows a popup and leaves the dialog open with the typed title.

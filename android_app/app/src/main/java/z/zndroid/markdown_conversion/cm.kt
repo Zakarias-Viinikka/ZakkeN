@@ -494,6 +494,46 @@ object Cm {
             )
         }
 
+    /**
+     * Everything a key decision needs from ONE evaluation in the page: selection,
+     * document length, range count, completion state and the text. Null when the
+     * editor never answered. Deciding a key from several separate reads lets
+     * native input land between them.
+     */
+    suspend fun getFullSnapshot(id: String): FullSnapshot? =
+        awaitBridgeValue(id, "cmBridge.getFullSnapshot(${jsonQuote(id)})") { raw ->
+            val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
+                ?: return@awaitBridgeValue null
+            FullSnapshot(
+                anchor = arr.optInt(0, 0),
+                head = arr.optInt(1, 0),
+                docLen = arr.optInt(2, 0),
+                ranges = arr.optInt(3, 1),
+                completionOpen = arr.optBoolean(4, false),
+                text = arr.optString(5, ""),
+            )
+        }
+
+    /**
+     * Place the caret in one JS turn, computing the offset from the document as
+     * it is then. [kind] is "start", "end" or "at" ([at] is only read for "at").
+     * Null when the editor never answered.
+     */
+    suspend fun placeCaret(id: String, kind: String, at: Int): CaretPlacement? =
+        awaitBridgeValue(
+            id,
+            "cmBridge.placeCaret(${jsonQuote(id)}, ${jsonQuote(kind)}, $at)",
+        ) { raw ->
+            val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
+                ?: return@awaitBridgeValue null
+            CaretPlacement(
+                pos = arr.optInt(0, 0),
+                anchor = arr.optInt(1, 0),
+                head = arr.optInt(2, 0),
+                docLen = arr.optInt(3, 0),
+            )
+        }
+
     /** Insert [text] at the current selection as if typed: the "changes" event fires. */
     fun insertTextAtSelection(id: String, text: String) {
         withReady(id) { webView ->
@@ -821,6 +861,24 @@ data class MarkerDecorationCounts(
     val badge1: Int,
     val badge2: Int,
     val highlight: Int,
+)
+
+/** What [Cm.getFullSnapshot] returns: one atomic read. UTF-16 offsets. */
+data class FullSnapshot(
+    val anchor: Int,
+    val head: Int,
+    val docLen: Int,
+    val ranges: Int,
+    val completionOpen: Boolean,
+    val text: String,
+)
+
+/** What [Cm.placeCaret] returns: where the caret was put and what CM reports after. */
+data class CaretPlacement(
+    val pos: Int,
+    val anchor: Int,
+    val head: Int,
+    val docLen: Int,
 )
 
 /** What [Cm.getSnapshot] returns. UTF-16 offsets. */

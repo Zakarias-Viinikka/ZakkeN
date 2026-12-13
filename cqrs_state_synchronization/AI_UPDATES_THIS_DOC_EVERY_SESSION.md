@@ -1,3 +1,24 @@
+Sunday, 13 December 2026 (letters and newlines take the page input queue)
+======================================================================
+
+Enter followed immediately by a letter corrupted blocks on Android. Two causes.
+
+**A key was decided from several documents.** `applyOneKeyPress` read the snapshot, then the text, then the completion state in separate bridge calls. On Android each is a round trip, so a letter could land between them and the decision applied one document's cursor to another document's text — the split then happened at 0 in a block that had text. New `cmBridge.getFullSnapshot` returns anchor, head, doc length, range count, completion state and the text from one `EditorState`, and `decide` runs against that alone. New `cmBridge.placeCaret` computes the offset inside the page in the same turn that dispatches the selection, so "end" cannot be computed from text that has since moved, and it answers with the resulting selection — the separate `selection()` / `hasFocus()` read-backs are gone from the critical path (the focus one stays behind `TRACE_PAGE_INPUT`).
+
+**Letters were never in the queue.** `typedTextFor` returns null when a keydown has no `code`, which is every soft-keyboard letter, and `adb input text` produces no keydown at all. Those letters were inserted natively the moment they arrived, while a split's caret placement was still in flight, and the placement then put the caret back in front of them. `input_capture.js` gained a capturing `beforeinput` listener: a non-composing `insertText` becomes the existing `typed_text` item, with `preventDefault` and `stopPropagation` (CodeMirror handles `beforeinput` on its own contenteditable and would otherwise insert it a second time). Guarded on `e.isComposing` only — the module-level `composing` flag is sticky, a `compositionstart` with no matching end leaves it true for the rest of a burst, and gating on it would leave half the letters native.
+
+`insertLineBreak` is prevented the same way. It is the browser's default newline for an Enter keydown `onWindowKeydown` skipped because it read the keydown as composing; left native it landed in a block outside the queue, and a newline inside a block moves where the next Enter splits, so the letter after it went into a block that already held one. Enter's real split comes from the key path, so the default was a duplicate. Composition and `insertCompositionText` are never prevented.
+
+**`currentTarget` outlives idle.** A letter captured just before a split's caret placement carries the old block as its physical editor and can reach the queue after the ack, i.e. after `QueueWentIdle`. Clearing the target there sent the letter back to the block that had just been split. It now survives idle and is replaced by the next pointerdown or caret destination; `resolveTargetBlockId` falls back to the physical editor when the target's handle is gone.
+
+Split and merge catch-up now uses `waitForAppCopyToCatchUpTo`, which returns `AppIsLonger` as soon as the app's copy is longer than the snapshot text instead of waiting out `APP_COPY_CATCH_UP_TIMEOUT_MS` on a comparison that can never succeed, and the key is re-read and re-decided up to `KEY_DECISION_MAX_ATTEMPTS`.
+
+Diagnosis notes worth keeping: a per-event `console.log` in the `beforeinput` listener slowed the loop enough to make the test pass — an instrumented run is not a result. The counters had to be dumped once per Enter instead. `TRACE_PAGE_INPUT` in `MainForApplyingQueuedPageInputInOrder.kt` prints one line per item with `target_before`, `target_after`, `physical` and `resolved`.
+
+Test: `android_e2e/tester/tests/test_010_enter_then_letter.py`. Twelve `adb input text d` + `input keyevent 66` injected as one device-side burst, no adb round trip between them, and nothing in the test names a block for the letter.
+
+Unrelated, same session: the web menu gained a `[+]` new-page button (`leptos_components/new_page_popup.rs`) — a title popup that calls `ui_ops::create_new_page` and navigates to `/MainContent/<page_id>` on success, with the dialog staying open and the title intact on failure.
+
 Friday, 30 October 2026 (naming pass and batcher refactor)
 ======================================================
 

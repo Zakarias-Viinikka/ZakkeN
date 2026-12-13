@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import z.zndroid.complex_state.plexgetEditingLockedUntracked
 import z.zndroid.complex_state.page_input_queue.CaretDestination
+import z.zndroid.complex_state.page_input_queue.EditorHandle.AppCopyCatchUp
 import z.zndroid.complex_state.page_input_queue.ExecutorHandle
 import z.zndroid.complex_state.page_input_queue.ExecutorMessage
 import z.zndroid.complex_state.page_input_queue.ItemOutcome
@@ -26,8 +27,9 @@ import z.zndroid.complex_state.page_input_queue.waitForEditorHandle
  * flight" is what makes the ordering true rather than merely likely.
  *
  * `currentTarget`: the block id the next item applies to. Set when a caret
- * placement completes and when a pointerdown item is applied, cleared on
- * [ExecutorMessage.QueueWentIdle], so a stale target cannot outlive a burst.
+ * placement completes and when a pointerdown item is applied. It survives
+ * [ExecutorMessage.QueueWentIdle] (a letter captured before the placement can
+ * arrive after it); a target whose block has unmounted is ignored.
  *
  * Android difference from web, and the reason this file has more timeouts than
  * web's: every editor call on Android is asynchronous. A read answers through a
@@ -42,6 +44,9 @@ const val FOCUS_VERIFY_MAX_FRAMES: Int = 5
 /** How long a structural intent waits for the app's copy to catch up with the editor. */
 const val APP_COPY_CATCH_UP_TIMEOUT_MS: Long = 1000
 const val RECONCILE_MAX_ATTEMPTS: Int = 5
+
+/** How many times a key is re-read and re-decided because input landed after its snapshot. */
+const val KEY_DECISION_MAX_ATTEMPTS: Int = 3
 const val EDITING_LOCK_MAX_WAIT_MS: Long = 5000
 
 /** Log one line per item. Off by default; flip to true when tracing a burst. */
@@ -95,13 +100,18 @@ suspend fun runExecutor(executorHandle: ExecutorHandle) {
                 currentTarget = applyCaretDestination(message.destination) ?: currentTarget
             }
             is ExecutorMessage.QueueWentIdle -> {
+                // Kept on purpose. A letter captured just before a split's caret
+                // placement carries the OLD block as its physical editor and can
+                // reach the queue after the ack, i.e. after idle. Clearing here sent
+                // it back to the block just split (2026-12-13 device bug). The next
+                // pointerdown or caret destination replaces the target; a target
+                // whose block is gone is ignored by resolveTargetBlockId.
                 if (currentTarget != null) {
                     Log.i(
                         "PageInputExecutor",
-                        "[page input] queue went idle, clearing current target $currentTarget",
+                        "[page input] queue went idle, keeping current target $currentTarget",
                     )
                 }
-                currentTarget = null
             }
         }
     }
@@ -195,6 +205,7 @@ private suspend fun applyOneItem(
             "[page input] seq=${item.seq} kind=${item.kindName()} " +
                 "target_before=$targetAtStart target_after=${result.target} " +
                 "physical=${item.physicalEditorIdOrNull()} " +
+                "resolved=${item.physicalEditorIdOrNull()?.let { resolveTargetBlockId(targetAtStart, it) }} " +
                 "outcome=${result.outcome} ms_since_capture=${nowMs() - started}",
         )
     }
@@ -208,7 +219,11 @@ private suspend fun applyOneItem(
  * block is the bug, not the fallback.
  */
 private fun resolveTargetBlockId(currentTarget: String?, physicalEditorId: String): String? {
-    if (currentTarget != null) return currentTarget
+    if (currentTarget != null &&
+        z.zndroid.complex_state.page_input_queue.getEditorHandle(currentTarget) != null
+    ) {
+        return currentTarget
+    }
     return getEditorHandleByEditorId(physicalEditorId)?.blockId
 }
 
@@ -306,9 +321,11 @@ private suspend fun applyOneKeyPress(
     key: String,
     modifiers: KeyModifiers,
     executorHandle: ExecutorHandle,
+    attempt: Int = 0,
 ): AppliedItem {
     reconcileBeforeInput(handle, "key_press")
-    val snapshot = handle.snapshot()
+    val readAt = nowMs()
+    val snapshot = handle.fullSnapshot()
     if (snapshot == null) {
         Log.e(
             "PageInputExecutor",
@@ -328,20 +345,23 @@ private suspend fun applyOneKeyPress(
 
     // The autocomplete popup keeps its own keys.
     if (key == "Enter" || key == "ArrowUp" || key == "ArrowDown") {
-        if (handle.completionOpen()) {
+        if (snapshot.completionOpen) {
             replay()
             return AppliedItem(null, ItemOutcome.Finished)
         }
     }
 
-    // `decide` wants the text only for Enter on a non-empty non-title block, and
-    // that is the only case worth a bridge read.
-    val textForDecision: String? =
-        if (key == "Enter" && !handle.isTitle && snapshot.docLen != 0) {
-            handle.currentText()
-        } else {
-            null
-        }
+    // The decision is made from `snapshot` alone: its text, cursor and length
+    // came out of one evaluation in the page, so they describe one document.
+    if (key == "Enter") {
+        Log.i(
+            "PageInputExecutor",
+            "enter decision block=${handle.blockId} attempt=$attempt anchor=${snapshot.anchor} " +
+                "head=${snapshot.head} docLen=${snapshot.docLen} " +
+                "textLen=${snapshot.text.length} ranges=${snapshot.ranges} " +
+                "appLen=${handle.appText().length} readMs=${nowMs() - readAt}",
+        )
+    }
 
     val decision = z.zndroid.markdown_conversion.decide(
         key = key,
@@ -350,16 +370,7 @@ private suspend fun applyOneKeyPress(
         docLen = snapshot.docLen,
         ranges = snapshot.ranges,
         isTitle = handle.isTitle,
-        text = {
-            textForDecision ?: run {
-                Log.w(
-                    "PageInputExecutor",
-                    "page input executor: block ${handle.blockId} needed its text for a decision " +
-                        "but the read was not pre-fetched; using the app's copy",
-                )
-                handle.appText()
-            }
-        },
+        text = { snapshot.text },
     )
 
     if (decision == null) {
@@ -395,17 +406,32 @@ private suspend fun applyOneKeyPress(
             if (intent is z.zndroid.markdown_conversion.Intent.Split ||
                 intent is z.zndroid.markdown_conversion.Intent.MergeUp
             ) {
-                val editorText = textForDecision ?: handle.currentText()
-                if (editorText == null) {
-                    Log.e(
-                        "PageInputExecutor",
-                        "err_msg=block ${handle.blockId} never answered with its text before " +
-                            "$intent, so the app's copy was not waited for, " +
-                            "method=applyOneKeyPress, " +
-                            "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
-                    )
-                } else if (!handle.waitForAppCopyToEqual(editorText, APP_COPY_CATCH_UP_TIMEOUT_MS)) {
-                    Log.e(
+                val editorText = snapshot.text
+                when (handle.waitForAppCopyToCatchUpTo(editorText, APP_COPY_CATCH_UP_TIMEOUT_MS)) {
+                    AppCopyCatchUp.Equal -> {}
+                    AppCopyCatchUp.AppIsLonger -> {
+                        // More input landed after this snapshot, so the decision
+                        // was made against a document that has since moved. Read
+                        // again and decide again; nothing has been applied yet.
+                        if (attempt < KEY_DECISION_MAX_ATTEMPTS) {
+                            Log.w(
+                                "PageInputExecutor",
+                                "page input executor: block ${handle.blockId} moved past its " +
+                                    "snapshot before $intent (attempt $attempt); re-deciding",
+                            )
+                            return applyOneKeyPress(
+                                handle, key, modifiers, executorHandle, attempt + 1,
+                            )
+                        }
+                        Log.e(
+                            "PageInputExecutor",
+                            "err_msg=block ${handle.blockId} kept moving past its snapshot for " +
+                                "$KEY_DECISION_MAX_ATTEMPTS attempts before $intent; applying " +
+                                "the last decision, method=applyOneKeyPress, " +
+                                "file=page_input_executor/MainForApplyingQueuedPageInputInOrder.kt",
+                        )
+                    }
+                    AppCopyCatchUp.TimedOut -> Log.e(
                         "PageInputExecutor",
                         "err_msg=block ${handle.blockId} app copy ${handle.appText()} never caught " +
                             "up with editor text $editorText within " +

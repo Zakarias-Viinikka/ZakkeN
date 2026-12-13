@@ -29,6 +29,24 @@ attachInputCapture();
 const editors = new Map();
 const fromRust = Annotation.define();
 
+// Give an editor's view DOM focus. Android focus is EditorHandle's business.
+function takeFocus(id) {
+  const rec = editors.get(id);
+  if (!rec) {
+    console.log(`cmfocus id=${id} no-editor`);
+    return;
+  }
+  rec.view.focus();
+}
+
+// CodeMirror reports "active" | "pending" | null as a string; accept an object
+// with `.state` too, which is what completionOpen below assumes.
+function completionIsActive(state) {
+  const status = completionStatus(state);
+  if (!status) return false;
+  return status === "active" || status.state === "active";
+}
+
 function emit(id, kind, payload) {
   const detail = JSON.stringify({ id, kind, ...payload });
   return window.dispatchEvent(new CustomEvent("cm", { detail, cancelable: true }));
@@ -232,14 +250,12 @@ window.cmBridge = {
     if (!rec) return;
     const pos = edge === "start" ? 0 : rec.view.state.doc.length;
     rec.view.dispatch({ selection: { anchor: pos, head: pos } });
-    rec.view.focus();
+    takeFocus(id);
   },
 
   // Focus the editor without touching the selection (the caret owner sets it first).
   focusKeepCaret(id) {
-    const rec = editors.get(id);
-    if (!rec) return;
-    rec.view.focus();
+    takeFocus(id);
   },
 
   // Whether the editor's view reports focus right now: the document has focus
@@ -305,6 +321,44 @@ window.cmBridge = {
     if (!rec) return [0, 0, 0, 1];
     const sel = rec.view.state.selection;
     return [sel.main.anchor, sel.main.head, rec.view.state.doc.length, sel.ranges.length];
+  },
+
+  // ONE atomic read of everything a key decision needs, from the same
+  // EditorState: [anchor, head, docLen, ranges, completionActive, text].
+  // Reading these in separate bridge calls lets native input (an IME letter, an
+  // `adb input text`) land in between and the decision then mixes two documents.
+  getFullSnapshot(id) {
+    const rec = editors.get(id);
+    if (!rec) return null;
+    const state = rec.view.state;
+    const sel = state.selection;
+    return [
+      sel.main.anchor,
+      sel.main.head,
+      state.doc.length,
+      sel.ranges.length,
+      completionIsActive(state),
+      state.doc.toString(),
+    ];
+  },
+
+  // Put the caret from the document as it is in THIS turn of JS, so a position
+  // like "end" cannot be computed from a text read that later input outdated.
+  // kind: "start" | "end" | "at". Returns [pos, anchor, head, docLen] after the
+  // dispatch, or null when there is no such editor.
+  placeCaret(id, kind, requested) {
+    const rec = editors.get(id);
+    if (!rec) return null;
+    const len = rec.view.state.doc.length;
+    let pos = 0;
+    if (kind === "end") pos = len;
+    else if (kind === "at") pos = Math.max(0, Math.min(Number(requested) || 0, len));
+    rec.view.dispatch({
+      selection: { anchor: pos, head: pos },
+      scrollIntoView: true,
+    });
+    const m = rec.view.state.selection.main;
+    return [pos, m.anchor, m.head, len];
   },
 
   insertTextAtSelection(id, text) {

@@ -26632,12 +26632,29 @@
     if (!id2) return;
     dispatchInput({ kind: "pointer_down", id: id2 });
   }
+  function onWindowBeforeinput(e) {
+    if (!enabled) return;
+    if (e.isComposing) return;
+    if (e.inputType === "insertLineBreak") {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.inputType !== "insertText") return;
+    if (!e.data) return;
+    const id2 = editorIdFor(e.target);
+    if (!id2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dispatchInput({ kind: "typed_text", id: id2, text: e.data });
+  }
   var attached = false;
   function attachInputCapture() {
     if (attached) return;
     attached = true;
     window.addEventListener("keydown", onWindowKeydown, true);
     window.addEventListener("pointerdown", onWindowPointerdown, true);
+    window.addEventListener("beforeinput", onWindowBeforeinput, true);
     window.addEventListener("compositionstart", () => {
       composing = true;
     }, true);
@@ -26660,6 +26677,19 @@
   attachInputCapture();
   var editors = /* @__PURE__ */ new Map();
   var fromRust = Annotation.define();
+  function takeFocus(id2) {
+    const rec = editors.get(id2);
+    if (!rec) {
+      console.log(`cmfocus id=${id2} no-editor`);
+      return;
+    }
+    rec.view.focus();
+  }
+  function completionIsActive(state) {
+    const status = completionStatus(state);
+    if (!status) return false;
+    return status === "active" || status.state === "active";
+  }
   function emit(id2, kind, payload) {
     const detail = JSON.stringify({ id: id2, kind, ...payload });
     return window.dispatchEvent(new CustomEvent("cm", { detail, cancelable: true }));
@@ -26818,13 +26848,11 @@
       if (!rec) return;
       const pos = edge === "start" ? 0 : rec.view.state.doc.length;
       rec.view.dispatch({ selection: { anchor: pos, head: pos } });
-      rec.view.focus();
+      takeFocus(id2);
     },
     // Focus the editor without touching the selection (the caret owner sets it first).
     focusKeepCaret(id2) {
-      const rec = editors.get(id2);
-      if (!rec) return;
-      rec.view.focus();
+      takeFocus(id2);
     },
     // Whether the editor's view reports focus right now: the document has focus
     // and the content DOM is the active element. CodeMirror's own answer, not
@@ -26883,6 +26911,42 @@
       if (!rec) return [0, 0, 0, 1];
       const sel = rec.view.state.selection;
       return [sel.main.anchor, sel.main.head, rec.view.state.doc.length, sel.ranges.length];
+    },
+    // ONE atomic read of everything a key decision needs, from the same
+    // EditorState: [anchor, head, docLen, ranges, completionActive, text].
+    // Reading these in separate bridge calls lets native input (an IME letter, an
+    // `adb input text`) land in between and the decision then mixes two documents.
+    getFullSnapshot(id2) {
+      const rec = editors.get(id2);
+      if (!rec) return null;
+      const state = rec.view.state;
+      const sel = state.selection;
+      return [
+        sel.main.anchor,
+        sel.main.head,
+        state.doc.length,
+        sel.ranges.length,
+        completionIsActive(state),
+        state.doc.toString()
+      ];
+    },
+    // Put the caret from the document as it is in THIS turn of JS, so a position
+    // like "end" cannot be computed from a text read that later input outdated.
+    // kind: "start" | "end" | "at". Returns [pos, anchor, head, docLen] after the
+    // dispatch, or null when there is no such editor.
+    placeCaret(id2, kind, requested) {
+      const rec = editors.get(id2);
+      if (!rec) return null;
+      const len = rec.view.state.doc.length;
+      let pos = 0;
+      if (kind === "end") pos = len;
+      else if (kind === "at") pos = Math.max(0, Math.min(Number(requested) || 0, len));
+      rec.view.dispatch({
+        selection: { anchor: pos, head: pos },
+        scrollIntoView: true
+      });
+      const m = rec.view.state.selection.main;
+      return [pos, m.anchor, m.head, len];
     },
     insertTextAtSelection(id2, text) {
       const rec = editors.get(id2);

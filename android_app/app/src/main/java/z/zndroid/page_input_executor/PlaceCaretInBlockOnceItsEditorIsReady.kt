@@ -14,18 +14,23 @@ import z.zndroid.markdown_conversion.Cm
  * cqrs_state_synchronization/web_interface/src/page_input_executor/place_caret_in_block_once_its_editor_is_ready.rs.
  *
  * Waits for the block's `EditorHandle` with [EDITOR_READY_TIMEOUT_MS] — a timeout
- * is a failure and the caller drops the queue. Reconciles first, then computes
- * the offset, sets the selection, moves Android focus to the block's WebView, and
- * verifies the placement landed.
+ * is a failure and the caller drops the queue. Reconciles first, then places the
+ * caret, moves Android focus to the block's WebView, and reports where it landed.
  *
  * Offsets are UTF-16. `At(n)` is clamped to the text length, with a log when it
  * had to be.
  *
- * Android differences from web, both load-bearing:
- *  - `Cm.setSelection` and `Cm.focusKeepCaret` take no callback. They do not need
- *    one: every call into one WebView goes through the same post queue, so any
- *    later read or write is ordered after them. The single read-back below is a
- *    diagnostic, not a completion signal, and nothing waits for focus.
+ * Android differences from web, all load-bearing:
+ *  - The offset is computed INSIDE the page, in the same JS turn that sets the
+ *    selection (`cmBridge.placeCaret`). Reading the text here and setting the
+ *    selection later left a window in which a native letter landed and the
+ *    selection was then forced back to an offset computed from older text. The
+ *    one call also answers with the selection that resulted, so there is no
+ *    separate read-back on the critical path.
+ *  - `Cm.focusKeepCaret` takes no callback. It does not need one: every call into
+ *    one WebView goes through the same post queue, so any later read or write is
+ *    ordered after it. The focus read-back is a diagnostic behind
+ *    [TRACE_PAGE_INPUT], not a completion signal, and nothing waits for focus.
  *  - The block is its own WebView. Placing CodeMirror's selection does not move
  *    Android focus, so the IME keeps typing into the old block. The WebView has to
  *    take Android focus too, and that has to happen AFTER the selection is set,
@@ -79,38 +84,28 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
         else -> {}
     }
 
-    val text = handle.currentText()
-    if (text == null) {
+    // Selection first, Android focus second. The WebView gaining focus runs its
+    // own caret placement; arriving after CM's selection is set, it finds the
+    // editor already focused and leaves the caret alone.
+    val placement = handle.placeCaretAtomically(place)
+    if (placement == null) {
         Log.e(
             "PageInputExecutor",
-            "err_msg=block $blockId never answered with its text before a caret placement, " +
+            "err_msg=block $blockId never answered a caret placement, " +
                 "method=placeCaretInBlockOnceItsEditorIsReady, " +
                 "file=page_input_executor/PlaceCaretInBlockOnceItsEditorIsReady.kt",
         )
         return PlaceCaretResult.TargetEditorNeverBecameReady
     }
-
-    val length = text.length
-    val pos = when (place) {
-        is CaretPlace.Start -> 0
-        is CaretPlace.End -> length
-        is CaretPlace.At -> {
-            val clamped = place.utf16Pos.coerceIn(0, length)
-            if (clamped != place.utf16Pos) {
-                Log.w(
-                    "PageInputExecutor",
-                    "page input executor: caret offset ${place.utf16Pos} is beyond block " +
-                        "$blockId (len $length); clamped",
-                )
-            }
-            clamped
-        }
+    val pos = placement.pos
+    if (place is CaretPlace.At && place.utf16Pos != pos) {
+        Log.w(
+            "PageInputExecutor",
+            "page input executor: caret offset ${place.utf16Pos} is beyond block " +
+                "$blockId (len ${placement.docLen}); clamped to $pos",
+        )
     }
 
-    // Selection first, Android focus second. The WebView gaining focus runs its
-    // own caret placement; arriving after CM's selection is set, it finds the
-    // editor already focused and leaves the caret alone.
-    handle.setSelection(pos, pos)
     // A caret request is the user asking for the caret, so it names the block the
     // keyboard receives for. Two things ask: a tap (already turned on by the
     // pointerdown item) and a structural action — a split, a merge, arrow nav,
@@ -121,6 +116,10 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
     ReceivingInput.turnOn(blockId)
     handle.focusKeepCaret()
     handle.requestAndroidFocus()
+    // A WebView that had to take Android focus moves DOM focus to the page's
+    // first focusable element. This call goes through the same post queue as the
+    // request above, so it runs after it and puts focus back where the caret is.
+    handle.focusKeepCaret()
     // The scroll lives here, not on the block's focus event. A tap focuses a
     // block too, and scrolling on every focus made each tap jump the page once
     // the keyboard shrank the viewport (2026-12-12). Caret placement is what
@@ -128,23 +127,24 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
     // block into view.
     Cm.scrollBlockIntoView(blockId)
 
-    // One diagnostic read, nothing waits on it. It separates the two things the
-    // old five-frame focus wait conflated: whether the selection landed in
-    // CodeMirror's state (what typing needs), and whether the document reports
-    // focus (which also depends on the OS window holding focus).
-    val selection = handle.selection()
-    val focused = handle.hasFocus()
-    val landed = selection != null && selection.first == pos && selection.second == pos
+    val landed = placement.anchor == pos && placement.head == pos
     Log.i(
         "PageInputExecutor",
-        "caret placement block=$blockId pos=$pos selection=$selection landed=$landed " +
-            "cmHasFocus=$focused",
+        "caret placement block=$blockId pos=$pos docLen=${placement.docLen} " +
+            "selection=(${placement.anchor}, ${placement.head}) landed=$landed",
     )
     if (!landed) {
         Log.w(
             "PageInputExecutor",
             "page input executor: caret placement in block $blockId read back as " +
-                "$selection, expected ($pos, $pos)",
+                "(${placement.anchor}, ${placement.head}), expected ($pos, $pos)",
+        )
+    }
+    // The focus read-back costs a bridge round trip, so it only runs when tracing.
+    if (TRACE_PAGE_INPUT) {
+        Log.i(
+            "PageInputExecutor",
+            "caret placement block=$blockId cmHasFocus=${handle.hasFocus()}",
         )
     }
 

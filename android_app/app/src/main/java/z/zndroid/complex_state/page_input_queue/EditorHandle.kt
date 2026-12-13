@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import z.zndroid.editor.BlockRow
 import z.zndroid.markdown_conversion.Cm
+import z.zndroid.markdown_conversion.CaretPlacement
+import z.zndroid.markdown_conversion.FullSnapshot
 import z.zndroid.markdown_conversion.Snapshot
 
 /**
@@ -77,6 +79,26 @@ class EditorHandle(
      */
     suspend fun snapshot(): Snapshot? = Cm.getSnapshot(editorId)
 
+    /**
+     * Selection, doc length, ranges, completion state AND text in one bridge call.
+     * A key decision is made from this and nothing else, so the cursor and the
+     * text it is applied to come from the same document.
+     */
+    suspend fun fullSnapshot(): FullSnapshot? = Cm.getFullSnapshot(editorId)
+
+    /**
+     * Put the caret at [place], computed inside the page from the document as it
+     * is at that moment. Null when the editor never answered.
+     */
+    suspend fun placeCaretAtomically(place: CaretPlace): CaretPlacement? {
+        val (kind, at) = when (place) {
+            is CaretPlace.Start -> "start" to 0
+            is CaretPlace.End -> "end" to 0
+            is CaretPlace.At -> "at" to place.utf16Pos
+        }
+        return Cm.placeCaret(editorId, kind, at)
+    }
+
     /** Current editor text, straight from CodeMirror. Null when it never answered. */
     suspend fun currentText(): String? = Cm.getText(editorId)
 
@@ -116,6 +138,13 @@ class EditorHandle(
      */
     fun requestAndroidFocus() {
         webView.post {
+            // Asking a WebView that already has Android focus for it again hands
+            // DOM focus to the page's first focusable element, which is the title
+            // block, and the next letter lands there instead of in the block the
+            // caret was just placed in (2026-12-13 device bug). The WebView is
+            // shared by every block, so in the steady state it already has focus
+            // and this does nothing.
+            if (webView.hasFocus()) return@post
             webView.requestFocus()
             webView.requestFocusFromTouch()
         }
@@ -148,6 +177,36 @@ class EditorHandle(
             snapshotFlow { appText() }.first { it == text }
             true
         } ?: false
+
+    /** What [waitForAppCopyToCatchUpTo] found. */
+    enum class AppCopyCatchUp {
+        /** The app's copy equals the text. */
+        Equal,
+
+        /** The app's copy is longer than the text: the editor moved past it. Re-read. */
+        AppIsLonger,
+
+        /** Neither within the timeout. */
+        TimedOut,
+    }
+
+    /**
+     * Like [waitForAppCopyToEqual], but returns as soon as the app's copy is
+     * LONGER than [text]: that means more input landed after [text] was read, the
+     * copy will never equal it, and waiting out the timeout would only widen the
+     * window for the next letter.
+     */
+    suspend fun waitForAppCopyToCatchUpTo(text: String, timeoutMs: Long): AppCopyCatchUp =
+        withTimeoutOrNull(timeoutMs) {
+            snapshotFlow {
+                val app = appText()
+                when {
+                    app == text -> AppCopyCatchUp.Equal
+                    app.length > text.length -> AppCopyCatchUp.AppIsLonger
+                    else -> null
+                }
+            }.first { it != null }
+        } ?: AppCopyCatchUp.TimedOut
 
     suspend fun completionOpen(): Boolean = Cm.completionOpen(editorId)
 

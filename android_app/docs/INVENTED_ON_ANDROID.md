@@ -462,6 +462,8 @@ To verify: web's `test_009` used to fail with `pageerror: cmBridge.hasFocus is n
 
 ## 2026-12-06 Executor trace and the focus_block diagnostic
 
-Android: `TRACE_PAGE_INPUT` (default off) logs one line per applied item carrying `target_before`, `target_after`, `physical` and `ms_since_capture`. The cleared-target bug above was found by reading `target_before` against `target_after`. `QueueWentIdle` logs the target it clears. `focus_block` logs once on failure with `viewFocused`, `cmFocused` and `windowHasFocus`, so the three things that gate conflates can be told apart.
+Android: `TRACE_PAGE_INPUT` (default off) logs one line per applied item carrying `target_before`, `target_after`, `physical`, `resolved` and `ms_since_capture`. The cleared-target bug above was found by reading `target_before` against `target_after`. `QueueWentIdle` logs the target it keeps; it survives idle as of 2026-12-13. `focus_block` logs once on failure with `viewFocused`, `cmFocused` and `windowHasFocus`, so the three things that gate conflates can be told apart.
+
+Reading a `target_before` that disagrees with `resolved` is the signature of the target rule picking the wrong block: `resolved` is the block the item was actually applied to. That is what named the 2026-12-13 `dd` bug.
 
 Reference location: `page_input_executor/MainForApplyingQueuedPageInputInOrder.kt`, `app/src/debug/java/z/zndroid/E2eActionRunner.kt`.
