@@ -5,8 +5,8 @@ from playwright.sync_api import expect
 
 from support.client_db import read_client_state, read_titles
 from support.db import wait_until_server_has_pages
+from support.fresh_world import SEED_TITLES, wait_until_titles
 from support.popup import assert_no_error_popups, clear_popup_log, popup
-from support.seconds import seconds
 from support.setup_page import bring_up_registered
 from support.test_events import insert_three_pages, reset_everything, wipe_server
 
@@ -53,7 +53,7 @@ def test_two_clients_after_wipe(two_browser_stage, pause):
     both(two_browser_stage, "6/7 brave inserts 3 pages - edge should receive them")
     insert_three_pages(brave)
     wait_until_server_has_pages(3)
-    pause(2)
+    wait_until_titles(edge, SEED_TITLES)
 
     titles = read_titles(edge)
     print("EDGE titles:", titles)
@@ -76,9 +76,9 @@ def test_two_clients_after_wipe(two_browser_stage, pause):
     target.click()
     from support.timeouts import ms
     expect(edge).to_have_url(re.compile(r"/MainContent/"), timeout=ms())
-    from support.timeouts import ms
-    edge.wait_for_selector("div.ps-content", timeout=ms())
-    pause(2)
+    expect(edge.locator("div.ps-content")).to_have_count(
+        HARDCODED_TITLE_BLOCK_COUNT, timeout=ms()
+    )
 
     popup(edge, f"counting blocks in {HARDCODED_TITLE}")
     pause(1)

@@ -21,8 +21,7 @@ If `playwright install chromium` fails on missing system libraries:
 Run one test with `./local_cargo.sh run -- -k test_010`; the orchestrator
 forwards its argv to pytest.
 
-Headed by default; `HEADLESS=1` runs without windows. Headed is what the
-editor tests assume, and headless has a known flake on the setup button
-(`support/setup_page.py`).
+Headed by default; `HEADLESS=1` runs without windows. Both modes pass the
+whole suite.
 
 Do NOT `source .venv/bin/activate` when running. `local_cargo.sh` and `run_tests.sh` prepend `.venv/bin` to PATH directly. Activating a copied venv points Python at the *original* venv (the activate script stores the old path), which causes headed tests to flake with `TargetClosedError` while headless passes. The activate step above is only for the one-time pip install.

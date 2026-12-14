@@ -446,9 +446,8 @@ multiplier.
 
 ### Known issues (not fixed)
 
-- Headless mode flakes on `finish_setup_button` in
-  `support/setup_page.py`. Headed mode works. Not diagnosed. Probably
-  layout-stability related. Use headed mode until it's fixed.
+- ~~Headless mode flakes on `finish_setup_button`~~ Fixed. See the
+  2026-12-14 update below.
 - `test_004` still fails on the audit bugs (get_diff losing text,
   yrs panicking on non-ASCII). Those are the bugs, not the harness.
 
@@ -572,3 +571,21 @@ block has a `data-markdown-editor-id` but no mounted `.cm-editor`, and
 `report_js_errors_on_failure` now fails on a clean exit as well as on an
 `AssertionError`. A wasm panic after the last assertion used to be
 invisible.
+
+## Update - 2026-12-14 (headless fixed)
+
+`HEADLESS=1 ./local_cargo.sh run` passed all 28 tests; headed still passes.
+
+There was no headless-only bug. The one failure was
+`test_003_two_clients/test_two_clients_after_wipe.py`, which used `pause(2)`
+as a synchronisation point between Brave's `insert_three_pages` and Edge
+reading its titles. `pause` is a no-op when `HEADLESS=1`, so headless read
+the titles before the letters had landed and headed got lucky by waiting.
+
+The fix: `wait_until_titles(edge, SEED_TITLES)` there, and an
+`expect(...).to_have_count(6)` for the block count instead of a sleep then a
+one-shot `.count()`. Both retry on the real condition.
+
+`setup_page.py` still waits on `document.fonts.ready` before clicking the
+setup button. That comment blames the font swap; the font wait was never
+the cause of the headless flake, but it is harmless and was left alone.
