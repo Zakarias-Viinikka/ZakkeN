@@ -1,6 +1,8 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use super::on_move_group::remove_emptied_group_on_from_page;
+
 use crate::bbox_drag_reorder_container::MoveEvent;
 use crate::complex_state::BlockRow;
 use crate::db::cached_ids::current_session_id;
@@ -39,6 +41,7 @@ pub fn install(open: OpenPages) -> Callback<MoveEvent> {
                     &ev.to_page_id,
                 );
             }
+            remove_emptied_group_on_from_page(open, &ev, current_session_id());
             spawn_local(async move {
                 if let Err(e) = crate::db::ui_ops::move_block(
                     boss,
@@ -90,6 +93,7 @@ pub fn install(open: OpenPages) -> Callback<MoveEvent> {
             ev.below.as_deref(),
             &ev.to_page_id,
         );
+        remove_emptied_group_on_from_page(open, &ev, current_session_id());
 
         spawn_local(async move {
             if let Err(e) = crate::db::ui_ops::move_block_to_another_page(

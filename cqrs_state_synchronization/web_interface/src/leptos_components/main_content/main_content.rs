@@ -29,6 +29,7 @@ pub fn MainContent() -> impl IntoView {
     let blocks_for_ui = Signal::derive(move || open.page1.blocks.get());
 
     let on_move = callbacks::on_move::install(open);
+    let on_move_group = callbacks::on_move_group::install(open);
     let on_block_input = callbacks::on_block_input::install(open);
     let on_delete_request = callbacks::on_delete_request::install(open);
     let on_merge_with_above = callbacks::on_merge_with_above::install(open);
@@ -57,6 +58,7 @@ pub fn MainContent() -> impl IntoView {
                 pages=pages_for_ui
                 blocks=blocks_for_ui
                 on_move=on_move
+                on_move_group=on_move_group
                 on_block_input=on_block_input
                 on_delete_request=on_delete_request
                 on_merge_with_above=on_merge_with_above

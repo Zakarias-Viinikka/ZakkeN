@@ -44,6 +44,7 @@ pub fn install(open: OpenPages) -> Callback<(String, String, String)> {
             boss,
             new_block_id.clone(),
             after.clone(),
+            String::new(),
             my_yrs_lib::yrs_wrapper::PositionToInsert::Between {
                 block_id_of_above: Some(block_id.clone()),
                 block_id_of_below,
@@ -82,6 +83,7 @@ fn insert_row_after(
                     page_id,
                     content: after,
                     is_title: false,
+                    meta: String::new(),
                 },
             );
         }

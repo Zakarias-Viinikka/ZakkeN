@@ -10,5 +10,8 @@ pub fn get_target_page_id_from_letter(letter: &LoveLetter) -> String {
         LoveLetter::DisablePage { page_id, .. } => page_id.clone(),
         LoveLetter::CreateNewPage { page_id, .. } => page_id.clone(),
         LoveLetter::EnablePage { page_id, .. } => page_id.clone(),
+        LoveLetter::CreateGroup { target_page_id, .. } => target_page_id.clone(),
+        LoveLetter::RemoveGroup { target_page_id, .. } => target_page_id.clone(),
+        LoveLetter::MoveGroup { target_page_id, .. } => target_page_id.clone(),
     }
 }

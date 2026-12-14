@@ -37,4 +37,20 @@ pub enum LoveLetterSketch {
     EnablePage {
         page_id: String,
     },
+    CreateGroup {
+        group_start_block_id: String,
+        group_end_block_id: String,
+        target_page_id: String,
+    },
+    RemoveGroup {
+        group_start_block_id: String,
+        group_end_block_id: String,
+        target_page_id: String,
+    },
+    /// A whole group (start, children, end) moved to a new place on its own
+    /// page, in the order given in `block_ids`.
+    MoveGroup {
+        block_ids: Vec<String>,
+        target_page_id: String,
+    },
 }

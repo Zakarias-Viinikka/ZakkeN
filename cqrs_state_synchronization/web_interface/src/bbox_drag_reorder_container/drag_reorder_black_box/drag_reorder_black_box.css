@@ -65,6 +65,51 @@
     pointer-events: none;
 }
 
+.ps-box.ps-box-hidden {
+    display: none;
+}
+
+.ps-box.ps-box-in-group {
+    border-left: 2px solid rgba(138, 180, 255, 0.28);
+    border-radius: 0 6px 6px 0;
+}
+
+.ps-box.ps-box-group-row {
+    padding-left: 0;
+}
+
+.ps-group-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.ps-group-toggle {
+    background: rgba(138, 180, 255, 0.12);
+    border: 1px solid rgba(138, 180, 255, 0.35);
+    border-radius: 5px;
+    color: #9fb6d9;
+    font-size: 0.65rem;
+    letter-spacing: 0.04em;
+    padding: 0.05rem 0.4rem;
+    margin-top: 0.35rem;
+    cursor: pointer;
+    user-select: none;
+    flex-shrink: 0;
+}
+
+.ps-group-toggle:hover {
+    background: rgba(138, 180, 255, 0.22);
+    color: #e4e9f2;
+}
+
+.ps-group-end {
+    height: 0.5rem;
+    width: 100%;
+}
+
 .ps-box.ps-dragging {
     z-index: 50;
     background: #2b3648;

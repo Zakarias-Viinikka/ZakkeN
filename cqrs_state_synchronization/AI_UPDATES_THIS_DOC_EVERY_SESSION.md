@@ -1,3 +1,55 @@
+Tuesday, 14 December 2026 (groups feature, web client)
+======================================================
+
+Groups are in on web: a group is two rows in the flat frac-ordered list,
+a `group_start` and a `group_end` sharing a `group_id`, with the children
+between them. No nesting. The row role lives in the row's meta JSON:
+start is `{"group_role":"start","group_id":"<id>","hide_group":false}`,
+end is `{"group_role":"end","group_id":"<id>"}`. Everything else is a
+plain text row. The planning docs that got it there are archived at
+`zakken_spikes/old_stuff/groups_feature_2026-12-14_*.md`.
+
+Storage (schema version 4): `every_block_in_existence` gained a NOT NULL
+TEXT `meta` column (added by `web_migrations/schemas/version4.rs` via
+`add_column`, default `''`). Meta travels builder -> executor -> mirror
+-> `BlockRow.meta`. `FinalBlock`, `ExistingBlock`, `ReconcileOp::Insert`
+gained `meta`, and `ReconcileOp::UpdateMeta` is new.
+
+Love letters: three new variants appended at the END of both enums —
+`CreateGroup`, `RemoveGroup`, `MoveGroup`. A group is created and removed
+in one letter carrying both ids, so an unbalanced group cannot happen.
+`MoveGroup` carries the whole group's block ids in page order. Server
+applies them as plain snapshot merges.
+
+Builder/executor: new `create_group`, `remove_group`, `move_group`,
+`edit_block_meta` and matching executor ops. `EveryBlockInExistenceInsertCtx`
+gained `meta`. `new_every_block_in_existence_row` takes a trailing
+`meta: String`.
+
+Web: `group_structure.rs` is the pure module (parser, spans, caret
+eligibility, range-touch check, emptied check, unit tests).
+`callbacks/on_navigate.rs` skips group ends and collapsed children;
+`on_merge_with_above.rs` and `on_delete_request.rs` merge across edges
+into the nearest text row (group_start included), backspace on a
+group_start does nothing, delete refuses on marker rows. `on_move_group.rs`
+drives a whole-group drag (same page: `ui_ops::move_group` = one letter;
+cross page: `ui_ops::move_group_to_another_page`). Emptied groups are
+removed after delete/merge/drag-out on the acting device only.
+`main_for_group_actions.rs`: group from marker selection (refuses when
+the range touches an existing group, ignores the title), delete group
+from the special menu keyword ("delete group"), toggle hide via meta edit.
+The drag box (`sync.rs`) gained hidden/in-group/group-row flags, indents
+children, hides collapsed children, and makes group ends non-draggable;
+a group drags by its header.
+
+Shell environment note: the tests fail against stale wasm if
+`RUSTFLAGS=-C link-arg=-fuse-ld=mold` is exported — wasm link rejects it
+and trunk's rebuild dies. Run with `RUSTFLAGS= HEADLESS=1 ./local_cargo.sh run`.
+
+Android: bindings for love_letter, client_table_blueprints and
+data_builder need regenerating; ApplyLetter.kt's `when` needs the new
+variants; Android schema needs version 4. Handed off.
+
 Sunday, 13 December 2026 (letters and newlines take the page input queue)
 ======================================================================
 

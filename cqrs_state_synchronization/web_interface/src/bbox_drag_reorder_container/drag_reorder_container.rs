@@ -1,4 +1,9 @@
-use super::drag_reorder_black_box::{BlockRenderInput, DragReorderBlackBox, MoveEvent, PageInput};
+use super::drag_reorder_black_box::{
+    BlockRenderInput, DragReorderBlackBox, MoveEvent, MoveGroupEvent, PageInput,
+};
+use super::main_for_group_actions::{
+    main_for_deleting_the_group_at_caret, main_for_grouping_the_marker_selection,
+};
 use super::main_for_inserting_link_to_existing_page::main_for_inserting_link_to_existing_page_at_position;
 use super::main_for_marker_actions::{
     main_for_copying_selection, main_for_cutting_selection, main_for_deleting_selection,
@@ -20,6 +25,7 @@ pub fn DragReorderContainer(
     #[prop(into)] pages: Signal<Vec<PageInput>>,
     #[prop(into)] blocks: Signal<Vec<BlockRow>>,
     on_move: Callback<MoveEvent>,
+    on_move_group: Callback<MoveGroupEvent>,
     on_block_input: Callback<BlockInputEvent>,
     on_delete_request: Callback<String>,
     on_merge_with_above: Callback<(String, String)>,
@@ -84,27 +90,17 @@ pub fn DragReorderContainer(
         has_marker2: Signal::derive(move || marker2.get().is_some()),
         has_selection: Signal::derive(move || marker_state.has_selection()),
         place_marker1: Callback::new(move |_: ()| {
-            let at = last_edit.get_untracked();
-            if at.block_id.is_empty() {
-                show_popup("Click into a block first, then place the marker.");
+            let Some((block_id, position)) = marker_target(&last_edit, &blocks) else {
                 return;
-            }
-            let block_id = at.block_id;
-            let position = at.position_last_selected;
-
+            };
             marker1.set(Some(TextMarker { block_id: block_id.clone(), position }));
             special_menu_is_open.set(false);
             focus::at_pos(block_id, position);
         }),
         place_marker2: Callback::new(move |_: ()| {
-            let at = last_edit.get_untracked();
-            if at.block_id.is_empty() {
-                show_popup("Click into a block first, then place the marker.");
+            let Some((block_id, position)) = marker_target(&last_edit, &blocks) else {
                 return;
-            }
-            let block_id = at.block_id;
-            let position = at.position_last_selected;
-
+            };
             marker2.set(Some(TextMarker { block_id: block_id.clone(), position }));
             special_menu_is_open.set(false);
             focus::at_pos(block_id, position);
@@ -122,6 +118,10 @@ pub fn DragReorderContainer(
         delete_selection: Callback::new(move |_: ()| {
             main_for_deleting_selection(open, marker_state);
         }),
+        group_selection: Callback::new(move |_: ()| {
+            main_for_grouping_the_marker_selection(open, marker_state);
+            special_menu_is_open.set(false);
+        }),
     };
 
     view! {
@@ -129,6 +129,7 @@ pub fn DragReorderContainer(
             pages=pages
             blocks=blocks
             on_move=on_move
+            on_move_group=on_move_group
             render_block=render_block
         />
         {move || {
@@ -136,6 +137,11 @@ pub fn DragReorderContainer(
             special_menu_is_open.get().then(|| view! {
                 <SpecialMenu
                     marker_menu=mm
+                    delete_group_at_caret=Callback::new(move |_: ()| {
+                        let at = last_edit.get_untracked();
+                        special_menu_is_open.set(false);
+                        main_for_deleting_the_group_at_caret(open, at);
+                    })
                     cb_finish_linking_to_existing_page=move |picked: TitleMatch| {
                         let at = last_edit.get_untracked();
                         special_menu_is_open.set(false);
@@ -167,6 +173,30 @@ pub fn DragReorderContainer(
             })
         }}
     }
+}
+
+/// Where a marker may go: the caret's block, unless that block is a group
+/// title (markers skip group_start text).
+fn marker_target(
+    last_edit: &RwSignal<LastEditInfo>,
+    blocks: &Signal<Vec<BlockRow>>,
+) -> Option<(String, usize)> {
+    let at = last_edit.get_untracked();
+    if at.block_id.is_empty() {
+        show_popup("Click into a block first, then place the marker.");
+        return None;
+    }
+    let rows = blocks.get_untracked();
+    if let Some(row) = rows.iter().find(|b| b.block_id == at.block_id) {
+        if matches!(
+            crate::group_structure::kind_of(row),
+            crate::group_structure::RowKind::GroupStart { .. }
+        ) {
+            show_popup("A marker cannot be placed in a group title.");
+            return None;
+        }
+    }
+    Some((at.block_id, at.position_last_selected))
 }
 
 /// ctrl + e opens the special menu, pressing it again closes it and puts the caret back.

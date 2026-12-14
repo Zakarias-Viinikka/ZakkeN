@@ -48,6 +48,24 @@ pub fn apply_letter(liver: &LiveForever, letter: LoveLetter) -> Result<(), DbErr
             ..
         } => merge_into_page_blob(liver, target_page_id, snapshot_of_edit),
 
+        LoveLetter::CreateGroup {
+            target_page_id,
+            snapshot_of_edit,
+            ..
+        } => merge_into_page_blob(liver, target_page_id, snapshot_of_edit),
+
+        LoveLetter::RemoveGroup {
+            target_page_id,
+            snapshot_of_edit,
+            ..
+        } => merge_into_page_blob(liver, target_page_id, snapshot_of_edit),
+
+        LoveLetter::MoveGroup {
+            target_page_id,
+            snapshot_of_edit,
+            ..
+        } => merge_into_page_blob(liver, target_page_id, snapshot_of_edit),
+
         LoveLetter::DisablePage { page_id } => disable_page(liver, page_id),
 
         LoveLetter::EnablePage { page_id } => enable_page(liver, page_id),

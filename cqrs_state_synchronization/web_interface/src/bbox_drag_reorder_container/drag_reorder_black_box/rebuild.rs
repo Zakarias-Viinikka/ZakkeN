@@ -1,4 +1,6 @@
-use super::layout::{BLOCK_W, Block, PAGE_TOP, PAGE_W, UNMEASURED_HEIGHT, page_x, stage_height};
+use super::layout::{
+    BLOCK_W, Block, HIDDEN_STEP, PAGE_TOP, PAGE_W, UNMEASURED_HEIGHT, page_x, stage_height,
+};
 use super::rapier_world::{PAGE_ID_BASE, RapierWorld};
 
 pub fn rebuild_world(rapier: &RapierWorld, blocks: &[Block], page_count: usize) {
@@ -19,7 +21,13 @@ pub fn rebuild_world(rapier: &RapierWorld, blocks: &[Block], page_count: usize) 
     let mut tuples: Vec<(usize, (f32, f32), (f32, f32))> = blocks
         .iter()
         .map(|b| {
-            let h = if b.measured { b.h } else { UNMEASURED_HEIGHT };
+            let h = if b.hidden {
+                HIDDEN_STEP
+            } else if b.measured {
+                b.h
+            } else {
+                UNMEASURED_HEIGHT
+            };
             (b.internal_id, (b.x, b.target_y), (BLOCK_W, h))
         })
         .collect();

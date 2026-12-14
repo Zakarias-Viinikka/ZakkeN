@@ -2,11 +2,11 @@ use leptos::ev;
 use leptos::html::Div;
 use leptos::prelude::*;
 
-use super::apply_move::apply_move;
+use super::apply_move::{apply_group_move, apply_move};
 use super::black_box_state::BlackBoxState;
 use super::drag_state::DRAG_THRESHOLD;
 use super::layout::{BLOCK_W, RECT_H, RECT_W, VACUUM_PROXIMITY, VACUUM_W};
-use super::types::MoveEvent;
+use super::types::{MoveEvent, MoveGroupEvent};
 use super::write_back::{clear_drag_visuals, write_back};
 
 pub fn handle_mouse_move(e: ev::MouseEvent, stage_ref: NodeRef<Div>, state: &BlackBoxState) {
@@ -24,11 +24,31 @@ pub fn handle_mouse_move(e: ev::MouseEvent, stage_ref: NodeRef<Div>, state: &Bla
             d.moved = true;
         }
         d.current = (mx - d.offset.0, my - d.offset.1);
+        let dx = d.current.0 - d.origin.0;
+        let dy = d.current.1 - d.origin.1;
+        let current = d.current;
+        let others: Vec<usize> = d.group_other_ids.clone();
         let handle = state.store.get_handle(d.id);
         state.drag.set(Some(d));
         if let Some(handle) = handle {
-            handle.x.set(d.current.0);
-            handle.y.set(d.current.1);
+            handle.x.set(current.0);
+            handle.y.set(current.1);
+        }
+        for other in others {
+            if let Some(h) = state.store.get_handle(other) {
+                let origin = {
+                    let inner = state.store.borrow();
+                    inner
+                        .blocks
+                        .iter()
+                        .find(|b| b.internal_id == other)
+                        .map(|b| (b.x, b.y))
+                };
+                if let Some((ox, oy)) = origin {
+                    h.x.set(ox + dx);
+                    h.y.set(oy + dy);
+                }
+            }
         }
     }
 
@@ -48,6 +68,7 @@ pub fn handle_mouse_up(
     stage_ref: NodeRef<Div>,
     state: &BlackBoxState,
     on_move: Callback<MoveEvent>,
+    on_move_group: Callback<MoveGroupEvent>,
 ) {
     let Some(stage) = stage_ref.get() else {
         clear_drag_visuals(&state.store, state.drag, state.rect_drag);
@@ -86,11 +107,21 @@ pub fn handle_mouse_up(
                     write_back(state);
                     state.stored.set(Some(d.id));
                 }
-            } else if let Some((page, above)) = state.rapier.locate_drop(
-                (d.current.0 + BLOCK_W / 2.0, d.current.1 + dragged.h / 2.0),
-                &[d.id],
-            ) {
-                apply_move(state, d.id, page, above, false, on_move);
+            } else {
+                let mut exclude: Vec<usize> = vec![d.id];
+                exclude.extend(d.group_other_ids.iter().copied());
+                if let Some((page, above)) = state.rapier.locate_drop(
+                    (d.current.0 + BLOCK_W / 2.0, d.current.1 + dragged.h / 2.0),
+                    &exclude,
+                ) {
+                    if d.group_other_ids.is_empty() {
+                        apply_move(state, d.id, page, above, false, on_move);
+                    } else {
+                        let mut members = vec![d.id];
+                        members.extend(d.group_other_ids.iter().copied());
+                        apply_group_move(state, members, page, above, on_move_group);
+                    }
+                }
             }
         }
     }

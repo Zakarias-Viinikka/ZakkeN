@@ -1,7 +1,7 @@
 use protocol::error::DbError;
 
 use crate::web_migrations::schema_versions::SchemaVersion;
-use crate::web_migrations::schemas::{version1, version2, version3};
+use crate::web_migrations::schemas::{version1, version2, version3, version4};
 
 pub async fn update_until_newest_version(
     mut current: SchemaVersion,
@@ -29,6 +29,10 @@ pub async fn update_once(current: SchemaVersion) -> Result<SchemaVersion, DbErro
             version3::update_from_old_version().await?;
             Ok(SchemaVersion::Version3)
         }
-        SchemaVersion::Version3 => Ok(SchemaVersion::Version3),
+        SchemaVersion::Version3 => {
+            version4::update_from_old_version().await?;
+            Ok(SchemaVersion::Version4)
+        }
+        SchemaVersion::Version4 => Ok(SchemaVersion::Version4),
     }
 }

@@ -50,9 +50,11 @@ pub fn MarkerWidget(ms: RwSignal<Option<MenuOption>>, handles: MarkerMenuHandles
 #[component]
 pub fn MarkerMenu(handles: MarkerMenuHandles) -> impl IntoView {
     let has_selection = handles.has_selection;
+    let has_selection_for_group = handles.has_selection;
     let copy_cb = handles.copy_selection;
     let cut_cb = handles.cut_selection;
     let delete_cb = handles.delete_selection;
+    let group_cb = handles.group_selection;
 
     view! {
         <div id="marker_menu">
@@ -69,6 +71,10 @@ pub fn MarkerMenu(handles: MarkerMenuHandles) -> impl IntoView {
                     disabled=move || !has_selection.get()
                     on:click=move |_| delete_cb.run(())
                 >"Delete"</button>
+                <button
+                    disabled=move || !has_selection_for_group.get()
+                    on:click=move |_| group_cb.run(())
+                >"Group"</button>
             </div>
         </div>
     }

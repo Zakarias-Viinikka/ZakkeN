@@ -62,5 +62,33 @@ pub fn build_a_love_letter(love_letter: LoveLetterSketch, snapshot_of_edit: Vec<
             snapshot_of_edit,
         },
         LoveLetterSketch::EnablePage { page_id } => LoveLetter::EnablePage { page_id },
+        LoveLetterSketch::CreateGroup {
+            group_start_block_id,
+            group_end_block_id,
+            target_page_id,
+        } => LoveLetter::CreateGroup {
+            group_start_block_id,
+            group_end_block_id,
+            target_page_id,
+            snapshot_of_edit,
+        },
+        LoveLetterSketch::RemoveGroup {
+            group_start_block_id,
+            group_end_block_id,
+            target_page_id,
+        } => LoveLetter::RemoveGroup {
+            group_start_block_id,
+            group_end_block_id,
+            target_page_id,
+            snapshot_of_edit,
+        },
+        LoveLetterSketch::MoveGroup {
+            block_ids,
+            target_page_id,
+        } => LoveLetter::MoveGroup {
+            block_ids,
+            target_page_id,
+            snapshot_of_edit,
+        },
     }
 }

@@ -14,6 +14,16 @@ pub struct MoveEvent {
     pub below: Option<String>,
 }
 
+/// A whole group dragged by its header: start, children and end move together.
+#[derive(Clone, Debug)]
+pub struct MoveGroupEvent {
+    pub moved_block_ids: Vec<String>,
+    pub from_page_id: String,
+    pub to_page_id: String,
+    pub above: Option<String>,
+    pub below: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct BlockRenderInput {
     pub block_id: String,

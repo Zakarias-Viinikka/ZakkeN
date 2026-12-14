@@ -16,6 +16,7 @@ pub enum PendingWrite {
         boss: Arc<BossOfYrs>,
         block_id: String,
         content: String,
+        meta: String,
         position: PositionToInsert,
         is_part_of_main_menu_page: bool,
         session_id: String,

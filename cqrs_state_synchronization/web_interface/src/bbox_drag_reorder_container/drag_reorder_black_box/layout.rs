@@ -18,6 +18,8 @@ pub const RECT_W: f32 = 60.0;
 pub const RECT_H: f32 = 80.0;
 pub const RECT_HOME: (f32, f32) = (30.0, 80.0);
 pub const UNMEASURED_HEIGHT: f32 = 56.0;
+pub const GROUP_INDENT: f32 = 26.0;
+pub const HIDDEN_STEP: f32 = 0.01;
 
 pub fn page_x(page_index: usize) -> f32 {
     PAGE_START_X + (page_index as f32) * (PAGE_W + PAGE_GAP)
@@ -60,6 +62,10 @@ pub struct Block {
     pub ghost: bool,
     pub measured: bool,
     pub is_title: bool,
+    pub hidden: bool,
+    pub in_group: bool,
+    pub group_row: bool,
+    pub group_start: bool,
 }
 
 pub fn commit(blocks: &mut Vec<Block>, orders: &[Vec<usize>], snap_ids: &[usize]) {
@@ -79,7 +85,7 @@ pub fn commit(blocks: &mut Vec<Block>, orders: &[Vec<usize>], snap_ids: &[usize]
                 continue;
             };
             let b = &mut blocks[idx];
-            b.x = block_x(page_idx);
+            b.x = block_x(page_idx) + if b.in_group { GROUP_INDENT } else { 0.0 };
             b.prev = prev_id;
             let new_target = y;
             let old_y = b.y;
@@ -112,7 +118,12 @@ pub fn commit(blocks: &mut Vec<Block>, orders: &[Vec<usize>], snap_ids: &[usize]
             }
 
             let current_h = if b.measured { b.h } else { UNMEASURED_HEIGHT };
-            y = new_target + current_h + GAP;
+            y = new_target
+                + if b.hidden {
+                    HIDDEN_STEP
+                } else {
+                    current_h + GAP
+                };
             prev_id = Some(id);
         }
     }
@@ -121,6 +132,9 @@ pub fn commit(blocks: &mut Vec<Block>, orders: &[Vec<usize>], snap_ids: &[usize]
 pub fn stage_height(blocks: &[Block]) -> f32 {
     let mut h = STAGE_MIN_H;
     for b in blocks {
+        if b.hidden {
+            continue;
+        }
         let current_h = if b.measured { b.h } else { UNMEASURED_HEIGHT };
         let bottom = b.y.max(b.target_y) + current_h;
         let needed = bottom + BOTTOM_SLACK;

@@ -34,6 +34,13 @@ pub const CONTENT: SchemaColumn<String> = SchemaColumn::<String> {
     _marker: PhantomData,
 };
 
+pub const META: SchemaColumn<String> = SchemaColumn::<String> {
+    name: "meta",
+    type_of_col: &TypeOfCol::Text,
+    can_be_null: false,
+    _marker: PhantomData,
+};
+
 pub const MY_ID_AS_GIVEN_BY_YRS: SchemaColumn<String> = SchemaColumn::<String> {
     name: "my_id_as_given_by_yrs",
     type_of_col: &TypeOfCol::Text,
@@ -73,6 +80,7 @@ pub fn new_table_every_block_in_existence() -> Vec<ColumnDef> {
         not_null_col(ColumnType::Text, ID_OF_PAGE_I_BELONG_TO.name),
         not_null_col(ColumnType::Text, FRAC_POSITION.name),
         not_null_col(ColumnType::Text, PAGE_IS_DISABLED.name),
+        not_null_col(ColumnType::Text, META.name),
     ]
 }
 
@@ -93,6 +101,7 @@ pub fn new_every_block_in_existence_row(
     my_id_as_given_by_yrs: String,
     id_of_page_i_belong_to: String,
     frac_position: String,
+    meta: String,
 ) -> Result<Vec<ColumnValue>, YrsError> {
     Ok(vec![
         text_value(&IS_TITLE, is_title.to_string()),
@@ -105,5 +114,6 @@ pub fn new_every_block_in_existence_row(
         text_value(&ID_OF_PAGE_I_BELONG_TO, id_of_page_i_belong_to),
         text_value(&FRAC_POSITION, frac_position),
         text_value(&PAGE_IS_DISABLED, "false".to_string()),
+        text_value(&META, meta),
     ])
 }

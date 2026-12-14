@@ -43,6 +43,23 @@ pub enum LoveLetter {
     EnablePage {
         page_id: String,
     },
+    CreateGroup {
+        group_start_block_id: String,
+        group_end_block_id: String,
+        target_page_id: String,
+        snapshot_of_edit: Vec<u8>,
+    },
+    RemoveGroup {
+        group_start_block_id: String,
+        group_end_block_id: String,
+        target_page_id: String,
+        snapshot_of_edit: Vec<u8>,
+    },
+    MoveGroup {
+        block_ids: Vec<String>,
+        target_page_id: String,
+        snapshot_of_edit: Vec<u8>,
+    },
 }
 
 #[derive(uniffi::Record, Serialize, Deserialize)]

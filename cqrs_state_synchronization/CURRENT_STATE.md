@@ -350,6 +350,16 @@ drift group. It navigates to the route.
 Export itself is server-side (see zakken_server docs). The client side
 of the exchange is not built — the button only opens the page.
 
+## Update - 2026-12-14
+
+Groups feature, phases 1-5 on web (see AI_UPDATES 2026-12-14 and the
+archived groups_feature docs in zakken_spikes/old_stuff). Schema v4 adds a `meta` column; love letters gain
+`CreateGroup`, `RemoveGroup`, `MoveGroup`; the web side has group
+rendering, caret skipping, whole-group drag, create/delete from the
+special menu, hide toggle, and auto-removal of emptied groups.
+Not done: Android binding regeneration (handed off), export/import
+shape for group metadata.
+
 ## Update - 2026-12-13
 
 Enter followed immediately by a letter corrupted blocks on Android. Two causes, both in the page input queue's relationship to native input.

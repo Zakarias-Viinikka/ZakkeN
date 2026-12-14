@@ -27,6 +27,7 @@ pub async fn insert_single_every_block_row(
         insert_ctx.id_of_page_i_belong_to,
         insert_ctx.frac_position,
         insert_ctx.is_part_of_main_menu_page,
+        insert_ctx.meta,
     )
     .await
 }
@@ -42,6 +43,7 @@ pub async fn insert_into_every_block_in_existence(
         title.id_of_page_i_belong_to,
         title.frac_position,
         title.is_part_of_main_menu_page,
+        String::new(),
     )
     .await?;
 
@@ -53,6 +55,7 @@ pub async fn insert_into_every_block_in_existence(
         normal.id_of_page_i_belong_to,
         normal.frac_position,
         normal.is_part_of_main_menu_page,
+        String::new(),
     )
     .await?;
 
@@ -115,6 +118,20 @@ pub async fn update_every_block_content(
     .await
 }
 
+pub async fn update_every_block_meta(
+    block_id: String,
+    new_meta: String,
+) -> Result<(), CqrsErr> {
+    set_column_where(
+        tbl_every_block_in_existence::TABLE_NAME,
+        tbl_every_block_in_existence::MY_ID_AS_GIVEN_BY_YRS.name,
+        block_id,
+        tbl_every_block_in_existence::META.name,
+        Col::Text(new_meta),
+    )
+    .await
+}
+
 pub async fn mark_all_blocks_for_page_disabled(page_id: String) -> Result<(), CqrsErr> {
     set_column_where(
         tbl_every_block_in_existence::TABLE_NAME,
@@ -144,6 +161,7 @@ pub async fn insert_block_row(
     id_of_page_i_belong_to: String,
     frac_position: String,
     is_part_of_main_menu_page: bool,
+    meta: String,
 ) -> Result<(), CqrsErr> {
     let page_is_disabled = page_disabled_in_pages_row(&id_of_page_i_belong_to).await?;
     let mut values = new_every_block_in_existence_row(
@@ -153,6 +171,7 @@ pub async fn insert_block_row(
         my_id_as_given_by_yrs,
         id_of_page_i_belong_to,
         frac_position,
+        meta,
     )?;
     // `new_every_block_in_existence_row` writes "false" here because that is
     // right for a block on a live page, which is the common case. A block added
@@ -208,6 +227,7 @@ async fn insert_block_row_and_get_db_id(
     id_of_page_i_belong_to: String,
     frac_position: String,
     is_part_of_main_menu_page: bool,
+    meta: String,
 ) -> Result<i64, CqrsErr> {
     let values = new_every_block_in_existence_row(
         is_title,
@@ -216,6 +236,7 @@ async fn insert_block_row_and_get_db_id(
         my_id_as_given_by_yrs,
         id_of_page_i_belong_to,
         frac_position,
+        meta,
     )?;
     let out = db_helper::insert_data_and_get_col(InsertDataAndGetColIn {
         table_name: tbl_every_block_in_existence::TABLE_NAME.into(),

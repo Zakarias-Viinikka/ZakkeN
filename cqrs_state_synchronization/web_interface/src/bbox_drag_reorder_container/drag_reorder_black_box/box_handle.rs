@@ -21,6 +21,10 @@ pub(crate) struct BoxHandle {
     pub(crate) measured: ArcRwSignal<bool>,
     pub(crate) is_title: ArcRwSignal<bool>,
     pub(crate) dragging: ArcRwSignal<bool>,
+    pub(crate) hidden: ArcRwSignal<bool>,
+    pub(crate) in_group: ArcRwSignal<bool>,
+    pub(crate) group_row: ArcRwSignal<bool>,
+    pub(crate) group_start: ArcRwSignal<bool>,
 }
 
 impl BoxHandle {
@@ -34,6 +38,10 @@ impl BoxHandle {
             measured: ArcRwSignal::new(false),
             is_title: ArcRwSignal::new(false),
             dragging: ArcRwSignal::new(false),
+            hidden: ArcRwSignal::new(false),
+            in_group: ArcRwSignal::new(false),
+            group_row: ArcRwSignal::new(false),
+            group_start: ArcRwSignal::new(false),
         }
     }
 }

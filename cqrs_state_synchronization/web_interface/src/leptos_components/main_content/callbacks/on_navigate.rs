@@ -4,6 +4,7 @@
 use leptos::prelude::*;
 
 use crate::complex_state::focus;
+use crate::group_structure::{caret_eligible_row_above, caret_eligible_row_below};
 use crate::page_state::OpenPages;
 
 pub fn install(open: OpenPages) -> Callback<(String, bool)> {
@@ -17,14 +18,15 @@ pub fn install(open: OpenPages) -> Callback<(String, bool)> {
             return;
         };
         if go_down {
-            match blocks.get(idx + 1) {
-                Some(next) => focus::at_start(next.block_id.clone()),
+            match caret_eligible_row_below(&blocks, idx) {
+                Some(next) => focus::at_start(blocks[next].block_id.clone()),
                 None => focus::stay(),
             }
-        } else if idx > 0 {
-            focus::at_end(blocks[idx - 1].block_id.clone());
         } else {
-            focus::stay();
+            match caret_eligible_row_above(&blocks, idx) {
+                Some(prev) => focus::at_end(blocks[prev].block_id.clone()),
+                None => focus::stay(),
+            }
         }
     })
 }

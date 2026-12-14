@@ -79,6 +79,21 @@ pub async fn apply_letter(open: OpenPages, letter: LoveLetter) -> Result<ApplyOu
             target_page_id,
             snapshot_of_edit,
             ..
+        }
+        | LoveLetter::CreateGroup {
+            target_page_id,
+            snapshot_of_edit,
+            ..
+        }
+        | LoveLetter::RemoveGroup {
+            target_page_id,
+            snapshot_of_edit,
+            ..
+        }
+        | LoveLetter::MoveGroup {
+            target_page_id,
+            snapshot_of_edit,
+            ..
         } => apply_blob(open, target_page_id, snapshot_of_edit).await,
         LoveLetter::DisablePage { page_id } => {
             apply_page_disabled_change(open, page_id, true).await
@@ -251,6 +266,7 @@ fn refresh_open_page_if_matches(
             page_id: page_id.to_string(),
             content: b.content,
             is_title: b.is_title,
+            meta: b.meta,
         })
         .collect();
     let unchanged = {
@@ -261,7 +277,9 @@ fn refresh_open_page_if_matches(
             current
                 .iter()
                 .zip(new_rows.iter())
-                .all(|(a, b)| a.block_id == b.block_id && a.content == b.content)
+                .all(|(a, b)| {
+                    a.block_id == b.block_id && a.content == b.content && a.meta == b.meta
+                })
         }
     };
     if !unchanged {

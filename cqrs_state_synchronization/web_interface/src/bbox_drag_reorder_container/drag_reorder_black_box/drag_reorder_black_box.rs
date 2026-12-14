@@ -17,7 +17,7 @@ use super::layout::{
 use super::mouse::{handle_mouse_move, handle_mouse_up};
 use super::rapier_world::RapierWorld;
 use super::sync::sync_from_props;
-use super::types::{BlockRenderInput, MoveEvent, PageInput};
+use super::types::{BlockRenderInput, MoveEvent, MoveGroupEvent, PageInput};
 use super::write_back::clear_drag_visuals;
 use crate::complex_state::BlockRow;
 
@@ -26,6 +26,7 @@ pub fn DragReorderBlackBox(
     #[prop(into)] pages: Signal<Vec<PageInput>>,
     #[prop(into)] blocks: Signal<Vec<BlockRow>>,
     on_move: Callback<MoveEvent>,
+    on_move_group: Callback<MoveGroupEvent>,
     #[prop(into)] render_block: Callback<BlockRenderInput, AnyView>,
 ) -> impl IntoView {
     let state = BlackBoxState {
@@ -108,7 +109,7 @@ pub fn DragReorderBlackBox(
     let on_mouse_up_fn = {
         let state_mu = state.clone();
         move |e: ev::MouseEvent| {
-            handle_mouse_up(e, stage_ref, &state_mu, on_move);
+            handle_mouse_up(e, stage_ref, &state_mu, on_move, on_move_group);
         }
     };
 
@@ -206,6 +207,9 @@ pub fn DragReorderBlackBox(
                                 if handle_cls.ghost.get() { c.push_str(" ps-ghost"); }
                                 if !handle_cls.measured.get() { c.push_str(" ps-unmeasured"); }
                                 if handle_cls.dragging.get() { c.push_str(" ps-dragging"); }
+                                if handle_cls.hidden.get() { c.push_str(" ps-box-hidden"); }
+                                if handle_cls.in_group.get() { c.push_str(" ps-box-in-group"); }
+                                if handle_cls.group_row.get() { c.push_str(" ps-box-group-row"); }
                                 c
                             }
                         };
@@ -223,7 +227,7 @@ pub fn DragReorderBlackBox(
                         let handle_class = {
                             let handle_hc = handle.clone();
                             move || {
-                                if handle_hc.is_title.get() {
+                                if handle_hc.is_title.get() || handle_hc.group_row.get() {
                                     "ps-handle ps-handle-pinned"
                                 } else {
                                     "ps-handle"
@@ -245,6 +249,7 @@ pub fn DragReorderBlackBox(
                         let rendered = render_block.run(block_render_input);
 
                         let state_handle = handle.clone();
+                        let store_for_drag = store_for_children.clone();
 
                         view! {
                             <div
@@ -256,7 +261,9 @@ pub fn DragReorderBlackBox(
                                 data-id=id
                             >
                                 <div class=handle_class on:mousedown=move |e| {
-                                    if state_handle.is_title.get_untracked() {
+                                    if state_handle.is_title.get_untracked()
+                                        || state_handle.group_row.get_untracked()
+                                    {
                                         return;
                                     }
                                     if let Some(stage) = stage_ref.get() {
@@ -267,6 +274,42 @@ pub fn DragReorderBlackBox(
                                             state_handle.x.get_untracked(),
                                             state_handle.y.get_untracked(),
                                         );
+                                        let group_other_ids: Vec<usize> =
+                                            if state_handle.group_start.get_untracked() {
+                                                let inner = store_for_drag.borrow();
+                                                inner
+                                                    .group_members_of_start
+                                                    .get(state_handle.block_id.as_ref())
+                                                    .map(|members| {
+                                                        members
+                                                            .iter()
+                                                            .filter_map(|bid| {
+                                                                inner.id_map.get(bid).copied()
+                                                            })
+                                                            .filter(|other| *other != id)
+                                                            .collect()
+                                                    })
+                                                    .unwrap_or_default()
+                                            } else {
+                                                Vec::new()
+                                            };
+                                        for other in &group_other_ids {
+                                            if let Some(h) = store_for_drag.get_handle(*other) {
+                                                let origin = {
+                                                    let inner = store_for_drag.borrow();
+                                                    inner
+                                                        .blocks
+                                                        .iter()
+                                                        .find(|b| b.internal_id == *other)
+                                                        .map(|b| (b.x, b.y))
+                                                };
+                                                if let Some((ox, oy)) = origin {
+                                                    h.x.set(mx - (live.0 - ox));
+                                                    h.y.set(my - (live.1 - oy));
+                                                    h.dragging.set(true);
+                                                }
+                                            }
+                                        }
                                         state_handle.dragging.set(true);
                                         drag_child.set(Some(DragState {
                                             id,
@@ -274,6 +317,8 @@ pub fn DragReorderBlackBox(
                                             current: live,
                                             moved: false,
                                             start: (mx, my),
+                                            group_other_ids,
+                                            origin: live,
                                         }));
                                         e.prevent_default();
                                     }

@@ -6,6 +6,7 @@ use error_stuff::CqrsErr;
 use super::table_writes_internals::every_block::{
     delete_every_block_row, insert_block_row, mark_all_blocks_for_page_disabled,
     mark_all_blocks_for_page_enabled, update_block_frac_position, update_every_block_content,
+    update_every_block_meta,
 };
 use super::table_writes_internals::pages::{
     insert_into_pages, update_pages_blob, update_pages_status,
@@ -73,6 +74,7 @@ async fn apply_reconcile_op(
             content,
             frac_position,
             is_title,
+            meta,
         } => {
             insert_block_row(
                 is_title,
@@ -81,6 +83,7 @@ async fn apply_reconcile_op(
                 page_id.to_string(),
                 frac_position,
                 is_main_menu_page,
+                meta,
             )
             .await?;
         }
@@ -93,6 +96,9 @@ async fn apply_reconcile_op(
                 new_content,
             })
             .await?;
+        }
+        ReconcileOp::UpdateMeta { block_id, new_meta } => {
+            update_every_block_meta(block_id, new_meta).await?;
         }
         ReconcileOp::UpdateFrac {
             block_id,

@@ -35,6 +35,10 @@ pub(crate) struct Inner {
     pub(crate) handles: HashMap<usize, BoxHandle>,
     pub(crate) id_map: HashMap<String, usize>,
     pub(crate) next_id: usize,
+    /// For each group_start block id, every row of its group in page order
+    /// (start, children, end). Written by `sync`, read when a group header
+    /// starts a drag.
+    pub(crate) group_members_of_start: HashMap<String, Vec<String>>,
 }
 
 #[derive(Clone)]
@@ -50,6 +54,7 @@ impl BoxStore {
                 handles: HashMap::new(),
                 id_map: HashMap::new(),
                 next_id: 1,
+                group_members_of_start: HashMap::new(),
             })),
         }
     }

@@ -25,6 +25,7 @@ pub struct EveryBlockInExistenceInsertCtx {
     /// row is inserted because yrs computes it when the block is made.
     pub frac_position: String,
     pub is_part_of_main_menu_page: bool,
+    pub meta: String,
 }
 
 fn insert_into_yrs(
@@ -64,6 +65,7 @@ pub fn add_block(
     let bookmark_before_edit = yrs_wrapper::create_bookmark(yrs.clone())?;
     let position_for_love_letter = position.clone();
     let is_create_with_id = insert_with_existing_block_id.is_some();
+    let meta_for_insert_ctx = block_meta_data.clone();
 
     let (block_id, new_frac_position) = insert_into_yrs(
         yrs.clone(),
@@ -113,6 +115,7 @@ pub fn add_block(
             id_of_page_i_belong_to: page_id.clone(),
             frac_position: new_frac_position,
             is_part_of_main_menu_page,
+            meta: meta_for_insert_ctx,
         },
         client_love_letter: ClientLoveLetterInsertCtx {
             snapshot_of_edit,

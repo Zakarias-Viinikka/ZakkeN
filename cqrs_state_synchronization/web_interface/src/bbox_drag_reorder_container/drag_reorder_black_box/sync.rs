@@ -12,6 +12,91 @@ use super::rebuild::rebuild_world;
 use super::types::PageInput;
 use super::write_back::{clear_drag_visuals, write_back};
 use crate::complex_state::BlockRow;
+use crate::group_structure::{RowKind, group_spans_from_kinds, kind_of};
+
+#[derive(Clone, Copy, Default)]
+struct RowFlags {
+    hidden: bool,
+    in_group: bool,
+    group_row: bool,
+    group_start: bool,
+}
+
+/// For the given page rows: a collapsed group hides its children and its
+/// group_end (only the group_start header stays visible); children of a group
+/// are indented; a group_start or group_end is a group row.
+fn group_flags_per_block(incoming_blocks: &[BlockRow]) -> HashMap<String, RowFlags> {
+    let mut by_page: HashMap<&str, Vec<&BlockRow>> = HashMap::new();
+    for row in incoming_blocks {
+        by_page.entry(row.page_id.as_str()).or_default().push(row);
+    }
+    let mut flags = HashMap::new();
+    for (_, rows) in by_page {
+        let kinds: Vec<RowKind> = rows.iter().map(|r| kind_of(r)).collect();
+        let spans = group_spans_from_kinds(&kinds);
+        for (i, row) in rows.iter().enumerate() {
+            let mut f = RowFlags::default();
+            f.group_row = matches!(kinds[i], RowKind::GroupEnd { .. });
+            f.group_start = matches!(kinds[i], RowKind::GroupStart { .. });
+            for s in &spans {
+                if s.start_idx < i && i <= s.end_idx && s.hide_group {
+                    f.hidden = true;
+                }
+                if s.start_idx < i && i < s.end_idx {
+                    f.in_group = true;
+                }
+            }
+            if row.is_title {
+                f.hidden = false;
+            }
+            flags.insert(row.block_id.clone(), f);
+        }
+    }
+    flags
+}
+
+fn group_members_per_start(incoming_blocks: &[BlockRow]) -> HashMap<String, Vec<String>> {
+    let mut by_page: HashMap<&str, Vec<&BlockRow>> = HashMap::new();
+    for row in incoming_blocks {
+        by_page.entry(row.page_id.as_str()).or_default().push(row);
+    }
+    let mut out = HashMap::new();
+    for (_, rows) in by_page {
+        let kinds: Vec<RowKind> = rows.iter().map(|r| kind_of(r)).collect();
+        for s in group_spans_from_kinds(&kinds) {
+            out.insert(
+                rows[s.start_idx].block_id.clone(),
+                rows[s.start_idx..=s.end_idx]
+                    .iter()
+                    .map(|r| r.block_id.clone())
+                    .collect(),
+            );
+        }
+    }
+    out
+}
+
+fn apply_group_flags_to_store(
+    inner: &mut super::box_store::Inner,
+    flags: &HashMap<String, RowFlags>,
+) -> bool {
+    let mut changed = false;
+    for b in inner.blocks.iter_mut() {
+        let f = flags.get(b.block_id.as_ref()).copied().unwrap_or_default();
+        if b.hidden != f.hidden
+            || b.in_group != f.in_group
+            || b.group_row != f.group_row
+            || b.group_start != f.group_start
+        {
+            b.hidden = f.hidden;
+            b.in_group = f.in_group;
+            b.group_row = f.group_row;
+            b.group_start = f.group_start;
+            changed = true;
+        }
+    }
+    changed
+}
 
 enum SingleChange {
     Removed(String),
@@ -49,6 +134,14 @@ pub(crate) fn sync_from_props(
     for (sig, text) in content_updates {
         sig.set(text);
     }
+
+    let flags = group_flags_per_block(&incoming_blocks);
+    let group_members = group_members_per_start(&incoming_blocks);
+    let flags_changed = {
+        let mut inner = state.store.borrow_mut();
+        inner.group_members_of_start = group_members;
+        apply_group_flags_to_store(&mut inner, &flags)
+    };
 
     let incoming_pids = incoming_pages
         .iter()
@@ -98,6 +191,26 @@ pub(crate) fn sync_from_props(
     }
 
     if incoming_pids == current_pids && incoming_arrangement == current_arrangement {
+        if flags_changed {
+            let pc = state.page_count.get_untracked();
+            {
+                let mut inner = state.store.borrow_mut();
+                let existing: std::collections::HashSet<usize> =
+                    inner.blocks.iter().map(|b| b.internal_id).collect();
+                let orders: Vec<Vec<usize>> = (0..pc)
+                    .map(|p| {
+                        state
+                            .rapier
+                            .page_order(p)
+                            .into_iter()
+                            .filter(|id| existing.contains(id))
+                            .collect()
+                    })
+                    .collect();
+                commit(&mut inner.blocks, &orders, &[]);
+            }
+            finish_sync(state, &incoming_pages, incoming_pids);
+        }
         return;
     }
 
@@ -121,6 +234,7 @@ pub(crate) fn sync_from_props(
                         &incoming_arrangement,
                         &incoming_blocks,
                         incoming_pids,
+                        &flags,
                     );
                 }
             }
@@ -229,6 +343,7 @@ fn fast_add(
     incoming_arrangement: &[Vec<String>],
     incoming_blocks: &[BlockRow],
     incoming_pids: Vec<String>,
+    flags: &HashMap<String, RowFlags>,
 ) {
     let Some(added_row) = incoming_blocks
         .iter()
@@ -277,7 +392,12 @@ fn fast_add(
             ghost: false,
             measured: false,
             is_title: added_row.is_title,
+            hidden: false,
+            in_group: false,
+            group_row: false,
+            group_start: false,
         });
+        apply_group_flags_to_store(&mut inner, flags);
         let orders: Vec<Vec<usize>> = {
             let id_of: HashMap<&str, usize> = inner
                 .blocks
@@ -305,6 +425,7 @@ fn full_rebuild(
     incoming_blocks: &[BlockRow],
     incoming_pids: Vec<String>,
 ) {
+    let flags = group_flags_per_block(incoming_blocks);
     let new_boxes: Vec<Block> = {
         let mut inner = state.store.borrow_mut();
         let mut out = Vec::new();
@@ -321,6 +442,10 @@ fn full_rebuild(
                     inner.id_map.insert(block.block_id.clone(), id);
                     id
                 };
+                let f = flags
+                    .get(block.block_id.as_str())
+                    .copied()
+                    .unwrap_or_default();
                 let existing = inner
                     .blocks
                     .iter()
@@ -328,6 +453,10 @@ fn full_rebuild(
                     .cloned();
                 if let Some(mut e) = existing {
                     e.is_title = block.is_title;
+                    e.hidden = f.hidden;
+                    e.in_group = f.in_group;
+                    e.group_row = f.group_row;
+                    e.group_start = f.group_start;
                     out.push(e);
                 } else {
                     out.push(Block {
@@ -344,6 +473,10 @@ fn full_rebuild(
                         ghost: false,
                         measured: false,
                         is_title: block.is_title,
+                        hidden: f.hidden,
+                        in_group: f.in_group,
+                        group_row: f.group_row,
+                        group_start: f.group_start,
                     });
                 }
             }

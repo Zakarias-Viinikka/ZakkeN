@@ -4,6 +4,7 @@ pub struct BlockRow {
     pub page_id: String,
     pub content: String,
     pub is_title: bool,
+    pub meta: String,
 }
 
 #[derive(Clone)]

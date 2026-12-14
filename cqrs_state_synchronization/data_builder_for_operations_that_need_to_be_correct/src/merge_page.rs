@@ -41,10 +41,15 @@ pub enum ReconcileOp {
         content: String,
         frac_position: String,
         is_title: bool,
+        meta: String,
     },
     UpdateContent {
         block_id: String,
         new_content: String,
+    },
+    UpdateMeta {
+        block_id: String,
+        new_meta: String,
     },
     UpdateFrac {
         block_id: String,
@@ -60,6 +65,7 @@ pub struct FinalBlock {
     pub block_id: String,
     pub content: String,
     pub is_title: bool,
+    pub meta: String,
 }
 
 #[derive(uniffi::Record)]
@@ -68,6 +74,7 @@ pub struct ExistingBlock {
     pub content: String,
     pub frac_position: String,
     pub is_title: bool,
+    pub meta: String,
 }
 
 pub fn build_merge_blob(
@@ -185,6 +192,7 @@ fn reconcile(
                     content: b.text.clone(),
                     frac_position: frac,
                     is_title,
+                    meta: b.metadata.clone(),
                 });
             }
             Some(existing_block) => {
@@ -192,6 +200,12 @@ fn reconcile(
                     ops.push(ReconcileOp::UpdateContent {
                         block_id: block_id.clone(),
                         new_content: b.text.clone(),
+                    });
+                }
+                if existing_block.meta != b.metadata {
+                    ops.push(ReconcileOp::UpdateMeta {
+                        block_id: block_id.clone(),
+                        new_meta: b.metadata.clone(),
                     });
                 }
                 if existing_block.frac_position != frac {
@@ -207,6 +221,7 @@ fn reconcile(
             block_id,
             content: b.text,
             is_title,
+            meta: b.metadata,
         });
     }
 

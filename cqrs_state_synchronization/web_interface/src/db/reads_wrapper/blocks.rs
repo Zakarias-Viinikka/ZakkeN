@@ -1,5 +1,5 @@
 use client_table_blueprints::tbl_every_block_in_existence::{
-    self, CONTENT, FRAC_POSITION, ID_OF_PAGE_I_BELONG_TO, IS_TITLE, MY_ID_AS_GIVEN_BY_YRS,
+    self, CONTENT, FRAC_POSITION, ID_OF_PAGE_I_BELONG_TO, IS_TITLE, META, MY_ID_AS_GIVEN_BY_YRS,
 };
 use data_builder_for_operations_that_need_to_be_correct::ExistingBlock;
 use protocol::error::DbError;
@@ -8,7 +8,8 @@ use protocol::row_col::{Col, Row};
 use web_internal_db::db_helper;
 
 use super::destruct::{
-    destruct_block_id, destruct_frac_position, destruct_is_title, destruct_page_id, destruct_title,
+    destruct_block_id, destruct_frac_position, destruct_is_title, destruct_meta, destruct_page_id,
+    destruct_title,
 };
 use crate::complex_state::BlockRow;
 
@@ -46,6 +47,7 @@ pub async fn get_all_blocks_for_page(page_id: String) -> Result<Vec<BlockRow>, D
             ID_OF_PAGE_I_BELONG_TO.name.to_string(),
             CONTENT.name.to_string(),
             IS_TITLE.name.to_string(),
+            META.name.to_string(),
         ],
     )
     .await?;
@@ -57,6 +59,7 @@ pub async fn get_all_blocks_for_page(page_id: String) -> Result<Vec<BlockRow>, D
             page_id: destruct_page_id(next_col(&mut cols, "page_id")?)?,
             content: destruct_title(next_col(&mut cols, "content")?)?,
             is_title: destruct_is_title(next_col(&mut cols, "is_title")?)?,
+            meta: destruct_meta(next_col(&mut cols, "meta")?)?,
         });
     }
     Ok(result)
@@ -70,6 +73,7 @@ pub async fn get_existing_blocks_for_page(page_id: String) -> Result<Vec<Existin
             CONTENT.name.to_string(),
             FRAC_POSITION.name.to_string(),
             IS_TITLE.name.to_string(),
+            META.name.to_string(),
         ],
     )
     .await?;
@@ -81,6 +85,7 @@ pub async fn get_existing_blocks_for_page(page_id: String) -> Result<Vec<Existin
             content: destruct_title(next_col(&mut cols, "content")?)?,
             frac_position: destruct_frac_position(next_col(&mut cols, "frac_position")?)?,
             is_title: destruct_is_title(next_col(&mut cols, "is_title")?)?,
+            meta: destruct_meta(next_col(&mut cols, "meta")?)?,
         });
     }
     Ok(result)

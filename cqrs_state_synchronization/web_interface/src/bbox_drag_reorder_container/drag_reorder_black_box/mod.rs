@@ -15,4 +15,4 @@ mod types;
 mod write_back;
 
 pub use drag_reorder_black_box::DragReorderBlackBox;
-pub use types::{BlockRenderInput, MoveEvent, PageInput};
+pub use types::{BlockRenderInput, MoveEvent, MoveGroupEvent, PageInput};

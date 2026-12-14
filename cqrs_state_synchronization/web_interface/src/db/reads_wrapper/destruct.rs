@@ -1,5 +1,5 @@
 use client_table_blueprints::tbl_every_block_in_existence::{
-    CONTENT, FRAC_POSITION, ID_OF_PAGE_I_BELONG_TO, IS_TITLE, MY_ID_AS_GIVEN_BY_YRS,
+    CONTENT, FRAC_POSITION, ID_OF_PAGE_I_BELONG_TO, IS_TITLE, META, MY_ID_AS_GIVEN_BY_YRS,
 };
 use protocol::{
     error::DbError,
@@ -66,6 +66,12 @@ pub fn destruct_frac_position(col: Col) -> Result<String, DbError> {
         .try_destruct_db_col(col)
         .map_err(DbError::ColDestructFail)?
         .ok_or_else(|| DbError::ColDestructFail("frac_position was null".into()))
+}
+
+pub fn destruct_meta(col: Col) -> Result<String, DbError> {
+    META.try_destruct_db_col(col)
+        .map_err(DbError::ColDestructFail)?
+        .ok_or_else(|| DbError::ColDestructFail("meta was null".into()))
 }
 
 pub fn destruct_is_title(col: Col) -> Result<bool, DbError> {

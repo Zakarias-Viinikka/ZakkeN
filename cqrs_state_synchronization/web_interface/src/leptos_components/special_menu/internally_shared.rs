@@ -29,6 +29,7 @@ pub struct MarkerMenuHandles {
     pub copy_selection: Callback<()>,
     pub cut_selection: Callback<()>,
     pub delete_selection: Callback<()>,
+    pub group_selection: Callback<()>,
 }
 
 //sets which part of the menu is active.
@@ -38,4 +39,5 @@ pub enum MenuOption {
     MakeNewPageAndLinkToIt,
     LinkToExistingPage,
     MarkerMenu,
+    DeleteGroup,
 }
