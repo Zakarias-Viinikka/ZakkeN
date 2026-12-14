@@ -80,7 +80,7 @@ object Cm {
     private val inputHandlers = ConcurrentHashMap<String, (RawInput) -> Unit>()
     private val readyIds = ConcurrentHashMap.newKeySet<String>()
     private val pendingOps = ConcurrentHashMap<String, MutableList<() -> Unit>>()
-    private val handleClickHandlers = ConcurrentHashMap<String, () -> Unit>()
+    private val moveBlockHandlers = ConcurrentHashMap<String, (String?) -> Unit>()
     private val focusedHandlers = ConcurrentHashMap<String, () -> Unit>()
     private val readyHandlers = ConcurrentHashMap<String, () -> Unit>()
 
@@ -113,8 +113,11 @@ object Cm {
      * then. Creating the editor here instead would build every editor of a long
      * page before anything could be typed into the top of it.
      *
-     * [onHandleClick] fires when the block's `::` handle is tapped, [onFocused]
-     * when its editor takes DOM focus. Both arrive on the JS bridge thread.
+     * [onMoveBlock] fires when the block is released from the drag bubble, with
+     * the id of the block it should land before (null = end of the page);
+     * [onFocused] fires when its editor takes DOM focus. Both arrive on the JS
+     * bridge thread. [isTitle] tells the host page whether this is the title: the
+     * title gets no handle at all and a bigger font.
      *
      * A pointer going down in the block is not a callback: it makes the block the
      * one the keyboard receives for (see [ReceivingInput]).
@@ -131,13 +134,14 @@ object Cm {
         titles: Map<String, PageTitle> = emptyMap(),
         onReady: (() -> Unit)? = null,
         onInput: ((RawInput) -> Unit)? = null,
-        onHandleClick: (() -> Unit)? = null,
+        onMoveBlock: ((String?) -> Unit)? = null,
         onFocused: (() -> Unit)? = null,
+        isTitle: Boolean = false,
     ) {
         webViews[id] = webView
         eventHandlers[id] = onEvent
         if (onInput != null) inputHandlers[id] = onInput
-        if (onHandleClick != null) handleClickHandlers[id] = onHandleClick
+        if (onMoveBlock != null) moveBlockHandlers[id] = onMoveBlock
         if (onFocused != null) focusedHandlers[id] = onFocused
         if (onReady != null) readyHandlers[id] = onReady
         PageLoadTiming.mark("first_cm_create_called")
@@ -146,7 +150,7 @@ object Cm {
             if (webViews.containsKey(id)) {
                 val titlesJson = titlesToJson(titles)
                 val js = "zkHost.createBlock(${jsonQuote(id)}, ${jsonQuote(initial)}, " +
-                    "${jsonQuote(titlesJson)})"
+                    "${jsonQuote(titlesJson)}, $isTitle)"
                 PageLoadTiming.mark("first_js_issued")
                 PageLoadTiming.update("last_js_issued")
                 // This makes the block's BOX and puts it in its place. Its editor
@@ -251,6 +255,16 @@ object Cm {
 
     fun scrollBlockIntoView(id: String) {
         hostCall("zkHost.scrollBlockIntoView(${jsonQuote(id)})")
+    }
+
+    /**
+     * Whether the host page draws each block's `::` handle. Off by default; the
+     * special menu's "drag handles" row toggles it. The host WebView outlives
+     * every page, so a new page has to push its own value instead of relying on
+     * the page loading with handles off.
+     */
+    fun setShowHandles(show: Boolean) {
+        hostCall("zkHost.setShowHandles($show)")
     }
 
     /**
@@ -448,7 +462,7 @@ object Cm {
         webViews.remove(id)
         eventHandlers.remove(id)
         inputHandlers.remove(id)
-        handleClickHandlers.remove(id)
+        moveBlockHandlers.remove(id)
         focusedHandlers.remove(id)
         readyHandlers.remove(id)
         synchronized(pendingOps) {
@@ -788,8 +802,12 @@ object Cm {
             // One host page serves every block, so the id inside the detail is the
             // only thing that says which block an event belongs to.
             when (obj.optString("kind")) {
-                "handle_click" -> {
-                    handleClickHandlers[id]?.invoke()
+                "move_block" -> {
+                    // `before` is the block this one lands ahead of, or JSON null
+                    // for the end of the page. The move itself is applied by the
+                    // page's session; the host DOM follows through setOrder.
+                    val before = if (obj.isNull("before")) null else obj.optString("before")
+                    moveBlockHandlers[id]?.invoke(before)
                     return false
                 }
                 "focused" -> {

@@ -78,6 +78,10 @@ fun ViewPage(
     var isLeaving by remember { mutableStateOf(false) }
     var focusedBlockId by remember(pageId) { mutableStateOf<String?>(null) }
     var showSpecialMenu by remember { mutableStateOf(false) }
+    // The host page's `::` handles, toggled from the special menu's "drag
+    // handles" row. Per page: the host WebView outlives every page, so a new
+    // page has to push its own value (see the LaunchedEffect below).
+    var showDragHandles by remember(pageId) { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -314,6 +318,12 @@ fun ViewPage(
                 }
                 val pageScroll = remember { PageScroll() }
 
+                // Handles are off when a page opens and only the special menu's
+                // "drag handles" row turns them on.
+                LaunchedEffect(showDragHandles) {
+                    Cm.setShowHandles(showDragHandles)
+                }
+
                 // The other half of "a tap is the only thing that decides
                 // whether the keyboard is up": a tap outside every block turns
                 // it off. The page reports it; `Cm` calls this sink on Main.
@@ -354,11 +364,10 @@ fun ViewPage(
                     // The per-block composables draw nothing; they own each editor's
                     // registration, effects and menu.
                     Box(Modifier.size(0.dp)) {
-                        currentSession.rows.forEachIndexed { index, row ->
+                        currentSession.rows.forEach { row ->
                             key(row.blockId) {
                                 EditableBlock(
                                     row = row,
-                                    index = index,
                                     session = currentSession,
                                     host = host,
                                     pageScroll = pageScroll,
@@ -450,6 +459,7 @@ fun ViewPage(
                 showSpecialMenu = false
             },
             markerHandles = markerHandles,
+            onToggleDragHandles = { showDragHandles = !showDragHandles },
         )
     }
 }

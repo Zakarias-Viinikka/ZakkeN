@@ -362,6 +362,66 @@ class PageSession(
         rows.add(rowIndex + 1, moved)
     }
 
+    /**
+     * Move [blockId] so it lands directly before [beforeId] — or at the end of
+     * the page when [beforeId] is null. This is the drag bubble's drop: Android
+     * reorders blocks within the page and nowhere else, and the bubble drag is
+     * the only way a block moves at all.
+     *
+     * The title is never a candidate: index 0 stays, and nothing lands there.
+     * A drop that would leave the order unchanged does nothing — no queued move,
+     * no row mutation. The move is pushed with the neighbours of the FINAL
+     * order, which is what the years move op expects.
+     *
+     * Returns false when the drop was refused (stale ids, or the title), after
+     * logging it; the caller has nothing to undo on that path.
+     */
+    fun onMoveBlockTo(blockId: String, beforeId: String?): Boolean {
+        val from = rows.indexOfFirst { it.blockId == blockId }
+        if (from < 0) {
+            android.util.Log.e(
+                "PageSession",
+                "err_msg=no row has block $blockId, so nothing was moved, " +
+                    "method=onMoveBlockTo, file=editor/PageSession.kt",
+            )
+            return false
+        }
+        val moved = rows[from]
+        if (moved.isTitle) {
+            android.util.Log.e(
+                "PageSession",
+                "err_msg=block $blockId is the title, so nothing was moved, " +
+                    "method=onMoveBlockTo, file=editor/PageSession.kt",
+            )
+            return false
+        }
+        if (beforeId == blockId) return true
+        if (beforeId != null && rows.none { it.blockId == beforeId }) {
+            android.util.Log.e(
+                "PageSession",
+                "err_msg=no row has block $beforeId, which is what block " +
+                    "$blockId was dropped before, so nothing was moved, " +
+                    "method=onMoveBlockTo, file=editor/PageSession.kt",
+            )
+            return false
+        }
+        // Take the moving row out first, then read `beforeId`'s slot in what is
+        // left: that is the index it has to be inserted at. Never index 0.
+        val without = rows.filterIndexed { i, _ -> i != from }
+        val insertAt = if (beforeId == null) {
+            without.size
+        } else {
+            without.indexOfFirst { it.blockId == beforeId }.coerceAtLeast(1)
+        }
+        if (insertAt == from) return true
+        val above = without[insertAt - 1]
+        val below = without.getOrNull(insertAt)
+        batcher.pushMove(moved.blockId, above.blockId, below?.blockId)
+        rows.removeAt(from)
+        rows.add(insertAt, moved)
+        return true
+    }
+
     fun onArrow(rowIndex: Int, goDown: Boolean): Boolean {
         if (goDown) {
             val next = rows.getOrNull(rowIndex + 1) ?: run {

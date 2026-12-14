@@ -39,8 +39,11 @@
     padding: 4px 0;
     box-sizing: border-box;
   }
-  /* The :: handle. Tapping it reports to Kotlin, which opens the block menu. */
+  /* The :: handle. Tapping it puts the block "in hand" in the bubble below.
+     Hidden until the special menu's "drag handles" turns handles on, so the
+     editor takes the full width; the title never gets one at all. */
   .zk-handle {
+    display: none;
     width: 24px;
     flex: 0 0 24px;
     padding-top: 4px;
@@ -50,7 +53,46 @@
     user-select: none;
     -webkit-user-select: none;
   }
+  #stage.zk-handles-on .zk-handle { display: block; }
   .zk-editor { flex: 1 1 auto; min-width: 0; }
+
+  /* The title's text. theme.js sets fontSize "inherit", so this is the one
+     place the title's size is decided. */
+  .zk-block.zk-title .zk-editor { font-size: 26px; font-weight: 700; line-height: 1.2; }
+
+  /* The block "in hand": a circle fixed at the bottom of the screen. Dragging
+     out of it shows where the block will land; a plain tap puts it back down. */
+  .zk-bubble {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: rgba(30, 41, 59, 0.95);
+    border: 1px solid rgba(138, 180, 255, 0.6);
+    color: #8ab4ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    z-index: 10;
+  }
+  /* Where the block lands if the finger is released now. */
+  .zk-drop-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: #8ab4ff;
+    pointer-events: none;
+    z-index: 9;
+  }
 
   .cm-editor, .cm-scroller, .cm-content { background: transparent !important; }
   /* The block's height is its content's height; the page scrolls, not the editor. */
@@ -86,6 +128,9 @@
     var target = ev.target;
     var box = (target && target.closest) ? target.closest(".zk-block") : null;
     if (box) return;
+    // The bubble is the drag UI, not "outside": touching it must not turn the
+    // keyboard off.
+    if (target && target.closest && target.closest(".zk-bubble")) return;
     try {
       window.CmHost.postEvent(JSON.stringify({ kind: "tap_outside", id: "" }));
     } catch (e) { /* logged in Kotlin */ }
@@ -107,13 +152,14 @@
   // Blocks are ordinary divs in normal document flow, in list order, so the
   // stage scrolls as one document. Kotlin drives it through these calls (see
   // markdown_conversion/cm.kt):
-  //   createBlock(id, initialText, titlesJson)   that block's box, in its place
+  //   createBlock(id, initialText, titlesJson, isTitle)   that block's box
   //   destroyBlock(id)                           that block goes away
   //   setOrder(ids)                              the page's order, top to bottom
   //   scrollBlockIntoView(id)                    caret placement asked for it
+  //   setShowHandles(on)                         the :: handles, on or off
   //
   // And it calls back:
-  //   CmHost.postEvent({id, kind: "handle_click" | "focused"})   via the "cm" event
+  //   CmHost.postEvent({id, kind: "focused" | "move_block"})    via the "cm" event
   //   CmHost.postCreated(id)                                     an editor was built
   //
   // createBlock makes the box at once, so it is in the right DOM position
@@ -268,29 +314,32 @@
 
     // ---- blocks -----------------------------------------------------------
 
-    function createBlock(id, initialText, titlesJson) {
+    function createBlock(id, initialText, titlesJson, isTitle) {
       if (blocks.has(id)) destroyBlock(id);
       var box = document.createElement("div");
-      box.className = "zk-block";
+      box.className = isTitle ? "zk-block zk-title" : "zk-block";
       box.setAttribute("data-block-id", id);
 
       var inner = document.createElement("div");
       inner.className = "zk-inner";
 
-      var handle = document.createElement("div");
-      handle.className = "zk-handle";
-      handle.textContent = "::";
-      handle.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      handle.addEventListener("click", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        post({ kind: "handle_click", id: id });
-      });
+      // The title has no handle: it never moves and is never a drop target.
+      if (!isTitle) {
+        var handle = document.createElement("div");
+        handle.className = "zk-handle";
+        handle.textContent = "::";
+        handle.addEventListener("mousedown", function (e) { e.preventDefault(); });
+        handle.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          pickUp(id);
+        });
+        inner.appendChild(handle);
+      }
 
       var editor = document.createElement("div");
       editor.className = "zk-editor";
 
-      inner.appendChild(handle);
       inner.appendChild(editor);
       box.appendChild(inner);
       stage.appendChild(box);
@@ -302,6 +351,8 @@
       });
 
       blocks.set(id, {
+        id: id,
+        isTitle: !!isTitle,
         box: box,
         inner: inner,
         editor: editor,
@@ -321,6 +372,7 @@
       }
       var rec = blocks.get(id);
       if (!rec) return;
+      if (heldId === id) putDown();
       if (rec.built) {
         try { cmBridge.destroy(id); } catch (e) { /* logged in Kotlin */ }
       }
@@ -339,11 +391,133 @@
       }
     }
 
+    // ---- handles ----------------------------------------------------------
+
+    // Whether the :: handles are drawn at all. Off by default; the special menu's
+    // "drag handles" row toggles it. Off means the editor takes the full width.
+    function setShowHandles(on) {
+      stage.classList.toggle("zk-handles-on", !!on);
+    }
+
+    // ---- the block in hand (bubble drag) ---------------------------------
+
+    // The only way a block moves on Android. Tapping a handle picks the block up
+    // into a bubble fixed at the bottom of the screen; dragging out of the bubble
+    // shows the gap it would land in; releasing there reports the move. A plain
+    // tap on the bubble puts the block back down. The move itself is applied by
+    // Kotlin: it owns the row order and pushes it back with setOrder.
+    var heldId = null;
+    var bubble = null;
+    var dropLine = null;
+    var dragging = false;
+    var dragStartY = 0;
+    var TAP_SLOP_PX = 6;
+
+    function removeDropLine() {
+      if (dropLine && dropLine.parentNode) dropLine.parentNode.removeChild(dropLine);
+      dropLine = null;
+    }
+
+    // The gap a release at [clientY] would land in: the first candidate whose box
+    // centre is below the pointer, else the end of the list (before = null). The
+    // title is never a candidate and neither is the held block.
+    function gapAt(clientY) {
+      var candidates = [];
+      for (var i = 0; i < order.length; i++) {
+        if (order[i] === heldId) continue;
+        var rec = blocks.get(order[i]);
+        if (!rec || rec.isTitle) continue;
+        candidates.push(rec);
+      }
+      for (var j = 0; j < candidates.length; j++) {
+        var rect = candidates[j].box.getBoundingClientRect();
+        if (rect.top + rect.height / 2 >= clientY) {
+          return { before: candidates[j].id, top: rect.top };
+        }
+      }
+      var last = candidates.length ? candidates[candidates.length - 1] : null;
+      return {
+        before: null,
+        top: last ? last.box.getBoundingClientRect().bottom : 0
+      };
+    }
+
+    function showDropLine(gap) {
+      if (!dropLine) {
+        dropLine = document.createElement("div");
+        dropLine.className = "zk-drop-line";
+        document.body.appendChild(dropLine);
+      }
+      dropLine.style.top = Math.max(0, gap.top + window.scrollY - 2) + "px";
+    }
+
+    function putDown() {
+      heldId = null;
+      dragging = false;
+      removeDropLine();
+      if (bubble && bubble.parentNode) bubble.parentNode.removeChild(bubble);
+      bubble = null;
+    }
+
+    function pickUp(id) {
+      var rec = blocks.get(id);
+      if (!rec || rec.isTitle) return;
+      if (bubble) putDown();
+      heldId = id;
+      bubble = document.createElement("div");
+      bubble.className = "zk-bubble";
+      bubble.textContent = "::";
+      bubble.addEventListener("pointerdown", bubblePointerDown);
+      bubble.addEventListener("pointermove", bubblePointerMove);
+      bubble.addEventListener("pointerup", bubblePointerUp);
+      bubble.addEventListener("pointercancel", bubblePointerUp);
+      document.body.appendChild(bubble);
+    }
+
+    function bubblePointerDown(ev) {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      ev.preventDefault();
+      dragging = false;
+      dragStartY = ev.clientY;
+      try { bubble.setPointerCapture(ev.pointerId); } catch (e) { /* logged in Kotlin */ }
+    }
+
+    function bubblePointerMove(ev) {
+      if (!bubble) return;
+      if (!bubble.hasPointerCapture(ev.pointerId)) return;
+      if (!dragging && Math.abs(ev.clientY - dragStartY) < TAP_SLOP_PX) return;
+      dragging = true;
+      showDropLine(gapAt(ev.clientY));
+    }
+
+    function bubblePointerUp(ev) {
+      if (!bubble) return;
+      try {
+        if (bubble.hasPointerCapture(ev.pointerId)) bubble.releasePointerCapture(ev.pointerId);
+      } catch (e) { /* logged in Kotlin */ }
+      if (ev.type === "pointercancel") {
+        // The gesture was taken away: keep the block in hand, drop the drag.
+        dragging = false;
+        removeDropLine();
+        return;
+      }
+      if (!dragging) {
+        // A tap on the bubble puts the block back down.
+        putDown();
+        return;
+      }
+      var gap = gapAt(ev.clientY);
+      var moved = heldId;
+      putDown();
+      post({ kind: "move_block", id: moved, before: gap.before });
+    }
+
     window.zkHost = {
       createBlock: createBlock,
       destroyBlock: destroyBlock,
       setOrder: setOrder,
-      scrollBlockIntoView: scrollBlockIntoView
+      scrollBlockIntoView: scrollBlockIntoView,
+      setShowHandles: setShowHandles
     };
   })();
 </script>

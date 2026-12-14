@@ -70,6 +70,7 @@ fun Modifier.interceptDoubleTap(onDoubleTap: () -> Unit): Modifier = pointerInpu
 
 private const val KEYWORD_LINK_TO_EXISTING = "link to existing page"
 private const val KEYWORD_MARKER = "marker"
+private const val KEYWORD_DRAG_HANDLES = "drag handles"
 
 /**
  * Special menu overlay. Mirrors web's leptos_components/special_menu/core.rs.
@@ -88,6 +89,7 @@ fun SpecialMenu(
     onDismiss: () -> Unit,
     onFinishLinkingToExistingPage: (TitleMatch) -> Unit,
     markerHandles: MarkerMenuHandles,
+    onToggleDragHandles: () -> Unit,
 ) {
     val colors = LocalFeelColors.current
     var menuState by remember { mutableStateOf<MenuOption?>(null) }
@@ -158,6 +160,10 @@ fun SpecialMenu(
                         onSelect = { menuState = it },
                         markerHandles = markerHandles,
                         onOpenMarkerMenu = { menuState = MenuOption.MarkerMenu },
+                        onToggleDragHandles = {
+                            onToggleDragHandles()
+                            onDismiss()
+                        },
                     )
                     is MenuOption.LinkToExistingPage -> LinkToExistingPage(
                         onFinish = { onFinishLinkingToExistingPage(it); menuState = null }
@@ -178,6 +184,7 @@ private fun WriteField(
     onSelect: (MenuOption) -> Unit,
     markerHandles: MarkerMenuHandles,
     onOpenMarkerMenu: () -> Unit,
+    onToggleDragHandles: () -> Unit,
 ) {
     val colors = LocalFeelColors.current
     var text by remember { mutableStateOf("") }
@@ -192,6 +199,7 @@ private fun WriteField(
         buildList {
             if (KEYWORD_LINK_TO_EXISTING.contains(query)) add(KEYWORD_LINK_TO_EXISTING)
             if (KEYWORD_MARKER.contains(query)) add(KEYWORD_MARKER)
+            if (KEYWORD_DRAG_HANDLES.contains(query)) add(KEYWORD_DRAG_HANDLES)
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,7 +234,10 @@ private fun WriteField(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(colors.surface2)
-                    .clickable { onSelect(MenuOption.LinkToExistingPage) }
+                    .clickable {
+                        if (keyword == KEYWORD_DRAG_HANDLES) onToggleDragHandles()
+                        else onSelect(MenuOption.LinkToExistingPage)
+                    }
                     .padding(12.dp)
             ) {
                 BasicText(keyword, style = TextStyle(fontSize = 15.sp, color = colors.fg))

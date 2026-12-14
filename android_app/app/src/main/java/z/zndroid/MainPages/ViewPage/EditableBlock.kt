@@ -3,19 +3,6 @@ package z.zndroid.MainPages.ViewPage
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,11 +13,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -89,7 +73,6 @@ import z.zndroid.markdown_conversion.main_for_on_link_click.mainOnLinkClick
 @Composable
 fun EditableBlock(
     row: BlockRow,
-    index: Int,
     session: PageSession,
     host: WebView,
     pageScroll: PageScroll? = null,
@@ -101,7 +84,6 @@ fun EditableBlock(
     val currentOnOpenPage by rememberUpdatedState(onOpenPage)
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-    var showMenu by remember { mutableStateOf(false) }
 
     // The token this mount registered its editor handle under. Kept so dispose
     // can remove only its own registration: the same block id can re-mount, and
@@ -246,11 +228,13 @@ fun EditableBlock(
                     }
                 }
             },
-            // The `::` handle is a div in the host page now. Tapping it opens the
-            // same block menu a tap on Compose's handle used to.
-            onHandleClick = {
-                mainHandler.post { showMenu = true }
+            // The `::` handle is a div in the host page. Tapping it picks the
+            // block up into the drag bubble; releasing the drag reports the drop
+            // as "put this block before that one" (null = end of the page).
+            onMoveBlock = { beforeId ->
+                mainHandler.post { session.onMoveBlockTo(row.blockId, beforeId) }
             },
+            isTitle = isTitle,
             // A block taking DOM focus. Every tap on a block does this, not just
             // the structural actions, so nothing scrolls from here: scrolling on
             // every focus event made each tap jump the page once the keyboard
@@ -358,27 +342,6 @@ fun EditableBlock(
         }
     }
 
-    if (showMenu) {
-        BlockActionMenu(
-            blockText = row.textFieldValue.text,
-            canMoveUp = index >= 2,
-            canMoveDown = !isTitle && index < session.rows.size - 1,
-            canDelete = !isTitle && session.rows.count { !it.isTitle } > 1,
-            onDelete = {
-                session.onDeleteBlock(index)
-                showMenu = false
-            },
-            onMoveUp = {
-                session.onMoveUp(index)
-                showMenu = false
-            },
-            onMoveDown = {
-                session.onMoveDown(index)
-                showMenu = false
-            },
-            onDismiss = { showMenu = false }
-        )
-    }
 }
 
 /** Quotes a string for a log line. */
@@ -493,50 +456,3 @@ private fun handleKeyIntent(
     }
 }
 
-@Composable
-fun BlockActionMenu(
-    blockText: String,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    canDelete: Boolean,
-    onDelete: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {},
-        title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    Button(onClick = { }) { Text("H1") }
-                    Button(onClick = { }) { Text("Todo") }
-                    Button(onClick = onDelete, enabled = canDelete) { Text("Del") }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    Button(onClick = onMoveUp, enabled = canMoveUp) { Text("Up") }
-                    Button(onClick = onMoveDown, enabled = canMoveDown) { Text("Down") }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Text(
-                        text = blockText,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            }
-        }
-    )
-}
