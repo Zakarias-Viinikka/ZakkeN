@@ -1,0 +1,109 @@
+/* ============================================
+   Page wrapper
+   ============================================ */
+
+.mc_root {
+  box-sizing: border-box;
+  padding-top: 24px;
+}
+
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #2c3548 transparent;
+}
+
+@keyframes mc_fade_in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.mc_root .ps-stage {
+  animation: mc_fade_in 0.25s ease both;
+}
+
+/* ============================================
+   Back arrow (top left, goes to the menu)
+   ============================================ */
+
+.mc_back {
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  z-index: 100;
+}
+
+.mc_back a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #1c1f26;
+  border: 1px solid #2c303a;
+  color: #d8dce3;
+  text-decoration: none;
+  box-shadow: none;
+  transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.mc_back a:hover {
+  border-color: #5fd0b8;
+  color: #5fd0b8;
+  transform: translateX(-2px);
+}
+
+.mc_back a:focus-visible {
+  outline: 2px solid #5fd0b8;
+  outline-offset: 2px;
+}
+
+.mc_back_icon {
+  display: inline-flex;
+  line-height: 0;
+}
+
+/* ============================================
+   Page look (scoped under .mc_root so these win over the black box css)
+   ============================================ */
+
+.mc_root .ps-page-panel {
+  background: #1c2433;
+  border: 1px solid rgba(228, 233, 242, 0.09);
+  border-top: 1px solid rgba(138, 180, 255, 0.55);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.mc_root .ps-box {
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mc_root .ps-box:not(.ps-box-title):not(.ps-ghost):not(.ps-dragging):hover {
+  background: rgba(228, 233, 242, 0.025);
+  border-color: rgba(228, 233, 242, 0.12);
+}
+
+.mc_root .ps-box:not(.ps-box-title):not(.ps-ghost):not(.ps-dragging):focus-within {
+  background: rgba(138, 180, 255, 0.05);
+  border-color: rgba(138, 180, 255, 0.3);
+}
+
+.mc_root .ps-box.ps-dragging {
+  background: #2b3648;
+  box-shadow: 0 0 0 1px rgba(138, 180, 255, 0.2), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
+}
+
+.mc_root .ps-content {
+  line-height: 1.7;
+  letter-spacing: 0.005em;
+}
+
+.mc_root .ps-box.ps-box-title .ps-content {
+  letter-spacing: -0.03em;
+}
+
+.mc_root .ps-vacuum {
+  background: rgba(138, 180, 255, 0.04);
+  border-color: rgba(138, 180, 255, 0.35);
+}
