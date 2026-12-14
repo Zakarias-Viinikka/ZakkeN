@@ -278,9 +278,37 @@ class E2eReceiver : BroadcastReceiver() {
         "place_marker" -> success(E2eActionRunner.placeMarker(args))
         "clear_markers" -> success(E2eActionRunner.clearMarkers(args))
         "marker_action" -> success(E2eActionRunner.markerAction(appContext, args))
+        // marker_action also takes op "group" (the marker menu's Group button).
+        "toggle_group" -> success(E2eActionRunner.toggleGroup(args))
+        "delete_group_at_caret" -> success(E2eActionRunner.deleteGroupAtCaret(args))
+        "group_state" -> success(E2eActionRunner.groupStateCommand(args))
         "marker_state" -> success(E2eActionRunner.markerStateCommand(args))
         "marker_decorations" -> success(E2eActionRunner.markerDecorations(args))
         "clipboard_text" -> success(E2eActionRunner.clipboardText(appContext))
+
+        // Run one in-app dev check by id (the same list Dev Tools runs), or all
+        // of them when no id is given. Returns each check's status and message.
+        "run_dev_check" -> {
+            ready()
+            val id = args.optString("id", "")
+            val out = JSONArray()
+            val results = if (id.isEmpty()) {
+                z.zndroid.Tests.DevCheckRegistry.checks.map { z.zndroid.Tests.DevCheckRegistry.runOne(it.id) }
+            } else {
+                listOf(z.zndroid.Tests.DevCheckRegistry.runOne(id))
+            }
+            for (r in results) {
+                out.put(
+                    JSONObject()
+                        .put("id", r.id)
+                        .put("name", r.name)
+                        .put("status", r.status.name)
+                        .put("message", r.message)
+                        .put("detail", r.detail ?: JSONObject.NULL)
+                )
+            }
+            success(JSONObject().put("results", out))
+        }
 
         // The milestones of the most recent page open, measured inside the app
         // so no adb round trip sits inside the number. See PageLoadTiming.
@@ -440,10 +468,14 @@ class E2eReceiver : BroadcastReceiver() {
             "place_marker",
             "clear_markers",
             "marker_action",
+            "toggle_group",
+            "delete_group_at_caret",
+            "group_state",
             "marker_state",
             "marker_decorations",
             "clipboard_text",
             "page_load_timing",
+            "run_dev_check",
         )
 
         /** Commands that answer asynchronously; see onReceive. */
@@ -459,9 +491,13 @@ class E2eReceiver : BroadcastReceiver() {
             "place_marker",
             "clear_markers",
             "marker_action",
+            "toggle_group",
+            "delete_group_at_caret",
+            "group_state",
             "marker_state",
             "marker_decorations",
             "clipboard_text",
+            "run_dev_check",
         )
     }
 }

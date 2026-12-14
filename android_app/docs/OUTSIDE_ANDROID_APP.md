@@ -624,3 +624,21 @@ V3's bootstrap delegates to V2's. `assertLatestMatchesBlueprints` now
 compares `every_block_in_existence` (and its foreign keys) against
 `Version2.kt`, not `Version1.kt`. Everything else still compares
 against `Version1.kt`.
+
+## What changed again - 2026-12-14 (groups, and V7)
+
+The web client got a groups feature. Android only had to keep compiling against the shared crates and adopt the new column; there is no group UI or behaviour on Android, and Android writes no group rows.
+
+`every_block_in_existence` gained a ninth column, `meta` (TEXT, NOT NULL, last, index 8). It holds one JSON string per row. Web's schema version 4 added the same column the same way.
+
+Row builder: `new_every_block_in_existence_row(is_title, is_part_of_main_menu_page, content, my_id_as_given_by_yrs, id_of_page_i_belong_to, frac_position, meta)` - seven arguments. `create_page` fills the two blocks it makes with `""`.
+
+LoveLetterSketch / LoveLetter gained three variants at the END of the enum, in this order: `CreateGroup`, `RemoveGroup`, `MoveGroup`. The order is frozen (bincode). Each sketch carries `group_start_block_id`, `group_end_block_id` and `target_page_id`; the `LoveLetter` adds `snapshot_of_edit`. All three apply as a normal snapshot merge.
+
+Builder types: `EveryBlockInExistenceInsertCtx`, `ExistingBlock`, `FinalBlock` and `ReconcileOp::Insert` gained `meta`, and `ReconcileOp` gained `UpdateMeta { block_id, new_meta }`. `edit_block_meta`, `create_group`, `remove_group` and `move_group` are not uniffi exports, so there is nothing new in the Kotlin executor to mirror.
+
+Android's migration: `V6.updateOnce` calls `db.addColumn` for `meta` with `defaultValue = "''"` (z_db refuses a NOT NULL added column with an empty default; the quoted form is the SQL empty string), and `SchemaVersion.LATEST` is V7.
+
+What groups are, for when Android implements it: a group is a `group_start` row and a `group_end` row sharing a `group_id`, with the child blocks between them in frac order; no nesting. The role lives in the row's `meta`: start `{"group_role":"start","group_id":"<id>","hide_group":false}`, end `{"group_role":"end","group_id":"<id>"}`. `""` or non-JSON is a plain text block. The web parser is `web_interface/src/group_structure.rs`.
+
+Android implemented the group feature on 2026-12-14 (see AI_READ_THIS.md's Groups section): the four builder functions are now uniffi-exported, `PageSession` mirrors web's group rules, the host page renders the group markup, and the special/marker menus have the group actions. Android has no cross-page moves and no group dragging (a group_start is dragged as a whole group on web; Android's bubble drag moves single blocks and refuses group marker rows).

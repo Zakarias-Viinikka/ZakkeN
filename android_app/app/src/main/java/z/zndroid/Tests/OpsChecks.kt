@@ -297,6 +297,105 @@ object OpsChecks {
         }
     }
 
+    /**
+     * The pure group rules, no DB: the same assertions as the Rust unit tests in
+     * `web_interface/src/group_structure.rs`. Built from in-memory rows so it
+     * does not need a page with real group markers.
+     */
+    suspend fun groupRules(): DevCheckResult {
+        val id = "ops.group_rules"
+        val name = "Ops group structure rules"
+        return try {
+            fun row(blockId: String, text: String = "", meta: String = "", isTitle: Boolean = false) =
+                z.zndroid.editor.BlockRow(blockId, isTitle, text, meta)
+            fun start(gid: String, hide: Boolean) =
+                row("s-$gid", meta = z.zndroid.editor.groupStartMeta(gid, hide))
+            fun end(gid: String) =
+                row("e-$gid", meta = z.zndroid.editor.groupEndMeta(gid))
+
+            val rows = listOf(
+                row("a", "a"),
+                start("g1", false),
+                row("c1", "c1"),
+                row("c2", "c2"),
+                end("g1"),
+                row("b", "b"),
+            )
+            fun require(cond: Boolean, msg: String) {
+                if (!cond) throw Exception(msg)
+            }
+            // kindOf
+            require(z.zndroid.editor.kindOf(row("x")) is z.zndroid.editor.RowKind.Text, "empty meta is Text")
+            require(z.zndroid.editor.kindOf(row("x", meta = "not json")) is z.zndroid.editor.RowKind.Text, "garbage meta is Text")
+            require(
+                z.zndroid.editor.kindOf(rows[1]) == z.zndroid.editor.RowKind.GroupStart("g1", false),
+                "start parsed"
+            )
+            require(
+                z.zndroid.editor.kindOf(rows[4]) == z.zndroid.editor.RowKind.GroupEnd("g1"),
+                "end parsed"
+            )
+            // spans
+            val spans = z.zndroid.editor.groupSpans(rows)
+            require(spans.size == 1, "one span, got ${spans.size}")
+            require(spans[0].startIdx == 1 && spans[0].endIdx == 4, "span 1..4, got ${spans[0]}")
+            require(spans[0].groupId == "g1", "groupId g1")
+            // containing
+            require(z.zndroid.editor.groupSpanContaining(rows, 0) == null, "0 not in group")
+            require(z.zndroid.editor.groupSpanContaining(rows, 1) != null, "start is in group area")
+            require(z.zndroid.editor.groupSpanContaining(rows, 3) != null, "child is in group area")
+            require(z.zndroid.editor.groupSpanContaining(rows, 4) == null, "end is not an area")
+            // caret eligibility
+            require(z.zndroid.editor.caretEligibleRowBelow(rows, 0) == 1, "below 0 = 1")
+            require(z.zndroid.editor.caretEligibleRowBelow(rows, 1) == 2, "below 1 = 2")
+            require(z.zndroid.editor.caretEligibleRowBelow(rows, 2) == 3, "below 2 = 3")
+            require(z.zndroid.editor.caretEligibleRowBelow(rows, 3) == 5, "below 3 skips end = 5")
+            require(z.zndroid.editor.caretEligibleRowAbove(rows, 5) == 3, "above 5 = 3")
+            require(z.zndroid.editor.caretEligibleRowAbove(rows, 0) == null, "above 0 = none")
+            // text_row_above
+            require(z.zndroid.editor.textRowAbove(rows, 5) == 3, "text above 5 = last child")
+            require(z.zndroid.editor.textRowAbove(rows, 2) == 1, "text above first child = group title")
+            // collapsed
+            val collapsed = rows.toMutableList().also { it[1] = start("g1", true) }
+            require(!z.zndroid.editor.isCaretEligible(collapsed, 2), "hidden child not eligible")
+            require(z.zndroid.editor.isCaretEligible(collapsed, 1), "group title still eligible")
+            require(z.zndroid.editor.caretEligibleRowBelow(collapsed, 1) == 5, "below title skips hidden children and end")
+            require(z.zndroid.editor.caretEligibleRowAbove(collapsed, 5) == 1, "above 5 = group title")
+            require(z.zndroid.editor.textRowAbove(collapsed, 5) == 1, "text above 5 = group title")
+            // range
+            require(!z.zndroid.editor.rangeTouchesExistingGroup(rows, 0, 0), "0..0 free")
+            require(z.zndroid.editor.rangeTouchesExistingGroup(rows, 0, 2), "0..2 touches")
+            require(z.zndroid.editor.rangeTouchesExistingGroup(rows, 2, 3), "2..3 inside")
+            require(z.zndroid.editor.rangeTouchesExistingGroup(rows, 1, 4), "1..4 contains")
+            require(!z.zndroid.editor.rangeTouchesExistingGroup(rows, 5, 5), "5..5 free")
+            // empty group
+            require(!z.zndroid.editor.groupIsEmpty(rows, spans[0]), "with children not empty")
+            val emptied = listOf(row("a", "a"), start("g1", false), end("g1"))
+            val emptySpan = z.zndroid.editor.groupSpans(emptied)[0]
+            require(z.zndroid.editor.groupIsEmpty(emptied, emptySpan), "no children + empty title is empty")
+            val titled = listOf(row("a", "a"), row("s-g1", "title", z.zndroid.editor.groupStartMeta("g1", false)), end("g1"))
+            require(
+                !z.zndroid.editor.groupIsEmpty(titled, z.zndroid.editor.groupSpans(titled)[0]),
+                "title with text stays"
+            )
+            // visuals
+            val vis = z.zndroid.editor.groupRowVisuals(collapsed)
+            require(vis["c1"]?.hidden == true, "child hidden in collapsed")
+            require(vis["e-g1"]?.hidden == true, "end hidden in collapsed")
+            require(vis["s-g1"]?.hidden == false, "start visible in collapsed")
+            require(vis["s-g1"]?.toggleLabel == "show", "collapsed toggle says show")
+            require(z.zndroid.editor.groupRowVisuals(rows)["s-g1"]?.toggleLabel == "hide", "open toggle says hide")
+            // unbalanced does not throw
+            val unbal = listOf(row("a", "a"), start("g9", false), row("c", "c"))
+            require(z.zndroid.editor.groupSpans(unbal).isEmpty(), "unpaired start ignored")
+            require(!z.zndroid.editor.groupsAreBalanced(unbal), "unbalanced detected")
+            require(z.zndroid.editor.groupsAreBalanced(rows), "balanced detected")
+            pass(id, name, "group kind, spans, caret skipping, range and visuals match web")
+        } catch (e: Exception) {
+            fail(id, name, "Exception: ${e.message}", e.stackTraceToString())
+        }
+    }
+
     suspend fun unicodeEdit(): DevCheckResult {
         val id = "ops.unicode_edit"
         val name = "Ops unicode edit (accents, emoji, split mid-string)"

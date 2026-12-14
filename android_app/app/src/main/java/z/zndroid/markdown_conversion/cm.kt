@@ -83,6 +83,7 @@ object Cm {
     private val moveBlockHandlers = ConcurrentHashMap<String, (String?) -> Unit>()
     private val focusedHandlers = ConcurrentHashMap<String, () -> Unit>()
     private val readyHandlers = ConcurrentHashMap<String, () -> Unit>()
+    private val groupToggleHandlers = ConcurrentHashMap<String, () -> Unit>()
 
     /**
      * The page was tapped outside every block. Set by the ViewPage that is on
@@ -136,7 +137,9 @@ object Cm {
         onInput: ((RawInput) -> Unit)? = null,
         onMoveBlock: ((String?) -> Unit)? = null,
         onFocused: (() -> Unit)? = null,
+        onToggleGroup: (() -> Unit)? = null,
         isTitle: Boolean = false,
+        rowKind: String = "text",
     ) {
         webViews[id] = webView
         eventHandlers[id] = onEvent
@@ -144,18 +147,21 @@ object Cm {
         if (onMoveBlock != null) moveBlockHandlers[id] = onMoveBlock
         if (onFocused != null) focusedHandlers[id] = onFocused
         if (onReady != null) readyHandlers[id] = onReady
+        if (onToggleGroup != null) groupToggleHandlers[id] = onToggleGroup
         PageLoadTiming.mark("first_cm_create_called")
         PageLoadTiming.update("last_cm_create_called")
         whenHostLoaded {
             if (webViews.containsKey(id)) {
                 val titlesJson = titlesToJson(titles)
                 val js = "zkHost.createBlock(${jsonQuote(id)}, ${jsonQuote(initial)}, " +
-                    "${jsonQuote(titlesJson)}, $isTitle)"
+                    "${jsonQuote(titlesJson)}, $isTitle, ${jsonQuote(rowKind)})"
                 PageLoadTiming.mark("first_js_issued")
                 PageLoadTiming.update("last_js_issued")
                 // This makes the block's BOX and puts it in its place. Its editor
                 // is built by the host page's queue in list order; the host reports
                 // that with postCreated, and that is this block's "ready".
+                // A group_end row is a non-editable edge: its box is made, no
+                // editor is ever built, and postCreated never comes for it.
                 webView.evaluateJavascript(js, null)
             }
         }
@@ -265,6 +271,35 @@ object Cm {
      */
     fun setShowHandles(show: Boolean) {
         hostCall("zkHost.setShowHandles($show)")
+    }
+
+    /**
+     * How the host page draws the group rows this page has: which blocks are
+     * hidden inside a collapsed group, which are indented as children, and what
+     * a group_start's toggle button says. Derived from the rows' meta on every
+     * change, so a remote hide toggle moves the button text too.
+     */
+    fun setGroupFlags(visuals: Map<String, z.zndroid.editor.GroupRowVisual>) {
+        val root = JSONObject()
+        try {
+            for ((id, v) in visuals) {
+                val o = JSONObject()
+                o.put("hidden", v.hidden)
+                o.put("inGroup", v.inGroup)
+                if (v.toggleLabel == null) o.put("toggleLabel", JSONObject.NULL)
+                else o.put("toggleLabel", v.toggleLabel)
+                root.put(id, o)
+            }
+        } catch (e: org.json.JSONException) {
+            Log.e(
+                TAG,
+                "err_msg=could not build group flags: ${e.message}, " +
+                    "method=setGroupFlags, file=markdown_conversion/cm.kt",
+                e,
+            )
+            return
+        }
+        hostCall("zkHost.setGroupFlags(${jsonQuote(root.toString())})")
     }
 
     /**
@@ -465,6 +500,7 @@ object Cm {
         moveBlockHandlers.remove(id)
         focusedHandlers.remove(id)
         readyHandlers.remove(id)
+        groupToggleHandlers.remove(id)
         synchronized(pendingOps) {
             readyIds.remove(id)
             pendingOps.remove(id)
@@ -812,6 +848,11 @@ object Cm {
                 }
                 "focused" -> {
                     focusedHandlers[id]?.invoke()
+                    return false
+                }
+                "group_toggle" -> {
+                    // The group header's hide/show button was tapped.
+                    groupToggleHandlers[id]?.invoke()
                     return false
                 }
                 "tap" -> {

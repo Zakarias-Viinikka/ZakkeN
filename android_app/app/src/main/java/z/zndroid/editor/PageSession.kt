@@ -25,8 +25,15 @@ import java.util.UUID
 class BlockRow(
     val blockId: String,
     val isTitle: Boolean,
-    initialText: String
+    initialText: String,
+    initialMeta: String = ""
 ) {
+    /**
+     * The row's `meta` JSON column (every_block_in_existence.meta). A group
+     * marker's role lives here; `""` is a plain text block. Compose state so a
+     * hide toggle or a remote meta change re-renders the group.
+     */
+    var meta by mutableStateOf(initialMeta)
     /**
      * The app's copy of this block's text. NOT the owner of it: CodeMirror holds
      * the text, and this is written only after the editor reports. See
@@ -114,7 +121,7 @@ class PageSession(
 
     init {
         for (row in mirrorRows) {
-            rows.add(BlockRow(row.blockId, row.isTitle, row.content))
+            rows.add(BlockRow(row.blockId, row.isTitle, row.content, row.meta))
         }
     }
 
@@ -237,80 +244,102 @@ class PageSession(
     fun onBackspaceAtStart(rowIndex: Int) {
         // Every return path must answer the in-flight item with exactly one caret
         // destination, or the executor waits out STRUCTURAL_DESTINATION_TIMEOUT_MS
-        // (a one-second input freeze). Mirrors web's on_merge_with_above.rs.
+        // (a one-second input freeze). Mirrors web's on_merge_with_above.rs and
+        // on_delete_request.rs.
         //
-        // Decided: like web's on_delete_request, an empty body block directly under
-        // the title is deleted and the caret goes to the end of the title. The
-        // normal-block guard (a page always keeps one body block) lives here too,
-        // because the menu's onDeleteBlock is not on this path.
+        // Web sends MergeUp on an empty block to on_delete_request and on a
+        // non-empty block to on_merge_with_above; both live here. Group trips
+        // copied from web:
+        //  - a group marker row is never merged or deleted here;
+        //  - the "at least one body block" guard counts only Text rows;
+        //  - the row above is textRowAbove (a group title is editable text,
+        //    a group_end and hidden children are skipped);
+        //  - after a delete or merge, an emptied group is removed.
         val row = rows[rowIndex]
         if (row.isTitle) {
             focusStay()
             return
         }
-        val aboveIndex = rowIndex - 1
-        if (aboveIndex < 0) {
+        val kind = kindOf(row)
+        if (kind is RowKind.GroupStart || kind is RowKind.GroupEnd) {
             focusStay()
             return
         }
-        val above = rows[aboveIndex]
-        if (above.isTitle) {
-            // A non-empty block never merges into the title. An empty one is
-            // deleted unless it is the only body block.
-            if (row.textFieldValue.text.isEmpty() && rows.count { !it.isTitle } > 1) {
-                batcher.pushDelete(row.blockId)
-                rows.removeAt(rowIndex)
-                focusAtEnd(above.blockId)
+        if (row.textFieldValue.text.isEmpty()) {
+            // web's on_delete_request.
+            val normalCount = rows.count { !it.isTitle && kindOf(it) is RowKind.Text }
+            if (normalCount <= 1) {
+                focusStay()
+                return
+            }
+            val aboveId = caretEligibleRowAbove(rows, rowIndex)?.let { rows[it].blockId }
+            batcher.pushDelete(row.blockId)
+            rows.removeAt(rowIndex)
+            removeEmptiedGroups()
+            if (aboveId != null) {
+                focusAtEnd(aboveId)
             } else {
                 focusStay()
             }
             return
         }
-
-        if (row.textFieldValue.text.isEmpty()) {
-            val targetOffset = above.textFieldValue.text.length
-            above.textFieldValue = above.textFieldValue.copy(
-                selection = TextRange(targetOffset)
-            )
-            batcher.pushDelete(row.blockId)
-            rows.removeAt(rowIndex)
-            focusAtEnd(above.blockId)
-        } else if (above.textFieldValue.text.isEmpty()) {
+        // Non-empty: web's on_merge_with_above.
+        val aboveIndex = textRowAbove(rows, rowIndex)
+        if (aboveIndex == null) {
+            focusStay()
+            return
+        }
+        val above = rows[aboveIndex]
+        if (above.isTitle) {
+            // The title is not an ordinary block; it never absorbs a merge.
+            focusStay()
+            return
+        }
+        if (above.textFieldValue.text.isEmpty()) {
             batcher.pushDelete(above.blockId)
             rows.removeAt(aboveIndex)
+            removeEmptiedGroups()
             focusAtStart(row.blockId)
-        } else {
-            val aboveOld = above.textFieldValue.text
-            val joinOffset = aboveOld.length
-            val combined = aboveOld + row.textFieldValue.text
-            // Push the appending edit BEFORE mutating the row's shadow text.
-            // If we compute the diff after the mutation the diff is NoDiff
-            // and the merged text never reaches the boss. Later edits then
-            // overrun the shorter boss text and yrs throws "couldn't remove
-            // N items from an array". This is the 2026-11-25 device bug
-            // called "save failed couldn't remove 3 items from an array".
-            batcher.pushEdit(above.blockId, getDiff(aboveOld, combined))
-            above.textFieldValue = above.textFieldValue.copy(
-                text = combined,
-                selection = TextRange(joinOffset)
-            )
-            batcher.pushDelete(row.blockId)
-            rows.removeAt(rowIndex)
-            focusAtPos(above.blockId, joinOffset)
+            return
         }
+        val aboveOld = above.textFieldValue.text
+        val joinOffset = aboveOld.length
+        val combined = aboveOld + row.textFieldValue.text
+        // Push the appending edit BEFORE mutating the row's shadow text.
+        // If we compute the diff after the mutation the diff is NoDiff
+        // and the merged text never reaches the boss. Later edits then
+        // overrun the shorter boss text and yrs throws "couldn't remove
+        // N items from an array". This is the 2026-11-25 device bug
+        // called "save failed couldn't remove 3 items from an array".
+        batcher.pushEdit(above.blockId, getDiff(aboveOld, combined))
+        above.textFieldValue = above.textFieldValue.copy(
+            text = combined,
+            selection = TextRange(joinOffset)
+        )
+        batcher.pushDelete(row.blockId)
+        rows.removeAt(rowIndex)
+        removeEmptiedGroups()
+        focusAtPos(above.blockId, joinOffset)
     }
 
     fun onDeleteBlock(rowIndex: Int) {
         if (rowIndex <= 0) return
         val row = rows[rowIndex]
         if (row.isTitle) return
-        val normalCount = rows.count { !it.isTitle }
+        // web's on_delete_request: a group marker is not a normal block, and
+        // the guard counts only Text rows.
+        if (kindOf(row) !is RowKind.Text) return
+        val normalCount = rows.count { !it.isTitle && kindOf(it) is RowKind.Text }
         if (normalCount <= 1) return
-        val focusIdx = (rowIndex - 1).coerceAtLeast(0)
-        val focusRow = rows.getOrNull(focusIdx)
+        // web's on_delete_request: the caret goes to the nearest caret-eligible
+        // row above, skipping group_end rows and hidden children.
+        val aboveId = caretEligibleRowAbove(rows, rowIndex)?.let { rows[it].blockId }
         deleteBlockById(row.blockId)
-        if (focusRow != null) {
-            focusAtEnd(focusRow.blockId)
+        removeEmptiedGroups()
+        if (aboveId != null) {
+            focusAtEnd(aboveId)
+        } else {
+            focusStay()
         }
     }
 
@@ -395,6 +424,18 @@ class PageSession(
             )
             return false
         }
+        // A group marker row is not draggable (web: apply_move refuses
+        // is_title || group_row; a group_start is dragged as a whole group,
+        // which Android does not have).
+        val movedKind = kindOf(moved)
+        if (movedKind is RowKind.GroupEnd || movedKind is RowKind.GroupStart) {
+            android.util.Log.e(
+                "PageSession",
+                "err_msg=block $blockId is a group marker row, so nothing was moved, " +
+                    "method=onMoveBlockTo, file=editor/PageSession.kt",
+            )
+            return false
+        }
         if (beforeId == blockId) return true
         if (beforeId != null && rows.none { it.blockId == beforeId }) {
             android.util.Log.e(
@@ -404,6 +445,20 @@ class PageSession(
                     "method=onMoveBlockTo, file=editor/PageSession.kt",
             )
             return false
+        }
+        // A group_end is never a drop target (web's apply_move: a group_row
+        // neither moves nor receives a drop).
+        if (beforeId != null) {
+            val beforeRow = rows.first { it.blockId == beforeId }
+            if (kindOf(beforeRow) is RowKind.GroupEnd) {
+                android.util.Log.e(
+                    "PageSession",
+                    "err_msg=block $beforeId is a group_end row, so block " +
+                        "$blockId was not dropped before it, " +
+                        "method=onMoveBlockTo, file=editor/PageSession.kt",
+                )
+                return false
+            }
         }
         // Take the moving row out first, then read `beforeId`'s slot in what is
         // left: that is the index it has to be inserted at. Never index 0.
@@ -419,27 +474,146 @@ class PageSession(
         batcher.pushMove(moved.blockId, above.blockId, below?.blockId)
         rows.removeAt(from)
         rows.add(insertAt, moved)
+        // A drag can take the last child out of a group (web: on_move.rs calls
+        // remove_emptied_group_on_from_page after reordering the rows).
+        removeEmptiedGroups()
         return true
     }
 
     fun onArrow(rowIndex: Int, goDown: Boolean): Boolean {
-        if (goDown) {
-            val next = rows.getOrNull(rowIndex + 1) ?: run {
-                // Same rule as onBackspaceAtStart: always answer the in-flight item.
-                focusStay()
-                return false
-            }
-            focusAtStart(next.blockId)
-            return true
+        // web's on_navigate: the neighbouring CARET-ELIGIBLE row. A group_end and
+        // the children of a collapsed group are skipped. Every return path must
+        // answer the in-flight item with exactly one caret destination.
+        val target = if (goDown) {
+            caretEligibleRowBelow(rows, rowIndex)
         } else {
-            if (rowIndex <= 0) {
-                focusStay()
-                return false
-            }
-            val prev = rows[rowIndex - 1]
-            focusAtEnd(prev.blockId)
-            return true
+            caretEligibleRowAbove(rows, rowIndex)
         }
+        if (target == null) {
+            focusStay()
+            return false
+        }
+        if (goDown) {
+            focusAtStart(rows[target].blockId)
+        } else {
+            focusAtEnd(rows[target].blockId)
+        }
+        return true
+    }
+
+    /**
+     * Remove the two rows of every group that is due for removal: no children
+     * left AND its group_start text emptied. Mirror of web's
+     * `main_for_removing_emptied_group`. Runs right after an op that could have
+     * emptied one (delete, merge, drag out), on the device where the user acted.
+     */
+    fun removeEmptiedGroups() {
+        val emptied = groupSpans(rows)
+            .filter { groupIsEmpty(rows, it) }
+            .map { rows[it.startIdx].blockId to rows[it.endIdx].blockId }
+        for ((startId, endId) in emptied) {
+            batcher.pushGroupRemove(startId, endId)
+            val startIdx = rows.indexOfFirst { it.blockId == startId }
+            val endIdx = rows.indexOfFirst { it.blockId == endId }
+            // Remove the later index first so the earlier one does not shift.
+            if (endIdx >= 0) rows.removeAt(endIdx)
+            if (startIdx >= 0) rows.removeAt(startIdx)
+        }
+    }
+
+    /**
+     * Flip the hidden state of the group whose start row is [startBlockId].
+     * Mirror of web's `main_for_toggling_group_hidden`: writes the whole new
+     * meta string through edit_block_meta (last-writer-wins).
+     */
+    fun toggleGroupHidden(startBlockId: String) {
+        val idx = rows.indexOfFirst { it.blockId == startBlockId }
+        if (idx < 0) {
+            android.util.Log.e(
+                "PageSession",
+                "err_msg=no row has block $startBlockId, so the group was not toggled, " +
+                    "method=toggleGroupHidden, file=editor/PageSession.kt",
+            )
+            return
+        }
+        val kind = kindOf(rows[idx])
+        if (kind !is RowKind.GroupStart) {
+            android.util.Log.e(
+                "PageSession",
+                "err_msg=block $startBlockId is not a group_start, so the group was not " +
+                    "toggled, method=toggleGroupHidden, file=editor/PageSession.kt",
+            )
+            return
+        }
+        val newMeta = groupStartMeta(kind.groupId, !kind.hideGroup)
+        batcher.pushMeta(startBlockId, newMeta)
+        rows[idx].meta = newMeta
+    }
+
+    /**
+     * Create a group from the two markers. Mirror of web's
+     * `main_for_grouping_the_marker_selection`, with the same popups.
+     */
+    fun groupFromMarkers() {
+        val segments = selectionSegments(marker1, marker2, rows)
+        if (segments == null) {
+            z.zndroid.components.GlobalPopupManager.show("Place both markers first.")
+            return
+        }
+        val rangeIndices = segments
+            .mapNotNull { seg -> rows.indexOfFirst { it.blockId == seg.blockId }.takeIf { it >= 0 } }
+            .filter { !rows[it].isTitle }
+        if (rangeIndices.isEmpty()) {
+            z.zndroid.components.GlobalPopupManager.show("Nothing to group.")
+            return
+        }
+        val firstIdx = rangeIndices.first()
+        val lastIdx = rangeIndices.last()
+        if (rangeTouchesExistingGroup(rows, firstIdx, lastIdx)) {
+            z.zndroid.components.GlobalPopupManager.show(
+                "Cannot group: the range touches an existing group."
+            )
+            return
+        }
+        val startId = UUID.randomUUID().toString().replace("-", "")
+        val endId = UUID.randomUUID().toString().replace("-", "")
+        val startMeta = groupStartMeta(startId, false)
+        val endMeta = groupEndMeta(startId)
+        val startPosition = PositionToInsert.Between(
+            rows.getOrNull(firstIdx - 1)?.blockId,
+            rows[firstIdx].blockId,
+        )
+        val endPosition = PositionToInsert.Between(
+            rows[lastIdx].blockId,
+            rows.getOrNull(lastIdx + 1)?.blockId,
+        )
+        batcher.pushGroupCreate(startId, endId, startPosition, endPosition, startMeta, endMeta)
+        rows.add(lastIdx + 1, BlockRow(endId, false, "", endMeta))
+        rows.add(firstIdx, BlockRow(startId, false, "", startMeta))
+        marker1 = null
+        marker2 = null
+    }
+
+    /**
+     * Remove the group whose span contains the block the caret is in. Mirror of
+     * web's `main_for_deleting_the_group_at_caret`.
+     */
+    fun deleteGroupAtCaret(blockId: String) {
+        val idx = rows.indexOfFirst { it.blockId == blockId }
+        if (idx < 0) {
+            z.zndroid.components.GlobalPopupManager.show("Click into a block first.")
+            return
+        }
+        val span = groupSpanContaining(rows, idx)
+        if (span == null) {
+            z.zndroid.components.GlobalPopupManager.show("The caret is not inside a group.")
+            return
+        }
+        val startId = rows[span.startIdx].blockId
+        val endId = rows[span.endIdx].blockId
+        batcher.pushGroupRemove(startId, endId)
+        rows.removeAt(span.endIdx)
+        rows.removeAt(span.startIdx)
     }
 
     fun queueEmptyBody() {
@@ -476,7 +650,10 @@ class PageSession(
         val byId = rows.associateBy { it.blockId }
         val caller = plexgetPageInputQueueCallerHandle()
         val next = mirrorRows.map { m ->
-            val row = byId[m.blockId] ?: return@map BlockRow(m.blockId, m.isTitle, m.content)
+            val row = byId[m.blockId] ?: return@map BlockRow(m.blockId, m.isTitle, m.content, m.meta)
+            if (row.meta != m.meta) {
+                row.meta = m.meta
+            }
             val current = row.textFieldValue
             if (current.text != m.content) {
                 val end = m.content.length

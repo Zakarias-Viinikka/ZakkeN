@@ -94,8 +94,10 @@ class MigrationTest : AppTest {
             )
         }
 
+        // No "backlinks": the table was dropped in V5 (see Version4/V5), and
+        // this list is the live schema, not a historical one.
         val expectedTables = listOf(
-            "pages", "client_love_letter", "backlinks", "every_block_in_existence",
+            "pages", "client_love_letter", "every_block_in_existence",
             "key_value_storage", "incoming_love_letters", "logs"
         )
         val tables = testDb.listTables().tableNames

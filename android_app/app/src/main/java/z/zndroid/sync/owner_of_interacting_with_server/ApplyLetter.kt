@@ -36,6 +36,7 @@ import z.zndroid.executor.markAllBlocksForPageEnabled
 import z.zndroid.executor.setPageIsDisabled
 import z.zndroid.executor.updateBlockContent
 import z.zndroid.executor.updateBlockFrac
+import z.zndroid.executor.updateBlockMeta
 import z.zndroid.executor.updatePagesBlob
 
 internal sealed class ApplyResult {
@@ -60,6 +61,11 @@ internal suspend fun applyLetter(letter: LoveLetter): ApplyResult {
         is LoveLetter.CreateNewBlockWithId -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.MoveBlock -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.RemoveBlock -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
+        // The three group letters carry a snapshot like the block letters do;
+        // the rows arrive through the merge plan like any other insert.
+        is LoveLetter.CreateGroup -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
+        is LoveLetter.RemoveGroup -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
+        is LoveLetter.MoveGroup -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.DisablePage -> applyPageDisabledChange(letter.pageId, true)
         is LoveLetter.EnablePage -> applyPageDisabledChange(letter.pageId, false)
     }
@@ -200,7 +206,7 @@ private suspend fun mergeBlobInTx(
 ): ApplyResult {
     if (!pageExists(pageId)) return ApplyResult.UnknownPage(pageId)
     val existing = getBlocksForPageOrdered(pageId).getOrThrow().map {
-        ExistingBlock(it.blockId, it.content, it.fracPosition, it.isTitle)
+        ExistingBlock(it.blockId, it.content, it.fracPosition, it.isTitle, it.meta)
     }
     val isMain = isMainMenuPage(pageId)
     val open = OpenPageRegistry.get(pageId)
@@ -289,9 +295,11 @@ internal suspend fun executePlan(plan: MergePlan) {
                 op.content,
                 op.blockId,
                 plan.pageId,
-                op.fracPosition
+                op.fracPosition,
+                op.meta
             )
             is ReconcileOp.UpdateContent -> updateBlockContent(op.blockId, op.newContent)
+            is ReconcileOp.UpdateMeta -> updateBlockMeta(op.blockId, op.newMeta)
             is ReconcileOp.UpdateFrac -> updateBlockFrac(op.blockId, op.newFracPosition)
             is ReconcileOp.Delete -> deleteEveryBlockRow(op.blockId, plan.pageId)
         }

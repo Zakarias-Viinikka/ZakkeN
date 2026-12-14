@@ -10,7 +10,8 @@ data class BlockMirrorRow(
     val content: String,
     val isTitle: Boolean,
     val fracPosition: String,
-    val pageIsDisabled: Boolean
+    val pageIsDisabled: Boolean,
+    val meta: String
 )
 
 data class MenuPageRow(
@@ -88,7 +89,8 @@ suspend fun getBlocksForPageOrdered(pageId: String): Result<List<BlockMirrorRow>
         EveryBlockInExistenceTableSchema.content.name,
         EveryBlockInExistenceTableSchema.isTitle.name,
         EveryBlockInExistenceTableSchema.fracPosition.name,
-        EveryBlockInExistenceTableSchema.pageIsDisabled.name
+        EveryBlockInExistenceTableSchema.pageIsDisabled.name,
+        EveryBlockInExistenceTableSchema.meta.name
     )
     val orderBy = "${EveryBlockInExistenceTableSchema.fracPosition.name} ASC, ${EveryBlockInExistenceTableSchema.myIdAsGivenByYrs.name} ASC"
     return DbManager.getDataOrdered(GetDataOrderedIn(
@@ -104,7 +106,8 @@ suspend fun getBlocksForPageOrdered(pageId: String): Result<List<BlockMirrorRow>
                 content = colOf(row, columns, EveryBlockInExistenceTableSchema.content),
                 isTitle = colOf(row, columns, EveryBlockInExistenceTableSchema.isTitle) == "true",
                 fracPosition = colOf(row, columns, EveryBlockInExistenceTableSchema.fracPosition),
-                pageIsDisabled = colOf(row, columns, EveryBlockInExistenceTableSchema.pageIsDisabled) == "true"
+                pageIsDisabled = colOf(row, columns, EveryBlockInExistenceTableSchema.pageIsDisabled) == "true",
+                meta = colOf(row, columns, EveryBlockInExistenceTableSchema.meta)
             )
         }
     }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -107,6 +108,12 @@ fun ViewPage(
             GlobalPopupManager.show("Click into a block first, then place the marker.")
             return null
         }
+        // web's marker_target: a marker cannot be placed in a group title.
+        val markerRow = session?.rows?.firstOrNull { it.blockId == blockId }
+        if (markerRow != null && z.zndroid.editor.kindOf(markerRow) is z.zndroid.editor.RowKind.GroupStart) {
+            GlobalPopupManager.show("A marker cannot be placed in a group title.")
+            return null
+        }
         val selection = Cm.getSelection(blockId)
         if (selection == null) {
             android.util.Log.e(
@@ -147,6 +154,10 @@ fun ViewPage(
         copySelection = { session?.let { mainForCopyingSelection(context, it) } },
         cutSelection = { session?.let { mainForCuttingSelection(context, it) } },
         deleteSelection = { session?.let { mainForDeletingSelection(it) } },
+        groupSelection = {
+            session?.groupFromMarkers()
+            showSpecialMenu = false
+        },
     )
     LaunchedEffect(showSpecialMenu) {
         if (showSpecialMenu) {
@@ -208,11 +219,16 @@ fun ViewPage(
 
             if (newSession.rows.isEmpty()) {
                 GlobalPopupManager.showError("Page $pageId has no blocks. Reload to try recovery.")
-            } else if (newSession.rows.none { !it.isTitle }) {
+            } else if (newSession.rows.none { !it.isTitle && z.zndroid.editor.kindOf(it) is z.zndroid.editor.RowKind.Text }) {
                 newSession.queueEmptyBody()
             }
 
-            PageLoadTiming.expectBlocks(pageId, newSession.rows.map { it.blockId })
+            PageLoadTiming.expectBlocks(
+                pageId,
+                newSession.rows
+                    .filter { z.zndroid.editor.kindOf(it) !is z.zndroid.editor.RowKind.GroupEnd }
+                    .map { it.blockId }
+            )
             session = newSession
             OpenPageRegistry.register(newSession)
             PageLoadTiming.mark("session_registered")
@@ -322,6 +338,19 @@ fun ViewPage(
                 // "drag handles" row turns them on.
                 LaunchedEffect(showDragHandles) {
                     Cm.setShowHandles(showDragHandles)
+                }
+
+                // The group visuals: which blocks are hidden/collapsed, indented
+                // as children, and what each group header's button says. Derived
+                // from the rows' meta, so a local toggle, a group create/remove
+                // and a remote meta change all land here. The host WebView
+                // outlives every page, so a new page pushes its own flags.
+                LaunchedEffect(currentSession) {
+                    snapshotFlow {
+                        z.zndroid.editor.groupRowVisuals(currentSession.rows)
+                    }.collect { visuals ->
+                        Cm.setGroupFlags(visuals)
+                    }
                 }
 
                 // The other half of "a tap is the only thing that decides
@@ -460,6 +489,16 @@ fun ViewPage(
             },
             markerHandles = markerHandles,
             onToggleDragHandles = { showDragHandles = !showDragHandles },
+            onDeleteGroupAtCaret = {
+                showSpecialMenu = false
+                val currentSession = session
+                val target = focusedBlockId ?: currentSession?.rows?.firstOrNull { !it.isTitle }?.blockId
+                if (currentSession != null && target != null) {
+                    currentSession.deleteGroupAtCaret(target)
+                } else {
+                    GlobalPopupManager.show("Click into a block first.")
+                }
+            },
         )
     }
 }

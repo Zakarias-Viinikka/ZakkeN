@@ -29,7 +29,8 @@ object EveryBlockInExistenceTableSchema {
     val idOfPageIBelongTo = ColumnDescriptor("id_of_page_i_belong_to", "TEXT") { (it as Col.Text).v1 }
     val fracPosition = ColumnDescriptor("frac_position", "TEXT") { (it as Col.Text).v1 }
     val pageIsDisabled = ColumnDescriptor("page_is_disabled", "TEXT") { (it as Col.Text).v1 }
-    val allColumns = listOf(id, isTitle, isPartOfMainMenuPage, content, myIdAsGivenByYrs, idOfPageIBelongTo, fracPosition, pageIsDisabled)
+    val meta = ColumnDescriptor("meta", "TEXT") { (it as Col.Text).v1 }
+    val allColumns = listOf(id, isTitle, isPartOfMainMenuPage, content, myIdAsGivenByYrs, idOfPageIBelongTo, fracPosition, pageIsDisabled, meta)
 }
 
 // BacklinksTableSchema was removed 2026-11-25 alongside the backlinks CRDT

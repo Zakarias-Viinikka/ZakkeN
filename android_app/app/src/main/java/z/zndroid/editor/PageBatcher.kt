@@ -12,9 +12,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import rustlib.data_builder_for_operations_that_need_to_be_correct.addBlock
+import rustlib.data_builder_for_operations_that_need_to_be_correct.createGroup
 import rustlib.data_builder_for_operations_that_need_to_be_correct.deleteBlock
 import rustlib.data_builder_for_operations_that_need_to_be_correct.editBlock
+import rustlib.data_builder_for_operations_that_need_to_be_correct.editBlockMeta
 import rustlib.data_builder_for_operations_that_need_to_be_correct.moveBlock
+import rustlib.data_builder_for_operations_that_need_to_be_correct.removeGroup
 import rustlib.my_yrs_lib.BossOfYrs
 import rustlib.my_yrs_lib.PositionToInsert
 import rustlib.text_diff.DiffResult
@@ -25,9 +28,12 @@ import z.zndroid.WriteLock
 import z.zndroid.actions.kickSend
 import z.zndroid.components.GlobalPopupManager
 import z.zndroid.executor.addBlockRequiresThreeDbActions
+import z.zndroid.executor.createGroupRequiresThreeDbActions
 import z.zndroid.executor.deleteBlockRequiresThreeDbActions
+import z.zndroid.executor.editBlockMetaRequiresThreeDbActions
 import z.zndroid.executor.editBlockRequiresThreeDbInserts
 import z.zndroid.executor.moveBlockRequiresThreeDbActions
+import z.zndroid.executor.removeGroupRequiresThreeDbActions
 
 class PageBatcher(
     private val boss: BossOfYrs,
@@ -40,6 +46,16 @@ class PageBatcher(
         data class Add(val blockId: String, val content: String, val position: PositionToInsert) : Entry()
         data class Delete(val blockId: String) : Entry()
         data class Move(val blockId: String, val above: String?, val below: String?) : Entry()
+        data class Meta(val blockId: String, val newMeta: String) : Entry()
+        data class GroupCreate(
+            val startId: String,
+            val endId: String,
+            val startPosition: PositionToInsert,
+            val endPosition: PositionToInsert,
+            val startMeta: String,
+            val endMeta: String,
+        ) : Entry()
+        data class GroupRemove(val startId: String, val endId: String) : Entry()
     }
 
     private val queue = mutableListOf<Entry>()
@@ -84,6 +100,33 @@ class PageBatcher(
     fun pushMove(blockId: String, above: String?, below: String?) {
         if (destroyed) return
         synchronized(queueLock) { queue.add(Entry.Move(blockId, above, below)) }
+        armDebounce()
+    }
+
+    fun pushMeta(blockId: String, newMeta: String) {
+        if (destroyed) return
+        synchronized(queueLock) { queue.add(Entry.Meta(blockId, newMeta)) }
+        armDebounce()
+    }
+
+    fun pushGroupCreate(
+        startId: String,
+        endId: String,
+        startPosition: PositionToInsert,
+        endPosition: PositionToInsert,
+        startMeta: String,
+        endMeta: String,
+    ) {
+        if (destroyed) return
+        synchronized(queueLock) {
+            queue.add(Entry.GroupCreate(startId, endId, startPosition, endPosition, startMeta, endMeta))
+        }
+        armDebounce()
+    }
+
+    fun pushGroupRemove(startId: String, endId: String) {
+        if (destroyed) return
+        synchronized(queueLock) { queue.add(Entry.GroupRemove(startId, endId)) }
         armDebounce()
     }
 
@@ -303,6 +346,33 @@ class PageBatcher(
                     flushEditRun()
                     val ctx = moveBlock(boss, entry.blockId, entry.above, entry.below, sessionId)
                     moveBlockRequiresThreeDbActions(ctx).getOrThrow()
+                }
+                is Entry.Meta -> {
+                    flushEditRun()
+                    val ctx = editBlockMeta(boss, entry.blockId, entry.newMeta, sessionId)
+                    if (ctx != null) {
+                        editBlockMetaRequiresThreeDbActions(ctx).getOrThrow()
+                    }
+                }
+                is Entry.GroupCreate -> {
+                    flushEditRun()
+                    val ctx = createGroup(
+                        boss,
+                        entry.startId,
+                        entry.endId,
+                        entry.startPosition,
+                        entry.endPosition,
+                        entry.startMeta,
+                        entry.endMeta,
+                        isMainMenu,
+                        sessionId,
+                    )
+                    createGroupRequiresThreeDbActions(ctx).getOrThrow()
+                }
+                is Entry.GroupRemove -> {
+                    flushEditRun()
+                    val ctx = removeGroup(boss, entry.startId, entry.endId, sessionId)
+                    removeGroupRequiresThreeDbActions(ctx).getOrThrow()
                 }
             }
         }

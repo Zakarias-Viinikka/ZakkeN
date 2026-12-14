@@ -18,8 +18,16 @@ CRASH_MARKERS = (
     "ANR in z.zndroid",
 )
 
-# `I/GlobalPopup: message` or `E/GlobalPopup: message` in threadtime format.
-_POPUP_LINE = re.compile(r"^[A-Z]/GlobalPopup\s*\(\s*\d+\):\s(.*)$")
+# Two shapes, because adb prints the same line differently per -v:
+#   threadtime (what dump() asks for):
+#     12-14 19:15:18.237 16471 16471 I GlobalPopup: message
+#   brief:
+#     I/GlobalPopup(16471): message
+# The message itself starts right after the colon and one space.
+_POPUP_THREADTIME = re.compile(
+    r"^\d\d-\d\d\s+\d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+([VDIWEF])\s+GlobalPopup\s*:\s?(.*)$"
+)
+_POPUP_BRIEF = re.compile(r"^([VDIWEF])/GlobalPopup\s*\(\s*\d+\):\s?(.*)$")
 
 from support.timeouts import secs as _default_secs
 
@@ -57,11 +65,13 @@ def popups_from(text):
     the log once and asks it several questions."""
     found = []
     for line in text.splitlines():
-        match = _POPUP_LINE.match(line.strip())
+        stripped = line.strip()
+        match = _POPUP_THREADTIME.match(stripped) or _POPUP_BRIEF.match(stripped)
         if not match:
             continue
-        kind = "error" if line.lstrip().startswith("E/") else "info"
-        found.append((kind, match.group(1)))
+        severity = match.group(1)
+        kind = "error" if severity == "E" else "info"
+        found.append((kind, match.group(2)))
     return found
 
 

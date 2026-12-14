@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -29,6 +30,9 @@ import z.zndroid.complex_state.plexgetEditingLockedFlow
 import z.zndroid.editor.BlockRow
 import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.PageSession
+import z.zndroid.editor.RowKind
+import z.zndroid.editor.hiddenInCollapsedGroup
+import z.zndroid.editor.kindOf
 import z.zndroid.editor.overlayForBlock
 import z.zndroid.log.PageLoadTiming
 import z.zndroid.markdown_conversion.Cm
@@ -80,10 +84,37 @@ fun EditableBlock(
     onFocused: () -> Unit = {},
 ) {
     val isTitle = row.isTitle
+    // What kind of row this is, read once at mount. The row's kind never
+    // changes after creation (web's MyBlockContent does the same), and making
+    // it reactive here would remount the editor on every meta change and drop
+    // the user's focus.
+    val rowKind = remember(row.blockId) {
+        when (kindOf(row)) {
+            is RowKind.GroupStart -> "start"
+            is RowKind.GroupEnd -> "end"
+            else -> "text"
+        }
+    }
     val scope = rememberCoroutineScope()
     val currentOnOpenPage by rememberUpdatedState(onOpenPage)
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
+    // A group_end row is a non-editable edge: it has a box in the host page
+    // (the group's bottom edge) but no editor, no handle and no reconcile
+    // trigger. Its box is made once here and nothing else touches it.
+    if (rowKind == "end") {
+        DisposableEffect(row.blockId) {
+            Cm.create(
+                webView = host,
+                id = row.blockId,
+                initial = "",
+                onEvent = { false },
+                rowKind = rowKind,
+            )
+            onDispose { Cm.destroy(row.blockId) }
+        }
+        return
+    }
 
     // The token this mount registered its editor handle under. Kept so dispose
     // can remove only its own registration: the same block id can re-mount, and
@@ -234,7 +265,12 @@ fun EditableBlock(
             onMoveBlock = { beforeId ->
                 mainHandler.post { session.onMoveBlockTo(row.blockId, beforeId) }
             },
+            // The group header's hide/show button.
+            onToggleGroup = {
+                mainHandler.post { session.toggleGroupHidden(row.blockId) }
+            },
             isTitle = isTitle,
+            rowKind = rowKind,
             // A block taking DOM focus. Every tap on a block does this, not just
             // the structural actions, so nothing scrolls from here: scrolling on
             // every focus event made each tap jump the page once the keyboard
@@ -335,11 +371,19 @@ fun EditableBlock(
     // regardless of the other (web keeps its ghost and lock in one Effect for the
     // same reason). Gated on editorReady, like web's `ready`; the flow replays its
     // current value, so a block that mounts while locked starts non-editable.
+    //
+    // A child of a collapsed group is hidden with CSS but its editor still
+    // exists; making it non-editable too keeps a stray tap from putting a
+    // caret inside a hidden block.
     LaunchedEffect(row.blockId, editorReady) {
         if (!editorReady) return@LaunchedEffect
-        plexgetEditingLockedFlow().collect { locked ->
-            Cm.setEditable(row.blockId, !locked)
-        }
+        combine(
+            plexgetEditingLockedFlow(),
+            snapshotFlow { hiddenInCollapsedGroup(session.rows, row.blockId) },
+        ) { locked, hidden -> locked || hidden }
+            .collect { blocked ->
+                Cm.setEditable(row.blockId, !blocked)
+            }
     }
 
 }

@@ -94,6 +94,9 @@ object OutboxReplayCheck {
                         is LoveLetterSketch.CreateNewBlockWithId -> s.targetPageId == pageId
                         is LoveLetterSketch.RemoveBlock -> s.targetPageId == pageId
                         is LoveLetterSketch.MoveBlock -> s.targetPageId == pageId
+                        is LoveLetterSketch.CreateGroup -> s.targetPageId == pageId
+                        is LoveLetterSketch.RemoveGroup -> s.targetPageId == pageId
+                        is LoveLetterSketch.MoveGroup -> s.targetPageId == pageId
                         is LoveLetterSketch.DisablePage -> false
                         is LoveLetterSketch.EnablePage -> false
                     }

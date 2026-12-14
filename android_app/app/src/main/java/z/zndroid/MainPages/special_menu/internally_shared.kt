@@ -8,6 +8,7 @@ sealed class MenuOption {
     object MakeNewPageAndLinkToIt : MenuOption()
     object LinkToExistingPage : MenuOption()
     object MarkerMenu : MenuOption()
+    object DeleteGroup : MenuOption()
 }
 
 /**
@@ -30,4 +31,5 @@ class MarkerMenuHandles(
     val copySelection: () -> Unit,
     val cutSelection: () -> Unit,
     val deleteSelection: () -> Unit,
+    val groupSelection: () -> Unit,
 )

@@ -17,12 +17,16 @@ use my_yrs_lib::yrs_wrapper::PositionToInsert;
 use text_diff::diff_logic::DiffResult;
 
 use crate::add_block::{EverythingForAddBlock, add_block as real_add_block};
+use crate::create_group::{EverythingForCreateGroup, create_group as real_create_group};
 use crate::create_page::{EverythingToInsertForNewPage, create_page as real_create_page};
 use crate::delete_block::{EverythingForDeleteBlock, delete_block as real_delete_block};
 use crate::disable_page::{EverythingForDisablePage, disable_page as real_disable_page};
 use crate::edit_block::{EverythingForEditBlock, edit_block as real_edit_block};
+use crate::edit_block_meta::{EverythingForEditBlockMeta, edit_block_meta as real_edit_block_meta};
 use crate::enable_page::{EverythingForEnablePage, enable_page as real_enable_page};
 use crate::move_block::{EverythingForMoveBlock, move_block as real_move_block};
+use crate::move_group::{EverythingForMoveGroup, move_group as real_move_group};
+use crate::remove_group::{EverythingForRemoveGroup, remove_group as real_remove_group};
 
 /// Error type Android sees. One string, no inner types. Rust code never
 /// matches on this — it's constructed at the uniffi boundary.
@@ -98,6 +102,71 @@ pub fn move_block(
     real_move_block(
         yrs,
         block_id,
+        block_id_of_above,
+        block_id_of_below,
+        session_id,
+    )
+    .map_err(Into::into)
+}
+
+#[uniffi::export]
+pub fn create_group(
+    yrs: Arc<BossOfYrs>,
+    group_start_block_id: String,
+    group_end_block_id: String,
+    group_start_position: PositionToInsert,
+    group_end_position: PositionToInsert,
+    group_start_meta: String,
+    group_end_meta: String,
+    is_part_of_main_menu_page: bool,
+    session_id: String,
+) -> Result<EverythingForCreateGroup, BuilderErr> {
+    real_create_group(
+        yrs,
+        group_start_block_id,
+        group_end_block_id,
+        group_start_position,
+        group_end_position,
+        group_start_meta,
+        group_end_meta,
+        is_part_of_main_menu_page,
+        session_id,
+    )
+    .map_err(Into::into)
+}
+
+#[uniffi::export]
+pub fn edit_block_meta(
+    yrs: Arc<BossOfYrs>,
+    block_id: String,
+    new_meta: String,
+    session_id: String,
+) -> Result<Option<EverythingForEditBlockMeta>, BuilderErr> {
+    real_edit_block_meta(yrs, block_id, new_meta, session_id).map_err(Into::into)
+}
+
+#[uniffi::export]
+pub fn remove_group(
+    yrs: Arc<BossOfYrs>,
+    group_start_block_id: String,
+    group_end_block_id: String,
+    session_id: String,
+) -> Result<EverythingForRemoveGroup, BuilderErr> {
+    real_remove_group(yrs, group_start_block_id, group_end_block_id, session_id)
+        .map_err(Into::into)
+}
+
+#[uniffi::export]
+pub fn move_group(
+    yrs: Arc<BossOfYrs>,
+    block_ids: Vec<String>,
+    block_id_of_above: Option<String>,
+    block_id_of_below: Option<String>,
+    session_id: String,
+) -> Result<EverythingForMoveGroup, BuilderErr> {
+    real_move_group(
+        yrs,
+        block_ids,
         block_id_of_above,
         block_id_of_below,
         session_id,

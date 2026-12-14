@@ -81,6 +81,12 @@ fun MarkerMenu(handles: MarkerMenuHandles) {
             MenuButton("Cut", enabled = enabled) { handles.cutSelection() }
             MenuButton("Delete", enabled = enabled) { handles.deleteSelection() }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MenuButton("Group", enabled = enabled) { handles.groupSelection() }
+        }
     }
 }
 

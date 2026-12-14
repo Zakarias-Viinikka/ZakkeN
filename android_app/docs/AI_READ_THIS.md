@@ -22,12 +22,12 @@ Methods: create_table, create_foreign_table, list_tables, get_data, get_data_ord
 Use `awaitReady()` before calling DB methods in UI components.
 
 Database Lifecycle & Schema Migrations:
-All table schemas are managed via `z.zndroid.db.migrations.MigrationManager`. It executes a transactional walk-loop on initialization inside `DbManager.init(context)`. Version states are tracked inside the `SchemaVersion` enum (LATEST is V6; frozen snapshot files exist for Version0-6, and V3 onward use a `FrozenTable` list). The version number is persisted under the `schema_version` key in `key_value_storage`. (2026-12-01) The schema was bumped to V6: `pages.page_status` was a BLOB holding a serialized `YrsActivePages` yrs document (which pages were active), and `pages.page_is_disabled` is TEXT holding `"true"` / `"false"` (whether a page is disabled). `V5.updateOnce` converts the rows the way web's `version3.rs` did it the other way round, then renames the column in place. A host-side schema drift detector lives at `schema_drift_detector/` and compares the Rust blueprints against `Version3.kt` and `TableDescriptors.kt`; it runs as a `preBuild` Gradle task and in `build_and_install.sh`.
+All table schemas are managed via `z.zndroid.db.migrations.MigrationManager`. It executes a transactional walk-loop on initialization inside `DbManager.init(context)`. Version states are tracked inside the `SchemaVersion` enum (LATEST is V7; frozen snapshot files exist for Version0-7, and V3 onward use a `FrozenTable` list). The version number is persisted under the `schema_version` key in `key_value_storage`. (2026-12-01) The schema was bumped to V6: `pages.page_status` was a BLOB holding a serialized `YrsActivePages` yrs document (which pages were active), and `pages.page_is_disabled` is TEXT holding `"true"` / `"false"` (whether a page is disabled). `V5.updateOnce` converts the rows the way web's `version3.rs` did it the other way round, then renames the column in place. (2026-12-14) The schema was bumped to V7 for the groups feature: `every_block_in_existence` gained a `meta` column at the end (TEXT, NOT NULL, default `''`), one JSON string per row. `V6.updateOnce` adds it with `db.addColumn` and `defaultValue = "''"` (z_db refuses a NOT NULL added column with no default; the quoted form is the SQL empty string). A host-side schema drift detector lives at `schema_drift_detector/` and compares the Rust blueprints against the LATEST frozen snapshot and `TableDescriptors.kt`; it runs as a `preBuild` Gradle task and in `build_and_install.sh`.
 
 Table blueprints (client_table_blueprints - Note: Historic snapshots are frozen inside `z.zndroid.db.migrations.schemas` package):
 pages: id, page_id, blobbed_page, page_is_disabled, version, is_main_menu_page
 backlinks: id, page_that_holds_link_id, page_being_linked_to_id, disabled, version
-every_block_in_existence: id, is_title, is_part_of_main_menu_page, content, my_id_as_given_by_yrs, id_of_page_i_belong_to, frac_position, page_is_disabled
+every_block_in_existence: id, is_title, is_part_of_main_menu_page, content, my_id_as_given_by_yrs, id_of_page_i_belong_to, frac_position, page_is_disabled, meta
 client_love_letter: id, snapshot_of_edit, love_letter_sketch, session_id, target_id
 key_value_storage: id, key, value
 incoming_love_letters: id, love_letter, target_page_id
@@ -60,7 +60,7 @@ Row creation helpers:
 newPageRow(pageId, isMainMenuPage, blobbedPage, version)
 newBacklinkRow(pageThatHoldsLinkId, pageBeingLinkedToId)
 newKeyValueItem(key, value)
-newEveryBlockInExistenceRow(isTitle, isPartOfMainMenuPage, content, myIdAsGivenByYrs, idOfPageIBelongTo, fracPosition)
+newEveryBlockInExistenceRow(isTitle, isPartOfMainMenuPage, content, myIdAsGivenByYrs, idOfPageIBelongTo, fracPosition, meta)
 newLogRow(timestamp, level, category, source, sessionId, message)
 newIncomingLoveLetterRow(loveLetter, targetPageId)
 
@@ -73,6 +73,27 @@ RemoveBlock { block_id, target_page_id }
 MoveBlock { block_id, target_page_id, new_frac_position }
 DisablePage { page_id }
 CreateNewPage { page_id, is_main_menu_page }
+CreateGroup { group_start_block_id, group_end_block_id, target_page_id }
+RemoveGroup { group_start_block_id, group_end_block_id, target_page_id }
+MoveGroup { group_start_block_id, group_end_block_id, target_page_id }
+
+## Groups (2026-12-14)
+
+The web client got a groups feature, and Android now implements it (2026-12-14) as described below.
+
+A group is two rows in a page's flat frac-ordered block list, a `group_start` and a `group_end` sharing a `group_id`; the rows between them are the children. No nesting. The role lives in the row's `meta` (one JSON string per row): start is `{"group_role":"start","group_id":"<id>","hide_group":false}`, end is `{"group_role":"end","group_id":"<id>"}`. `""` or non-JSON means a plain text block, which is what every Android row has (`meta = ""`), so Android rows read correctly on a web client.
+
+Shared types that changed with it: `every_block_in_existence.meta` (last column, index 8), the 7th argument of `newEveryBlockInExistenceRow`, `meta` on the builder's `ExistingBlock`, `FinalBlock`, `EveryBlockInExistenceInsertCtx` and `ReconcileOp.Insert`, a new `ReconcileOp.UpdateMeta { block_id, new_meta }`, and the three new `LoveLetterSketch` variants at the end of the enum (order is frozen, bincode).
+
+The builder exports `create_group`, `edit_block_meta`, `remove_group` and `move_group` through uniffi now (`uniffi_exports.rs`, thin `BuilderErr` wrappers like the rest). `PageBatcher` has `Entry.Meta`, `Entry.GroupCreate` and `Entry.GroupRemove`, with `editBlockMetaRequiresThreeDbActions`, `createGroupRequiresThreeDbActions` and `removeGroupRequiresThreeDbActions` in `executor/Operations.kt`.
+
+Android's implementation (all mirroring web):
+- `editor/group_structure.kt` is the pure port of `web_interface/src/group_structure.rs` (`kindOf`, `groupStartMeta`/`groupEndMeta`, `groupSpans`, `groupSpanContaining`, `groupIsEmpty`, `isCaretEligible`, `caretEligibleRowBelow/Above`, `textRowAbove`, `rangeTouchesExistingGroup`, `hiddenInCollapsedGroup`, `groupRowVisuals`, `groupsAreBalanced`).
+- `BlockRow.meta` is carried: populated from `mirrorRows` in `PageSession.init`, kept in sync in `applyRemoteRowsNow` (a remote merge keeps group markers), and written by the hide toggle.
+- `PageSession.onArrow` uses the caret-eligible neighbours. `onBackspaceAtStart` and `onDeleteBlock` mirror web's `on_merge_with_above` / `on_delete_request`: a group marker row never merges or deletes, the body-block guard counts only `Text` rows, and the merge target is `textRowAbove`. `deleteBlockById` callers (delete, merge, drag out in `onMoveBlockTo`) run `removeEmptiedGroups()`. `onMoveBlockTo` refuses a group marker as the moved row and a group_end as drop target (no group drag on Android).
+- Group actions live on `PageSession`: `groupFromMarkers()`, `deleteGroupAtCaret(blockId)`, `toggleGroupHidden(startBlockId)`, with web's popups ("Place both markers first.", "Nothing to group.", "Cannot group: the range touches an existing group.", "The caret is not inside a group.", "Click into a block first."). The marker menu has a "Group" button; the special menu has a "delete group" keyword (opens a one-button screen, like web's `DeleteGroupButton`). Placing a marker in a group title is refused ("A marker cannot be placed in a group title.").
+- Rendering is in `editor_host.html`: `zkHost.createBlock(id, text, titles, isTitle, rowKind)` takes `"start"` / `"end"` / `"text"`. A group_start gets a `.zk-group-header` with a `.zk-group-toggle` button at the editor's left; a group_end is a thin `.zk-group-end` box with no editor (EditableBlock mounts it as a `rowKind == "end"` box, never a CM editor, so `PageLoadTiming.expectBlocks` excludes group_end rows). `zkHost.setGroupFlags(json)` (from `Cm.setGroupFlags`, fed by `groupRowVisuals` in a ViewPage `LaunchedEffect`) sets `zk-hidden` / `zk-in-group` and the button text ("hide"/"show"). The toggle button posts `group_toggle`, handled by `PageSession.toggleGroupHidden`. Group rows get no `::` handle, and hidden children are also made non-editable.
+- The web parser for the meta string is `web_interface/src/group_structure.rs`; the web actions are `web_interface/src/bbox_drag_reorder_container/main_for_group_actions.rs`.
 
 Document operations:
 Adding, editing, deleting, moving blocks and pages all go through the Rust builder and a Kotlin executor that mirrors it. There is no "DocEvents" package any more - AddBlock, EditTextInBlock, DeleteBlock and RemoveBlock are gone.
@@ -279,12 +300,31 @@ step vocabulary, the pacing modes and the event counters.
 `app/src/debug/java/z/zndroid/editor/E2eEditorRegistry.kt` (release has a
 no-op stub), which `EditableBlock`'s `DisposableEffect` fills in.
 
+(2026-12-14.) Groups and dev checks on the bus. `marker_action` takes `op`
+`"group"` besides copy/cut/delete (the marker menu's Group button). Three more
+commands: `toggle_group {block_id, page_id}` (the group header's toggle button),
+`delete_group_at_caret {block_id, page_id}` (the special menu's "delete group"
+row), and `group_state {page_id}`, which answers the rows the group rules read
+- `index`, `block_id`, `text`, `is_title`, `kind` (`text`/`start`/`end`),
+`group_id`, `hide_group`, `hidden` - plus the spans. `run_dev_check {id?}` runs
+one `DevCheckRegistry` entry or all of them and answers `{results:[{id, name,
+status, message, detail}]}`; it is in `LONG_COMMANDS`.
+
+An uninvited `GlobalPopup` line fails a run, so a test that wants a refusal
+reads the log itself. `logcat.popups()` matches the threadtime form that
+`logcat.dump()` actually asks for (`12-14 19:15:18.237 16471 16471 I GlobalPopup:
+message`) - the older regex wanted the brief form `I/GlobalPopup(n): message`
+and so never matched anything, which no test noticed while every one of them
+only asserted the list was empty.
+
 The Python client is `android_e2e/tester/support/android/app.py` —
 `cmd`, `pages`, `blocks`, `focus_block`, `kv_get` / `kv_set`, `enter_lonewolf`,
-`outbox_size`. Its `require()` skips a test on a missing command;
-`E2E_STRICT_CAPS=1` turns that into a failure. Tests using it:
-`test_003_typing.py` (typing matrix plus real-IME phase) and
-`test_004_markers.py` (which builds its list through the same step runner).
+`outbox_size`, plus `marker_*`, `toggle_group`, `delete_group_at_caret`,
+`group_state` and `run_dev_check`. Its `require()` skips a test on a missing
+command; `E2E_STRICT_CAPS=1` turns that into a failure. Tests using it:
+`test_003_typing.py` (typing matrix plus real-IME phase), `test_004_markers.py`
+(which builds its list through the same step runner), `test_017_groups.py` and
+`test_018_dev_checks.py`.
 What went wrong with typing through it, and the fix, is in
 `../../../docs/typing_corruption.md`: two owners of each block's text, with
 the Kotlin copy pushed back into CodeMirror while it lagged. Fixed

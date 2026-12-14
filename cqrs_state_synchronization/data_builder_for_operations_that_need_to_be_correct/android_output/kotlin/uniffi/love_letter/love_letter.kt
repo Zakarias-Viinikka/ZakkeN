@@ -1282,6 +1282,41 @@ sealed class LoveLetter {
         companion object
     }
     
+    data class CreateGroup(
+        val `groupStartBlockId`: kotlin.String, 
+        val `groupEndBlockId`: kotlin.String, 
+        val `targetPageId`: kotlin.String, 
+        val `snapshotOfEdit`: kotlin.ByteArray) : LoveLetter()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class RemoveGroup(
+        val `groupStartBlockId`: kotlin.String, 
+        val `groupEndBlockId`: kotlin.String, 
+        val `targetPageId`: kotlin.String, 
+        val `snapshotOfEdit`: kotlin.ByteArray) : LoveLetter()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class MoveGroup(
+        val `blockIds`: List<kotlin.String>, 
+        val `targetPageId`: kotlin.String, 
+        val `snapshotOfEdit`: kotlin.ByteArray) : LoveLetter()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -1337,6 +1372,23 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 )
             8 -> LoveLetter.EnablePage(
                 FfiConverterString.read(buf),
+                )
+            9 -> LoveLetter.CreateGroup(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterByteArray.read(buf),
+                )
+            10 -> LoveLetter.RemoveGroup(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterByteArray.read(buf),
+                )
+            11 -> LoveLetter.MoveGroup(
+                FfiConverterSequenceString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterByteArray.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -1415,6 +1467,35 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 + FfiConverterString.allocationSize(value.`pageId`)
             )
         }
+        is LoveLetter.CreateGroup -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`groupStartBlockId`)
+                + FfiConverterString.allocationSize(value.`groupEndBlockId`)
+                + FfiConverterString.allocationSize(value.`targetPageId`)
+                + FfiConverterByteArray.allocationSize(value.`snapshotOfEdit`)
+            )
+        }
+        is LoveLetter.RemoveGroup -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`groupStartBlockId`)
+                + FfiConverterString.allocationSize(value.`groupEndBlockId`)
+                + FfiConverterString.allocationSize(value.`targetPageId`)
+                + FfiConverterByteArray.allocationSize(value.`snapshotOfEdit`)
+            )
+        }
+        is LoveLetter.MoveGroup -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceString.allocationSize(value.`blockIds`)
+                + FfiConverterString.allocationSize(value.`targetPageId`)
+                + FfiConverterByteArray.allocationSize(value.`snapshotOfEdit`)
+            )
+        }
     }
 
     override fun write(value: LoveLetter, buf: ByteBuffer) {
@@ -1473,6 +1554,29 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
             is LoveLetter.EnablePage -> {
                 buf.putInt(8)
                 FfiConverterString.write(value.`pageId`, buf)
+                Unit
+            }
+            is LoveLetter.CreateGroup -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`groupStartBlockId`, buf)
+                FfiConverterString.write(value.`groupEndBlockId`, buf)
+                FfiConverterString.write(value.`targetPageId`, buf)
+                FfiConverterByteArray.write(value.`snapshotOfEdit`, buf)
+                Unit
+            }
+            is LoveLetter.RemoveGroup -> {
+                buf.putInt(10)
+                FfiConverterString.write(value.`groupStartBlockId`, buf)
+                FfiConverterString.write(value.`groupEndBlockId`, buf)
+                FfiConverterString.write(value.`targetPageId`, buf)
+                FfiConverterByteArray.write(value.`snapshotOfEdit`, buf)
+                Unit
+            }
+            is LoveLetter.MoveGroup -> {
+                buf.putInt(11)
+                FfiConverterSequenceString.write(value.`blockIds`, buf)
+                FfiConverterString.write(value.`targetPageId`, buf)
+                FfiConverterByteArray.write(value.`snapshotOfEdit`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -1567,6 +1671,42 @@ sealed class LoveLetterSketch {
         companion object
     }
     
+    data class CreateGroup(
+        val `groupStartBlockId`: kotlin.String, 
+        val `groupEndBlockId`: kotlin.String, 
+        val `targetPageId`: kotlin.String) : LoveLetterSketch()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class RemoveGroup(
+        val `groupStartBlockId`: kotlin.String, 
+        val `groupEndBlockId`: kotlin.String, 
+        val `targetPageId`: kotlin.String) : LoveLetterSketch()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A whole group (start, children, end) moved to a new place on its own
+     * page, in the order given in `block_ids`.
+     */
+    data class MoveGroup(
+        val `blockIds`: List<kotlin.String>, 
+        val `targetPageId`: kotlin.String) : LoveLetterSketch()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -1615,6 +1755,20 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
                 FfiConverterBoolean.read(buf),
                 )
             8 -> LoveLetterSketch.EnablePage(
+                FfiConverterString.read(buf),
+                )
+            9 -> LoveLetterSketch.CreateGroup(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            10 -> LoveLetterSketch.RemoveGroup(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            11 -> LoveLetterSketch.MoveGroup(
+                FfiConverterSequenceString.read(buf),
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -1688,6 +1842,32 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
                 + FfiConverterString.allocationSize(value.`pageId`)
             )
         }
+        is LoveLetterSketch.CreateGroup -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`groupStartBlockId`)
+                + FfiConverterString.allocationSize(value.`groupEndBlockId`)
+                + FfiConverterString.allocationSize(value.`targetPageId`)
+            )
+        }
+        is LoveLetterSketch.RemoveGroup -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`groupStartBlockId`)
+                + FfiConverterString.allocationSize(value.`groupEndBlockId`)
+                + FfiConverterString.allocationSize(value.`targetPageId`)
+            )
+        }
+        is LoveLetterSketch.MoveGroup -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceString.allocationSize(value.`blockIds`)
+                + FfiConverterString.allocationSize(value.`targetPageId`)
+            )
+        }
     }
 
     override fun write(value: LoveLetterSketch, buf: ByteBuffer) {
@@ -1742,11 +1922,59 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
                 FfiConverterString.write(value.`pageId`, buf)
                 Unit
             }
+            is LoveLetterSketch.CreateGroup -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`groupStartBlockId`, buf)
+                FfiConverterString.write(value.`groupEndBlockId`, buf)
+                FfiConverterString.write(value.`targetPageId`, buf)
+                Unit
+            }
+            is LoveLetterSketch.RemoveGroup -> {
+                buf.putInt(10)
+                FfiConverterString.write(value.`groupStartBlockId`, buf)
+                FfiConverterString.write(value.`groupEndBlockId`, buf)
+                FfiConverterString.write(value.`targetPageId`, buf)
+                Unit
+            }
+            is LoveLetterSketch.MoveGroup -> {
+                buf.putInt(11)
+                FfiConverterSequenceString.write(value.`blockIds`, buf)
+                FfiConverterString.write(value.`targetPageId`, buf)
+                Unit
+            }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
 
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
 
 
 

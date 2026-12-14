@@ -45,6 +45,7 @@ object DevCheckRegistry {
         DevCheck("ops.delete_rules", "Ops delete rules") { OpsChecks.deleteRules() },
         DevCheck("ops.move_same_page", "Ops move same page") { OpsChecks.moveSamePage() },
         DevCheck("ops.move_cross_page", "Ops move cross page") { OpsChecks.moveCrossPage() },
+        DevCheck("ops.group_rules", "Ops group structure rules") { OpsChecks.groupRules() },
         DevCheck("ops.disable_hides_from_menu", "Ops disable hides from menu") { OpsChecks.disableHidesFromMenu() },
         DevCheck("ops.multiline_paste", "Ops multi-line paste and soft-keyboard split") { OpsChecks.multilinePaste() },
 

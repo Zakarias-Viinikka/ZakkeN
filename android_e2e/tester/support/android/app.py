@@ -241,14 +241,43 @@ class AndroidApp:
         return self.cmd("clear_markers", _timeout=_DEFAULT_STEPS_BUDGET_SECS, page_id=page_id)
 
     def marker_action(self, page_id, op):
-        """Copy, cut or delete the span. Same three functions the marker menu's
-        Copy / Cut / Delete buttons call."""
+        """Copy, cut, delete or group the span. Same functions the marker menu's
+        Copy / Cut / Delete / Group buttons call. `op` is "copy", "cut",
+        "delete" or "group"."""
         return self.cmd(
             "marker_action",
             _timeout=_DEFAULT_STEPS_BUDGET_SECS,
             page_id=page_id,
             op=op,
         )
+
+    # ---- groups ----------------------------------------------------
+
+    def toggle_group(self, page_id, block_id):
+        """Flip the hidden flag of the group whose start row is block_id. Same
+        function the group header's toggle button calls."""
+        return self.cmd(
+            "toggle_group",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            page_id=page_id,
+            block_id=block_id,
+        )
+
+    def delete_group_at_caret(self, page_id, block_id):
+        """Delete the group whose span contains block_id. Same function the
+        special menu's "delete group" row calls."""
+        return self.cmd(
+            "delete_group_at_caret",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            page_id=page_id,
+            block_id=block_id,
+        )
+
+    def group_state(self, page_id):
+        """The page's rows as the group rules see them: kind, group_id,
+        hide_group and whether the row is drawn hidden, plus every group span
+        in row order."""
+        return self.cmd("group_state", _timeout=_DEFAULT_STEPS_BUDGET_SECS, page_id=page_id)
 
     def marker_state(self, page_id):
         """Both markers, whether the span is a real selection, and the per-block
@@ -266,6 +295,17 @@ class AndroidApp:
 
     def clipboard_text(self):
         return self.cmd("clipboard_text").get("text") or ""
+
+    # ---- dev checks ------------------------------------------------
+
+    def run_dev_check(self, check_id=None, _timeout=None):
+        """Run one in-app dev check by id, or all of them when no id is given.
+        The same DevCheckRegistry entries the Dev Tools page runs."""
+        if _timeout is None:
+            _timeout = _DEFAULT_STEPS_BUDGET_SECS
+        if check_id is None:
+            return self.cmd("run_dev_check", _timeout=_timeout).get("results") or []
+        return self.cmd("run_dev_check", _timeout=_timeout, id=check_id).get("results") or []
 
     # ---- page load timing --------------------------------------------
 

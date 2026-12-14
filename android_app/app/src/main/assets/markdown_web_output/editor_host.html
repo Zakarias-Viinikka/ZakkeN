@@ -14,6 +14,8 @@
     line-height: 1.45;
     -webkit-text-size-adjust: 100%;
   }
+  /* Breathing room around the page's column on every side. */
+  body { padding: 16px; }
   /* The stage is the page's column: blocks are ordinary children in list order,
      so it scrolls as one normal document. */
   #stage { width: 100%; }
@@ -55,6 +57,44 @@
   }
   #stage.zk-handles-on .zk-handle { display: block; }
   .zk-editor { flex: 1 1 auto; min-width: 0; }
+
+  /* Group rows. A group_start is a header with the hide/show button at the
+     editor's left; a group_end is a thin non-editable edge; the children are
+     indented with a left border. A collapsed group hides its children and its
+     group_end (the group_start header stays visible). */
+  .zk-block.zk-hidden { display: none; }
+  .zk-block.zk-in-group .zk-inner {
+    border-left: 2px solid rgba(138, 180, 255, 0.28);
+    border-radius: 0 6px 6px 0;
+    padding-left: 8px;
+  }
+  .zk-group-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .zk-group-toggle {
+    background: rgba(138, 180, 255, 0.12);
+    border: 1px solid rgba(138, 180, 255, 0.35);
+    border-radius: 5px;
+    color: #9fb6d9;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    padding: 1px 7px;
+    margin-top: 5px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    flex-shrink: 0;
+  }
+  .zk-block.zk-group-end {
+    min-height: 0;
+    height: 8px;
+    margin-top: 0;
+  }
+  .zk-block.zk-group-end + .zk-block { margin-top: 0; }
 
   /* The title's text. theme.js sets fontSize "inherit", so this is the one
      place the title's size is decided. */
@@ -172,8 +212,10 @@
   // ---------------------------------------------------------------------------
   (function () {
     var stage = document.getElementById("stage");
-    var blocks = new Map();  // id -> { box, inner, editor, built, initial, titlesJson }
+    var blocks = new Map();  // id -> { box, inner, editor, built, initial, titlesJson, rowKind, toggleBtn }
     var order = [];          // block ids, top to bottom
+    // Kotlin's derived group visuals, keyed by block id: { hidden, inGroup, toggleLabel }.
+    var groupFlags = {};
     var buildQueue = [];     // ids waiting for their editor, oldest first
     var drainScheduled = false;
     var lastBuildEnd = 0;
@@ -198,6 +240,12 @@
       var rec = blocks.get(id);
       if (!rec) return;      // the block went away while it was queued
       if (rec.built) return; // already built
+      if (rec.rowKind === "end") {
+        // A group_end is a non-editable edge: no editor, never reports ready.
+        rec.built = true;
+        rec.box.classList.add("zk-built");
+        return;
+      }
       try {
         cmBridge.createEditor(id, rec.editor, rec.initial, rec.titlesJson);
       } catch (e) {
@@ -314,17 +362,21 @@
 
     // ---- blocks -----------------------------------------------------------
 
-    function createBlock(id, initialText, titlesJson, isTitle) {
+    function createBlock(id, initialText, titlesJson, isTitle, rowKind) {
       if (blocks.has(id)) destroyBlock(id);
+      var kind = rowKind || "text";
       var box = document.createElement("div");
       box.className = isTitle ? "zk-block zk-title" : "zk-block";
+      if (kind === "start") box.classList.add("zk-group-start");
+      if (kind === "end") box.classList.add("zk-group-row", "zk-group-end");
       box.setAttribute("data-block-id", id);
 
       var inner = document.createElement("div");
       inner.className = "zk-inner";
 
-      // The title has no handle: it never moves and is never a drop target.
-      if (!isTitle) {
+      // The title has no handle, and neither does a group row: the title never
+      // moves, and a group marker is not dragged or dropped on.
+      if (!isTitle && kind === "text") {
         var handle = document.createElement("div");
         handle.className = "zk-handle";
         handle.textContent = "::";
@@ -340,7 +392,26 @@
       var editor = document.createElement("div");
       editor.className = "zk-editor";
 
-      inner.appendChild(editor);
+      var toggleBtn = null;
+      if (kind === "start") {
+        // The group header: the hide/show button at the editor's left.
+        var header = document.createElement("div");
+        header.className = "zk-group-header";
+        toggleBtn = document.createElement("button");
+        toggleBtn.className = "zk-group-toggle";
+        toggleBtn.textContent = "hide";
+        toggleBtn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+        toggleBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          post({ kind: "group_toggle", id: id });
+        });
+        header.appendChild(toggleBtn);
+        header.appendChild(editor);
+        inner.appendChild(header);
+      } else if (kind !== "end") {
+        inner.appendChild(editor);
+      }
       box.appendChild(inner);
       stage.appendChild(box);
 
@@ -353,16 +424,51 @@
       blocks.set(id, {
         id: id,
         isTitle: !!isTitle,
+        rowKind: kind,
         box: box,
         inner: inner,
         editor: editor,
+        toggleBtn: toggleBtn,
         built: false,
         initial: initialText || "",
         titlesJson: titlesJson || ""
       });
+      applyGroupFlagsToBox(id);
       placeBlock(id);
       buildQueue.push(id);
       requestBuild();
+    }
+
+    // ---- group visuals ---------------------------------------------------
+
+    // Put one block's group visuals on its box from `groupFlags`.
+    function applyGroupFlagsToBox(id) {
+      var rec = blocks.get(id);
+      if (!rec) return;
+      var f = groupFlags[id] || { hidden: false, inGroup: false, toggleLabel: null };
+      rec.box.classList.toggle("zk-hidden", !!(f.hidden && !rec.isTitle));
+      rec.box.classList.toggle("zk-in-group", !!f.inGroup);
+      if (rec.toggleBtn) rec.toggleBtn.textContent = f.toggleLabel || "hide";
+    }
+
+    // The page's group visuals, pushed by Kotlin from the rows' meta on every
+    // change: which blocks are hidden inside a collapsed group, which are
+    // indented as children, and what a group_start's toggle button says.
+    function setGroupFlags(json) {
+      var parsed = {};
+      try {
+        parsed = JSON.parse(json) || {};
+      } catch (e) {
+        console.error(
+          "err_msg=could not parse group flags: " + (e && e.message ? e.message : String(e)) +
+          ", method=setGroupFlags, file=editor_host.html"
+        );
+        return;
+      }
+      groupFlags = parsed;
+      blocks.forEach(function (rec, id) {
+        applyGroupFlagsToBox(id);
+      });
     }
 
     function destroyBlock(id) {
@@ -427,6 +533,10 @@
         if (order[i] === heldId) continue;
         var rec = blocks.get(order[i]);
         if (!rec || rec.isTitle) continue;
+        // A group_end is never a drop target, and a hidden block is not on
+        // screen to drop near.
+        if (rec.rowKind === "end") continue;
+        if (rec.box.classList.contains("zk-hidden")) continue;
         candidates.push(rec);
       }
       for (var j = 0; j < candidates.length; j++) {
@@ -462,6 +572,8 @@
     function pickUp(id) {
       var rec = blocks.get(id);
       if (!rec || rec.isTitle) return;
+      // A group marker row is never dragged on Android (no group drag).
+      if (rec.rowKind !== "text") return;
       if (bubble) putDown();
       heldId = id;
       bubble = document.createElement("div");
@@ -517,7 +629,8 @@
       destroyBlock: destroyBlock,
       setOrder: setOrder,
       scrollBlockIntoView: scrollBlockIntoView,
-      setShowHandles: setShowHandles
+      setShowHandles: setShowHandles,
+      setGroupFlags: setGroupFlags
     };
   })();
 </script>

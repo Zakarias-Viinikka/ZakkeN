@@ -52,6 +52,9 @@ object OutboxIntegrityCheck {
                     is LoveLetterSketch.CreateNewBlockWithId -> sketch.targetPageId
                     is LoveLetterSketch.RemoveBlock -> sketch.targetPageId
                     is LoveLetterSketch.MoveBlock -> sketch.targetPageId
+                    is LoveLetterSketch.CreateGroup -> sketch.targetPageId
+                    is LoveLetterSketch.RemoveGroup -> sketch.targetPageId
+                    is LoveLetterSketch.MoveGroup -> sketch.targetPageId
                     is LoveLetterSketch.DisablePage -> sketch.pageId
                     is LoveLetterSketch.EnablePage -> sketch.pageId
                     is LoveLetterSketch.CreateNewPage -> sketch.pageId

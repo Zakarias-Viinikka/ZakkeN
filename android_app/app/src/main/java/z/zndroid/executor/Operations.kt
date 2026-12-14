@@ -16,7 +16,8 @@ suspend fun insertPageRequiresThreeDbInserts(pageCtx: EverythingToInsertForNewPa
             content = pageCtx.blocksToInsert.titleBlock.content,
             blockId = pageCtx.blocksToInsert.titleBlock.myIdAsGivenByYrs,
             pageId = pageCtx.blocksToInsert.titleBlock.idOfPageIBelongTo,
-            fracPosition = pageCtx.blocksToInsert.titleBlock.fracPosition
+            fracPosition = pageCtx.blocksToInsert.titleBlock.fracPosition,
+            meta = ""
         )
         insertBlockRow(
             isTitle = false,
@@ -24,7 +25,8 @@ suspend fun insertPageRequiresThreeDbInserts(pageCtx: EverythingToInsertForNewPa
             content = pageCtx.blocksToInsert.normalBlock.content,
             blockId = pageCtx.blocksToInsert.normalBlock.myIdAsGivenByYrs,
             pageId = pageCtx.blocksToInsert.normalBlock.idOfPageIBelongTo,
-            fracPosition = pageCtx.blocksToInsert.normalBlock.fracPosition
+            fracPosition = pageCtx.blocksToInsert.normalBlock.fracPosition,
+            meta = ""
         )
         insertClientLoveLetter(
             snapshotOfEdit = pageCtx.clientLoveLetter.snapshotOfEdit,
@@ -84,7 +86,8 @@ suspend fun addBlockRequiresThreeDbActions(ctx: EverythingForAddBlock): Result<U
             content = ctx.everyBlockInExistenceInsert.content,
             blockId = ctx.everyBlockInExistenceInsert.myIdAsGivenByYrs,
             pageId = ctx.everyBlockInExistenceInsert.idOfPageIBelongTo,
-            fracPosition = ctx.everyBlockInExistenceInsert.fracPosition
+            fracPosition = ctx.everyBlockInExistenceInsert.fracPosition,
+            meta = ctx.everyBlockInExistenceInsert.meta
         )
         insertClientLoveLetter(
             snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
@@ -112,6 +115,60 @@ suspend fun deleteBlockRequiresThreeDbActions(ctx: EverythingForDeleteBlock): Re
     return runCatching {
         updatePagesBlob(ctx.pagesUpdate.pageId, ctx.pagesUpdate.yrsBlob)
         deleteEveryBlockRow(ctx.blockId, ctx.pagesUpdate.pageId)
+        insertClientLoveLetter(
+            snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
+            loveLetterSketch = ctx.clientLoveLetter.loveLetterSketch,
+            sessionId = ctx.clientLoveLetter.sessionId,
+            targetId = ctx.clientLoveLetter.targetId
+        )
+    }
+}
+
+/** Mirror of web's `create_group_requires_three_db_actions`. */
+suspend fun createGroupRequiresThreeDbActions(ctx: EverythingForCreateGroup): Result<Unit> {
+    return runCatching {
+        updatePagesBlob(ctx.pagesUpdate.pageId, ctx.pagesUpdate.yrsBlob)
+        for (insert in listOf(ctx.groupStartInsert, ctx.groupEndInsert)) {
+            insertBlockRow(
+                isTitle = false,
+                isPartOfMainMenuPage = insert.isPartOfMainMenuPage,
+                content = insert.content,
+                blockId = insert.myIdAsGivenByYrs,
+                pageId = insert.idOfPageIBelongTo,
+                fracPosition = insert.fracPosition,
+                meta = insert.meta
+            )
+        }
+        insertClientLoveLetter(
+            snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
+            loveLetterSketch = ctx.clientLoveLetter.loveLetterSketch,
+            sessionId = ctx.clientLoveLetter.sessionId,
+            targetId = ctx.clientLoveLetter.targetId
+        )
+    }
+}
+
+/** Mirror of web's `remove_group_requires_three_db_actions`. */
+suspend fun removeGroupRequiresThreeDbActions(ctx: EverythingForRemoveGroup): Result<Unit> {
+    return runCatching {
+        val pageId = ctx.pagesUpdate.pageId
+        updatePagesBlob(pageId, ctx.pagesUpdate.yrsBlob)
+        deleteEveryBlockRow(ctx.groupStartBlockId, pageId)
+        deleteEveryBlockRow(ctx.groupEndBlockId, pageId)
+        insertClientLoveLetter(
+            snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
+            loveLetterSketch = ctx.clientLoveLetter.loveLetterSketch,
+            sessionId = ctx.clientLoveLetter.sessionId,
+            targetId = ctx.clientLoveLetter.targetId
+        )
+    }
+}
+
+/** Mirror of web's `edit_block_meta_requires_three_db_actions`. */
+suspend fun editBlockMetaRequiresThreeDbActions(ctx: EverythingForEditBlockMeta): Result<Unit> {
+    return runCatching {
+        updatePagesBlob(ctx.pagesUpdate.pageId, ctx.pagesUpdate.yrsBlob)
+        updateBlockMeta(ctx.blockId, ctx.newMeta)
         insertClientLoveLetter(
             snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
             loveLetterSketch = ctx.clientLoveLetter.loveLetterSketch,

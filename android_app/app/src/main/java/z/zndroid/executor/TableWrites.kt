@@ -59,7 +59,8 @@ internal suspend fun insertBlockRow(
     content: String,
     blockId: String,
     pageId: String,
-    fracPosition: String
+    fracPosition: String,
+    meta: String
 ) {
     // newEveryBlockInExistenceRow writes page_is_disabled = "false", which is
     // right for a live page and the common case. A block added to an
@@ -74,7 +75,8 @@ internal suspend fun insertBlockRow(
         content = content,
         myIdAsGivenByYrs = blockId,
         idOfPageIBelongTo = pageId,
-        fracPosition = fracPosition
+        fracPosition = fracPosition,
+        meta = meta
     )
     row = row.map { value ->
         if (value.columnName == EveryBlockInExistenceTableSchema.pageIsDisabled.name) {
@@ -92,7 +94,8 @@ internal suspend fun insertBlockRowAndGetId(
     content: String,
     blockId: String,
     pageId: String,
-    fracPosition: String
+    fracPosition: String,
+    meta: String
 ): Long {
     val row = newEveryBlockInExistenceRow(
         isTitle = isTitle,
@@ -100,7 +103,8 @@ internal suspend fun insertBlockRowAndGetId(
         content = content,
         myIdAsGivenByYrs = blockId,
         idOfPageIBelongTo = pageId,
-        fracPosition = fracPosition
+        fracPosition = fracPosition,
+        meta = meta
     )
     val out = DbManager.insertDataAndGetCol(InsertDataAndGetColIn(
         tableName = EveryBlockInExistenceTableSchema.TABLE_NAME,
@@ -148,6 +152,16 @@ internal suspend fun updateBlockContent(blockId: String, newContent: String) {
         keyValue = blockId,
         column = EveryBlockInExistenceTableSchema.content.name,
         newValue = Col.Text(newContent)
+    )
+}
+
+internal suspend fun updateBlockMeta(blockId: String, newMeta: String) {
+    setColumnWhere(
+        table = EveryBlockInExistenceTableSchema.TABLE_NAME,
+        keyCol = EveryBlockInExistenceTableSchema.myIdAsGivenByYrs.name,
+        keyValue = blockId,
+        column = EveryBlockInExistenceTableSchema.meta.name,
+        newValue = Col.Text(newMeta)
     )
 }
 

@@ -11,6 +11,7 @@ import z.zndroid.db.migrations.schemas.Version3
 import z.zndroid.db.migrations.schemas.Version4
 import z.zndroid.db.migrations.schemas.Version5
 import z.zndroid.db.migrations.schemas.Version6
+import z.zndroid.db.migrations.schemas.Version7
 import z.zndroid.protocol.SafeRowMapper
 
 /**
@@ -230,6 +231,24 @@ enum class SchemaVersion(val version: Int) {
             createSnapshotTables(db, Version6.tables)
         }
         override val snapshotTables: List<FrozenTable> get() = Version6.tables
+
+        /**
+         * V6 -> V7: every_block_in_existence gains a `meta` column at the end
+         * (TEXT, NOT NULL, default `''`). Mirrors web's version4.rs, where the
+         * column holds one JSON string per block. add_column refuses a NOT NULL
+         * column without a default, so the default is the SQL empty-string
+         * literal `''` (the quoted form, as web's migration passes it).
+         */
+        override fun updateOnce(db: LiveForever): SchemaVersion {
+            db.addColumn(AddColumnIn("every_block_in_existence", ColumnDef("meta", "TEXT", primaryKey = false, notNull = true, unique = false, defaultValue = "''", autoincrement = false)))
+            return V7
+        }
+    },
+    V7(7) {
+        override fun bootstrap(db: LiveForever) {
+            createSnapshotTables(db, Version7.tables)
+        }
+        override val snapshotTables: List<FrozenTable> get() = Version7.tables
         override fun updateOnce(db: LiveForever): SchemaVersion = this
     };
 
@@ -244,7 +263,7 @@ enum class SchemaVersion(val version: Int) {
     open val snapshotTables: List<FrozenTable>? get() = null
 
     companion object {
-        val LATEST = V6
+        val LATEST = V7
 
         fun fromInt(version: Int): SchemaVersion {
             return values().find { it.version == version }
