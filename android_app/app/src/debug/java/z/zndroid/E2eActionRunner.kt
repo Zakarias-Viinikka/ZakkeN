@@ -709,36 +709,56 @@ object E2eActionRunner {
         throw CommandFailure("not_ready", "block $blockId never took focus within ${budgetMs}ms")
     }
 
-    // ---- double_tap ------------------------------------------------------
+    // ---- tap / double_tap ------------------------------------------------
+
+    /** One real tap on a block's editor, at `fraction` along its text (0..1). */
+    suspend fun tap(args: JSONObject): JSONObject =
+        tapAt(args, taps = 1, gapMs = 0L)
+
+    /** Two real taps on a block's editor, `gap_ms` apart, at `fraction` along its text. */
+    suspend fun doubleTap(args: JSONObject): JSONObject =
+        tapAt(args, taps = 2, gapMs = args.optLong("gap_ms", 80L))
 
     /**
-     * Two real taps on a block's editor, dispatched as touch events into the
+     * Real taps on a block's editor, dispatched as touch events into the
      * window, the way a finger's are. The live suite may not use `adb shell
      * input tap`, so the taps come from inside the app.
      *
-     * The point is on the block's first line, from the DOM, so the tap lands in
-     * the text. The caret CodeMirror moves to it is what the double-tap guard
-     * in editor_host.html (and interceptDoubleTap on the Compose side) are
-     * about. The test then calls place_marker, the same read the menu's
-     * Marker 1 button makes, and checks it is the caret from before the taps.
+     * The point is `fraction` along the block's text (0 = start, 1 = end),
+     * measured from the text's own box in the DOM, vertically centered on the
+     * line, so the tap lands in the text. A tap's caret placement is the
+     * native one, which is what the double-tap guard in editor_host.html (and
+     * interceptDoubleTap on the Compose side) are about: a tap puts the caret
+     * somewhere, a double tap elsewhere must put it back.
+     *
+     * Answers the point and the selection right after the taps.
      */
-    suspend fun doubleTap(args: JSONObject): JSONObject {
+    private suspend fun tapAt(args: JSONObject, taps: Int, gapMs: Long): JSONObject {
         val blockId = args.optString("block_id", "")
-        if (blockId.isEmpty()) throw CommandFailure("bad_args", "double_tap needs block_id")
+        if (blockId.isEmpty()) throw CommandFailure("bad_args", "tap needs block_id")
         val webView = E2eEditorRegistry.find(blockId)
             ?: throw CommandFailure(
                 "editor_not_open",
                 "block $blockId has no live editor; is its page open?"
             )
-        val gapMs = args.optLong("gap_ms", 80L)
+        val fraction = args.optDouble("fraction", 0.6).coerceIn(0.0, 1.0)
+        val holdMs = args.optLong("hold_ms", 30L).coerceIn(1L, 500L)
         val script = """
             (function () {
               var box = document.querySelector('[data-block-id="' + ${JSONObject.quote(blockId)} + '"]');
               if (!box) return "";
-              var line = box.querySelector('.cm-line') || box;
+              var line = box.querySelector('.cm-line');
+              if (!line) return "";
               var r = line.getBoundingClientRect();
               if (r.width <= 0 || r.height <= 0) return "";
-              var x = r.left + r.width * 0.6;
+              var tr = r;
+              try {
+                var range = document.createRange();
+                range.selectNodeContents(line);
+                var rr = range.getBoundingClientRect();
+                if (rr.width > 0) tr = rr;
+              } catch (e) {}
+              var x = tr.left + tr.width * $fraction;
               var y = r.top + r.height / 2;
               return x + "," + y + "," + window.devicePixelRatio;
             })()
@@ -763,19 +783,25 @@ object E2eActionRunner {
             root.getLocationInWindow(locRoot)
             tapX = (locWeb[0] - locRoot[0]) + (cssX * dpr).toFloat()
             tapY = (locWeb[1] - locRoot[1]) + (cssY * dpr).toFloat()
-            val t0 = SystemClock.uptimeMillis()
-            dispatchTouch(root, t0, t0, MotionEvent.ACTION_DOWN, tapX, tapY)
-            waitUntilUptime(t0 + 30)
-            dispatchTouch(root, t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, tapX, tapY)
-            waitUntilUptime(t0 + gapMs)
-            val t1 = SystemClock.uptimeMillis()
-            dispatchTouch(root, t1, t1, MotionEvent.ACTION_DOWN, tapX, tapY)
-            waitUntilUptime(t1 + 30)
-            dispatchTouch(root, t1, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, tapX, tapY)
-            // Let the guard's 150 ms restore and the Compose menu open land.
-            delay(400)
+            for (i in 0 until taps) {
+                if (i > 0) waitUntilUptime(SystemClock.uptimeMillis() + gapMs)
+                val t0 = SystemClock.uptimeMillis()
+                dispatchTouch(root, t0, t0, MotionEvent.ACTION_DOWN, tapX, tapY)
+                waitUntilUptime(t0 + holdMs)
+                dispatchTouch(root, t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, tapX, tapY)
+            }
+            // Let native caret placement, the guard's 150 ms restore and the
+            // Compose menu open land.
+            delay(if (taps > 1) 400 else 300)
         }
-        return JSONObject().put("x", tapX.toDouble()).put("y", tapY.toDouble())
+        val selection = awaitJs<Pair<Int, Int>>(JS_CALL_TIMEOUT_MS) { cb ->
+            Cm.getSelection(blockId) { anchor, head -> cb(anchor to head) }
+        }
+        val selJson = if (selection == null) JSONObject.NULL else JSONArray().put(selection.first).put(selection.second)
+        return JSONObject()
+            .put("x", tapX.toDouble())
+            .put("y", tapY.toDouble())
+            .put("selection", selJson)
     }
 
     /**
@@ -788,6 +814,66 @@ object E2eActionRunner {
         while (SystemClock.uptimeMillis() < until) {
             Thread.sleep(1)
         }
+    }
+
+    // ---- press_menu_button ------------------------------------------------
+
+    /**
+     * Press a button of the special menu the way a finger does: a real down/up
+     * touch at the centre of the button's on-screen box, dispatched into the
+     * window so Compose's own clickable runs the real onClick (for "Marker 1"
+     * that is ViewPage.placeMarker(1)). The box comes from
+     * E2eSpecialMenuBridge, which the menu's buttons record while composed.
+     *
+     * `after_ms` waits that long after the button is on screen before pressing,
+     * the way a user reads the menu before pressing.
+     */
+    suspend fun pressMenuButton(args: JSONObject): JSONObject {
+        val label = args.optString("label", "")
+        if (label.isEmpty()) throw CommandFailure("bad_args", "press_menu_button needs label")
+        val afterMs = args.optLong("after_ms", 0L)
+        val budgetMs = args.optLong("timeout_ms", STEP_TIMEOUT_MS)
+        val deadline = System.currentTimeMillis() + budgetMs
+        var rect = E2eSpecialMenuBridge.boundsOf(label)
+        while (rect == null) {
+            if (System.currentTimeMillis() >= deadline) {
+                throw CommandFailure("not_ready", "the special menu has no button labelled '$label'")
+            }
+            delay(20)
+            rect = E2eSpecialMenuBridge.boundsOf(label)
+        }
+        if (afterMs > 0) delay(afterMs)
+        // The keyboard and the menu's own layout can move the button while the
+        // menu appears; press it only where two reads in a row agree.
+        while (true) {
+            delay(60)
+            val next = E2eSpecialMenuBridge.boundsOf(label)
+                ?: throw CommandFailure("not_ready", "the special menu's '$label' button went away before it was pressed")
+            if (next == rect) break
+            rect = next
+            if (System.currentTimeMillis() >= deadline) {
+                throw CommandFailure("not_ready", "the special menu's '$label' button never settled")
+            }
+        }
+        val bounds = rect
+        var cx = 0f
+        var cy = 0f
+        withContext(Dispatchers.Main) {
+            val root = E2eSpecialMenuBridge.rootView
+                ?: throw CommandFailure("not_ready", "the special menu is not attached to a window")
+            val locRoot = IntArray(2)
+            root.getLocationInWindow(locRoot)
+            cx = bounds.exactCenterX() - locRoot[0]
+            cy = bounds.exactCenterY() - locRoot[1]
+            val t0 = SystemClock.uptimeMillis()
+            dispatchTouch(root, t0, t0, MotionEvent.ACTION_DOWN, cx, cy)
+            waitUntilUptime(t0 + 30)
+            dispatchTouch(root, t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, cx, cy)
+        }
+        // The button's onClick starts a Main coroutine (placeMarker) that reads
+        // the caret and writes the marker; give it time to finish.
+        delay(400)
+        return JSONObject().put("label", label).put("x", cx.toDouble()).put("y", cy.toDouble())
     }
 
     private suspend fun evalJs(webView: WebView, script: String): String? =

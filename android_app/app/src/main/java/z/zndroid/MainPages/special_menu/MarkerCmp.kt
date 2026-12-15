@@ -13,13 +13,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import z.zndroid.E2eSpecialMenuBridge
 import z.zndroid.ui.theme.LocalFeelColors
 
 /**
@@ -97,8 +102,22 @@ fun MarkerMenu(handles: MarkerMenuHandles) {
 @Composable
 private fun MenuButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = LocalFeelColors.current
+    // Where this button is on screen, so the e2e bus can press it where a
+    // finger would. Release builds get a no-op bridge.
+    val bounds = remember { mutableStateOf<android.graphics.Rect?>(null) }
+    DisposableEffect(label) {
+        onDispose {
+            bounds.value?.let { E2eSpecialMenuBridge.forget(label, it) }
+        }
+    }
     Box(
         modifier = Modifier
+            .onGloballyPositioned { coords ->
+                val b = coords.boundsInWindow()
+                val r = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                bounds.value = r
+                E2eSpecialMenuBridge.noteButton(label, r)
+            }
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) colors.surface2 else colors.surface1)
             .border(1.dp, colors.border, RoundedCornerShape(8.dp))

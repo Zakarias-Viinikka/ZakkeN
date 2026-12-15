@@ -198,11 +198,43 @@
   // Selection of each tapped block as it was BEFORE the tap moved it, so a
   // double tap can put the caret back where it was.
   var tapSnapshots = [];
+  // The block that held focus when the tap pair started. A tap in another
+  // block moves DOM focus there (and its focusin reports that block to
+  // Kotlin), so a double tap has to put focus back where it was too.
+  var focusBeforeTap = null;
+
+  function focusedBlockSnapshot() {
+    try {
+      var active = document.activeElement;
+      var box = (active && active.closest) ? active.closest(".zk-block") : null;
+      if (!box || !window.cmBridge) return null;
+      var id = box.getAttribute("data-block-id");
+      if (!id) return null;
+      var sel = window.cmBridge.getSelection(id);
+      return { id: id, anchor: sel[0], head: sel[1] };
+    } catch (e) { return null; }
+  }
 
   function forwardInput(detail) {
     if (!window.CmHost) return;
     try { window.CmHost.postInput(detail); } catch (e) { /* logged in Kotlin */ }
   }
+
+  function dblLog(msg) {
+    try {
+      var t = (window.performance && performance.now) ? performance.now() : Date.now();
+      console.log("dbltap: t=" + Math.round(t) + " " + msg);
+    } catch (e) { /* logged in Kotlin */ }
+  }
+
+  function dblSelection(id) {
+    try {
+      if (!window.cmBridge) return "no-bridge";
+      return "sel=" + JSON.stringify(window.cmBridge.getSelection(id)) +
+        " cmHasFocus=" + window.cmBridge.hasFocus(id);
+    } catch (e) { return "err:" + e.message; }
+  }
+
 
   window.addEventListener("cm_input", function (ev) {
     var detail = ev.detail;
@@ -241,7 +273,9 @@
       }
       var toRestore = tapSnapshots;
       tapSnapshots = [];
-      console.log("dbltap: second pointer_down id=" + tapId + " restore=" + JSON.stringify(toRestore));
+      var preFocus = focusBeforeTap;
+      focusBeforeTap = null;
+      dblLog("second pointer_down id=" + tapId + " restore=" + JSON.stringify(toRestore) + " focus=" + JSON.stringify(preFocus) + " " + dblSelection(tapId));
       // Wait for CodeMirror to finish placing the carets these taps caused,
       // then put every touched block's selection back.
       setTimeout(function () {
@@ -255,17 +289,30 @@
           try {
             if (window.cmBridge) after = window.cmBridge.getSelection(toRestore[j].id);
           } catch (e) { /* the block may be gone */ }
-          console.log("dbltap: restored id=" + toRestore[j].id + " to=(" + toRestore[j].anchor + "," + toRestore[j].head + ") before=" + JSON.stringify(before) + " after=" + JSON.stringify(after));
+          dblLog("restored id=" + toRestore[j].id + " to=(" + toRestore[j].anchor + "," + toRestore[j].head + ") before=" + JSON.stringify(before) + " after=" + JSON.stringify(after));
+        }
+        // The taps moved DOM focus to the block they landed in, and its
+        // focusin told Kotlin that block is the focused one. A double tap is
+        // not a tap, so focus goes back to the block that had it before, if
+        // the pair started there. Selection restore above already covered
+        // the case where the pair started in the tapped block itself.
+        if (preFocus) {
+          try {
+            if (window.cmBridge) window.cmBridge.focusKeepCaret(preFocus.id);
+          } catch (e) { /* the block may be gone */ }
+          dblLog("restored focus to id=" + preFocus.id + " " + dblSelection(preFocus.id));
         }
       }, 150);
       return;
     }
     tapSnapshots = snap ? [snap] : [];
-    console.log("dbltap: first pointer_down id=" + tapId + " snap=" + JSON.stringify(snap));
+    focusBeforeTap = focusedBlockSnapshot();
+    dblLog("first pointer_down id=" + tapId + " snap=" + JSON.stringify(snap) + " focus=" + JSON.stringify(focusBeforeTap));
     pendingTapTimer = setTimeout(function () {
       pendingTapTimer = null;
       tapSnapshots = [];
-      console.log("dbltap: single tap forwarded id=" + tapId);
+      focusBeforeTap = null;
+      dblLog("single tap forwarded id=" + tapId + " " + dblSelection(tapId));
       forwardInput(detail);
     }, DOUBLE_TAP_WINDOW_MS);
   });

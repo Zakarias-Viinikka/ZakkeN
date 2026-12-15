@@ -22,6 +22,11 @@ So the tester sends a list and the app executes it back to back.
 - `app/src/debug/java/z/zndroid/editor/E2eEditorRegistry.kt` (real) and
   `app/src/release/java/z/zndroid/editor/E2eEditorRegistry.kt` (stub) -
   block id to WebView, plus the event counters.
+- `app/src/debug/java/z/zndroid/E2eSpecialMenuBridge.kt` (real) and
+  `app/src/release/java/z/zndroid/E2eSpecialMenuBridge.kt` (stub) - the
+  special menu's button boxes, recorded by its buttons while they are
+  composed, and the window root the menu is on. Read by
+  `press_menu_button`.
 - `app/src/main/java/z/zndroid/markdown_conversion/cm.kt` - the
   `userType` / `userKey` / `userClear` / `hasFocus` wrappers.
 - `cqrs_state_synchronization/web_interface/markdown_js/src/editor.js` -
@@ -31,7 +36,8 @@ So the tester sends a list and the app executes it back to back.
   `run_steps`, `await_page_ready`, `await_block_text`, `editor_state`,
   and the step builders `type_step`, `key_step`, `caret_step`,
   `clear_step`, `delete_block_step`, `move_up_step`, `move_down_step`,
-  `pause_step`. Also the marker commands below.
+  `pause_step`. Also the marker commands, the tap and menu-press commands
+  below.
 
 ## Markers
 
@@ -59,8 +65,48 @@ same functions the buttons call.
 
 `test_004_markers.py` is the reader.
 
-`run_steps`, `await_page_ready`, `await_block_text`, `editor_state` and
-`focus_block` are in `E2eReceiver.LONG_COMMANDS`: the receiver calls
+## Taps and menu presses
+
+Three commands, added with `test_019_double_tap_marker.py`. The live suite may
+not use `adb shell input tap`, so the taps are dispatched into the window from
+inside the app as real down/up touch events, the way a finger's are. They are
+the few commands that reach the WebView through the window instead of through
+`Cm`: CodeMirror's caret placement is native, and that is what a double tap is
+about.
+
+- `tap {block_id, fraction}` — one tap at `fraction` along the block's text
+  (0 is the start, 1 the end), vertically on the line, measured from the
+  text's own box in the DOM so it lands in the text. `fraction` defaults to
+  0.6, `hold_ms` to 30 (clamped to 1..500). Answers `x`, `y` and `selection`,
+  the selection read right after the tap.
+- `double_tap {block_id, gap_ms=80, fraction, hold_ms}` — the same, twice,
+  `hold_ms` down time per tap, `gap_ms` between them. Waits 400 ms after the
+  taps (300 ms for a single tap) so the native caret placement, the guard's
+  150 ms restore and the Compose menu open all land.
+- `press_menu_button {label, after_ms=0}` — a real touch at the centre of a
+  special-menu Compose button's on-screen box, so the button's own `onClick`
+  runs. Waits for the box to exist (up to `timeout_ms`, 2 s by default),
+  waits `after_ms` the way a user reads the menu before pressing, then waits
+  until two reads 60 ms apart agree before pressing, because the keyboard and
+  the menu's own layout can move the button while it appears. Answers `label`,
+  `x` and `y`.
+
+The boxes come from `E2eSpecialMenuBridge`: `special_menu/MarkerCmp.kt`'s
+`MenuButton` records its `boundsInWindow` on every placement and forgets it on
+dispose, and `special_menu/core.kt`'s `SpecialMenu` attaches the window root
+and detaches it when it leaves composition. Release builds get the no-op stub.
+So "Marker 1", "Marker 2" and "Clear" are pressed for real. The gap is timed
+with a spin on `SystemClock.uptimeMillis()`, not `delay`: a `delay` on Main
+overshoots by a frame and put a 260 ms gap at 310 ms, outside
+`doubleTapTimeoutMillis`.
+
+`test_019_double_tap_marker.py` is the reader: tap, double tap elsewhere, press
+the real Marker 1, and check the marker landed where the caret was before the
+double tap.
+
+`run_steps`, `await_page_ready`, `await_block_text`, `editor_state`,
+`focus_block`, `tap`, `double_tap` and `press_menu_button` are in
+`E2eReceiver.LONG_COMMANDS`: the receiver calls
 `pending.finish()` immediately and lets the coroutine write the reply
 file. Holding a `goAsync` broadcast open for seconds risks the broadcast
 watchdog. The tester polls for the file either way.
@@ -152,10 +198,11 @@ of a bug, not as a statistic.
 
 ## What this does not cover
 
-Not covered: the marker menu's own appearance (which buttons exist, that
-Copy / Cut / Delete are greyed until there is a real selection). The marker
-commands go straight to the actions, so the widget and the menu page are
-driven only by hand.
+Not covered: the marker menu page behind Marker Menu (Copy / Cut / Delete /
+Group, and that they are greyed until there is a real selection). Its buttons
+are in the same `MarkerCmp.kt` and record their boxes the same way, but only
+Marker 1, Marker 2 and Clear are pressed in the suite. The marker commands go
+straight to the actions, so the menu page is driven only by hand.
 
 Typing into a block immediately after Enter creates it, through the real
 IME. Since 2026-12-06 all blocks share one WebView, which keeps Android focus,

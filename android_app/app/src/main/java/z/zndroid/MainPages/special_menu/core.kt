@@ -21,7 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalView
+import z.zndroid.E2eSpecialMenuBridge
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.delay
@@ -100,6 +103,13 @@ fun SpecialMenu(
     val colors = LocalFeelColors.current
     var menuState by remember { mutableStateOf<MenuOption?>(initialOption) }
     BackHandler(enabled = true) { onDismiss() }
+    // The window this menu is on, so the e2e bus can press its buttons with
+    // real touches. Release builds get a no-op bridge.
+    val menuView = LocalView.current
+    DisposableEffect(menuView) {
+        E2eSpecialMenuBridge.attach(menuView)
+        onDispose { E2eSpecialMenuBridge.detach() }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()

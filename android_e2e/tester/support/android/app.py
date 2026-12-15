@@ -179,14 +179,39 @@ class AndroidApp:
             args["offset"] = int(offset)
         return self.cmd("focus_block", _timeout=_DEFAULT_STEPS_BUDGET_SECS, **args)
 
-    def double_tap(self, block_id, gap_ms=None):
+    def tap(self, block_id, fraction):
+        """One real tap on a block's editor, at `fraction` along its text
+        (0 = start, 1 = end), dispatched into the window from inside the app.
+        Returns the point and the selection right after the tap."""
+        return self.cmd(
+            "tap",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            block_id=block_id,
+            fraction=float(fraction),
+        )
+
+    def double_tap(self, block_id, gap_ms=None, fraction=None, hold_ms=None):
         """Two real taps on a block's editor, dispatched into the window from
         inside the app. The live suite may not use `adb shell input tap`, so
-        the gesture goes through the debug bus."""
+        the gesture goes through the debug bus. `hold_ms` is how long each tap
+        stays down, the way a finger does."""
         args = {"block_id": block_id}
         if gap_ms is not None:
             args["gap_ms"] = int(gap_ms)
+        if fraction is not None:
+            args["fraction"] = float(fraction)
+        if hold_ms is not None:
+            args["hold_ms"] = int(hold_ms)
         return self.cmd("double_tap", _timeout=_DEFAULT_STEPS_BUDGET_SECS, **args)
+
+    def press_menu_button(self, label, after_ms=None):
+        """Press a button of the special menu with a real touch at its on-screen
+        box, dispatched into the window from inside the app, so the button's own
+        onClick runs. Release nothing here; the app must be a debug build."""
+        args = {"label": label}
+        if after_ms is not None:
+            args["after_ms"] = int(after_ms)
+        return self.cmd("press_menu_button", _timeout=_DEFAULT_STEPS_BUDGET_SECS, **args)
 
     def enter_lonewolf(self):
         return self.cmd("enter_lonewolf").get("state")
