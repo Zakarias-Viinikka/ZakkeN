@@ -54,6 +54,8 @@ import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandl
 import z.zndroid.log.PageLoadTiming
 import z.zndroid.log.ViewPageLogs
 import z.zndroid.MainPages.special_menu.MarkerMenuHandles
+import z.zndroid.MainPages.special_menu.MenuOption
+import androidx.compose.foundation.layout.navigationBarsPadding
 import z.zndroid.MainPages.special_menu.SpecialMenu
 import z.zndroid.MainPages.special_menu.interceptDoubleTap
 import z.zndroid.editor.TextMarker
@@ -79,6 +81,10 @@ fun ViewPage(
     var isLeaving by remember { mutableStateOf(false) }
     var focusedBlockId by remember(pageId) { mutableStateOf<String?>(null) }
     var showSpecialMenu by remember { mutableStateOf(false) }
+    // The bubble's full-screen menu, and which screen the special menu should
+    // open on (null = its keyword list; the bubble's "Link to page" sets it).
+    var showBubbleMenu by remember { mutableStateOf(false) }
+    var specialMenuStart by remember { mutableStateOf<MenuOption?>(null) }
     // The host page's `::` handles, toggled from the special menu's "drag
     // handles" row. Per page: the host WebView outlives every page, so a new
     // page has to push its own value (see the LaunchedEffect below).
@@ -159,10 +165,17 @@ fun ViewPage(
             showSpecialMenu = false
         },
     )
-    LaunchedEffect(showSpecialMenu) {
+    LaunchedEffect(showSpecialMenu, showBubbleMenu) {
+        if (showBubbleMenu) keyboardController?.hide()
         if (showSpecialMenu) {
-            keyboardController?.hide()
+            // The special menu's search field raises the keyboard itself. The
+            // page's WebView has to let go of Android focus first, or it keeps
+            // the keyboard for itself.
+            PageEditorHost.acquire(context).clearFocus()
         }
+    }
+    LaunchedEffect(showSpecialMenu) {
+        if (!showSpecialMenu) specialMenuStart = null
     }
     fun leavePage() {
         if (isLeaving) return
@@ -469,8 +482,69 @@ fun ViewPage(
         focusAtPos(blockId, caret)
     }
 
+    fun deleteGroupAtCaret() {
+        showSpecialMenu = false
+        val currentSession = session
+        val target = focusedBlockId ?: currentSession?.rows?.firstOrNull { !it.isTitle }?.blockId
+        if (currentSession != null && target != null) {
+            currentSession.deleteGroupAtCaret(target)
+        } else {
+            GlobalPopupManager.show("Click into a block first.")
+        }
+    }
+
+    // Every bubble action closes the overlay first, so marker placement can read
+    // the caret and put it back, exactly like the special menu does.
+    fun runBubbleAction(action: BubbleAction) {
+        showBubbleMenu = false
+        when (action) {
+            BubbleAction.Marker1 -> markerHandles.placeMarker1()
+            BubbleAction.Marker2 -> markerHandles.placeMarker2()
+            BubbleAction.ClearMarkers -> markerHandles.clearMarkers()
+            BubbleAction.Copy -> markerHandles.copySelection()
+            BubbleAction.Cut -> markerHandles.cutSelection()
+            BubbleAction.Delete -> markerHandles.deleteSelection()
+            BubbleAction.Group -> markerHandles.groupSelection()
+            BubbleAction.LinkPage -> {
+                specialMenuStart = MenuOption.LinkToExistingPage
+                showSpecialMenu = true
+            }
+            BubbleAction.DragHandles -> showDragHandles = !showDragHandles
+            BubbleAction.DeleteGroup -> deleteGroupAtCaret()
+        }
+    }
+
+    fun bubbleActionEnabled(action: BubbleAction): Boolean = when (action) {
+        BubbleAction.Copy,
+        BubbleAction.Cut,
+        BubbleAction.Delete,
+        BubbleAction.Group -> markerHandles.hasSelection()
+        else -> true
+    }
+
+    if (!isLoading && session != null && !showBubbleMenu) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(16.dp),
+            contentAlignment = Alignment.BottomEnd,
+        ) {
+            ActionBubble(onClick = { showBubbleMenu = true })
+        }
+    }
+    if (showBubbleMenu) {
+        ActionBubbleOverlay(
+            onDismiss = { showBubbleMenu = false },
+            onRun = { runBubbleAction(it) },
+            isEnabled = { bubbleActionEnabled(it) },
+        )
+    }
+
     if (showSpecialMenu) {
         SpecialMenu(
+            initialOption = specialMenuStart,
             onDismiss = { showSpecialMenu = false },
             onFinishLinkingToExistingPage = { match ->
                 val target = focusedBlockId
@@ -489,16 +563,7 @@ fun ViewPage(
             },
             markerHandles = markerHandles,
             onToggleDragHandles = { showDragHandles = !showDragHandles },
-            onDeleteGroupAtCaret = {
-                showSpecialMenu = false
-                val currentSession = session
-                val target = focusedBlockId ?: currentSession?.rows?.firstOrNull { !it.isTitle }?.blockId
-                if (currentSession != null && target != null) {
-                    currentSession.deleteGroupAtCaret(target)
-                } else {
-                    GlobalPopupManager.show("Click into a block first.")
-                }
-            },
+            onDeleteGroupAtCaret = { deleteGroupAtCaret() },
         )
     }
 }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +48,12 @@ fun LinkToExistingPage(onFinish: (TitleMatch) -> Unit) {
     var matches by remember { mutableStateOf<List<TitleMatch>>(emptyList()) }
     val token = remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { focus.requestFocus() }
+        keyboard?.show()
+    }
     LaunchedEffect(text) {
         val mine = ++token.intValue
         val r = searchPageTitles(text)

@@ -22,6 +22,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,10 +46,11 @@ import z.zndroid.ui.theme.LocalFeelColors
 
 // Double-tap detector, ported from android_labs/special_menu/MainActivity.kt::interceptDoubleTap.
 // Listens at PointerEventPass.Initial so it sees the down event before the WebView.
-// A single tap is not consumed, so CM6 still gets it (which is what places the caret
-// before the overlay opens). The second tap IS consumed at the Compose layer, but a
-// WebView inside AndroidView doesn't observe Compose consumption, so the WebView may
-// still see it — that's fine, the second tap position is where we want to insert.
+// Neither tap is consumed. Consuming a down this early stops Compose from handing it
+// to the AndroidView child, so the WebView never sees the second tap at all — and
+// editor_host.html's double-tap guard needs to see it: that is how it knows the two
+// taps are a double tap and puts the caret back where it was before them
+// (test_019_double_tap_marker.py).
 fun Modifier.interceptDoubleTap(onDoubleTap: () -> Unit): Modifier = pointerInput(Unit) {
     var lastTapTime = 0L
     val doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis
@@ -57,7 +61,6 @@ fun Modifier.interceptDoubleTap(onDoubleTap: () -> Unit): Modifier = pointerInpu
             if (down != null) {
                 val currentTime = System.currentTimeMillis()
                 if (currentTime - lastTapTime < doubleTapTimeout) {
-                    down.consume()
                     onDoubleTap()
                     lastTapTime = 0L
                 } else {
@@ -92,9 +95,10 @@ fun SpecialMenu(
     markerHandles: MarkerMenuHandles,
     onToggleDragHandles: () -> Unit,
     onDeleteGroupAtCaret: () -> Unit,
+    initialOption: MenuOption? = null,
 ) {
     val colors = LocalFeelColors.current
-    var menuState by remember { mutableStateOf<MenuOption?>(null) }
+    var menuState by remember { mutableStateOf<MenuOption?>(initialOption) }
     BackHandler(enabled = true) { onDismiss() }
     Box(
         modifier = Modifier
@@ -105,6 +109,8 @@ fun SpecialMenu(
                 indication = null,
                 onClick = onDismiss
             )
+            // The menu rides above the keyboard instead of hiding under it.
+            .imePadding()
     ) {
         Box(
             modifier = Modifier
@@ -205,7 +211,14 @@ private fun WriteField(
     val colors = LocalFeelColors.current
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        // Give the page's WebView a moment to let go of Android focus, then
+        // take it with the search field and raise the keyboard.
+        delay(120)
+        runCatching { focus.requestFocus() }
+        keyboard?.show()
+    }
     // Matching mirrors web: key.contains(query.lowercase()). The marker entry is
     // not a plain row: it carries the marker buttons inline, so it renders as
     // MarkerWidget the way web's KEYWORD_PICKER renders that one entry as its

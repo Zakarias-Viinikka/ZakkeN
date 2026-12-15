@@ -10,7 +10,7 @@ mod main_for_serving_the_web_app_build;
 mod main_for_starting_the_server_process;
 mod main_for_the_dev_server_tripwire;
 mod main_for_the_run_lock;
-mod main_for_the_screen_layout;
+
 mod main_for_the_world_database;
 mod main_for_wiring_android_adb;
 
@@ -65,8 +65,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Never leave a previous run's app running while we start this one.
     force_stop_the_app().await;
-
-    main_for_the_screen_layout::put_the_emulator_on_the_left();
 
     let extra_args: Vec<String> = std::env::args().skip(1).collect();
     let exit_code = main_for_running_the_tester(

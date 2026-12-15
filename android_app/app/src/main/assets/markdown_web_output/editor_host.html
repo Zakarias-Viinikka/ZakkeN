@@ -181,9 +181,93 @@
   // it. It is inert until something calls cmBridge.setInputCaptureEnabled(true).
   // Nothing is returned: capture has already decided, and the queue applies the
   // item when its target block is ready.
-  window.addEventListener("cm_input", function (ev) {
+  //
+  // Double-tap guard, ported from the spike manual_keyboard_activation: a tap's
+  // effect is decided 300 ms after the tap, and a second tap inside that window
+  // cancels the first and does nothing itself, so a double tap changes nothing.
+  // 300 matches Android's doubleTapTimeoutMillis, the window Compose's
+  // interceptDoubleTap uses, so a double tap Compose accepts is one this guard
+  // cancels whatever the speed.
+  // The special menu's own double-tap detector (Compose, interceptDoubleTap) is
+  // untouched: it still sees both taps and opens the menu. Only the pointer_down
+  // item is held back, because that item is what turns ReceivingInput on and
+  // restores Android focus. Everything else (typed text, keys) goes straight
+  // through.
+  var DOUBLE_TAP_WINDOW_MS = 300;
+  var pendingTapTimer = null;
+  // Selection of each tapped block as it was BEFORE the tap moved it, so a
+  // double tap can put the caret back where it was.
+  var tapSnapshots = [];
+
+  function forwardInput(detail) {
     if (!window.CmHost) return;
-    try { window.CmHost.postInput(ev.detail); } catch (e) { /* logged in Kotlin */ }
+    try { window.CmHost.postInput(detail); } catch (e) { /* logged in Kotlin */ }
+  }
+
+  window.addEventListener("cm_input", function (ev) {
+    var detail = ev.detail;
+    // Cheap string test first: typed_text is the hot path and must not be parsed.
+    var isPointerDown = false;
+    if (typeof detail === "string" && detail.indexOf("pointer_down") !== -1) {
+      try { isPointerDown = JSON.parse(detail).kind === "pointer_down"; } catch (e) { isPointerDown = false; }
+    }
+    if (!isPointerDown) {
+      forwardInput(detail);
+      return;
+    }
+    // This runs inside the pointerdown handler, before CodeMirror has moved
+    // the caret for this tap, so the selection read here is the old one.
+    var tapId = "";
+    try { tapId = JSON.parse(detail).id || ""; } catch (e) { tapId = ""; }
+    var snap = null;
+    try {
+      if (tapId && window.cmBridge) {
+        var sel = window.cmBridge.getSelection(tapId);
+        snap = { id: tapId, anchor: sel[0], head: sel[1] };
+      }
+    } catch (e) { snap = null; }
+
+    if (pendingTapTimer !== null) {
+      // Second tap inside the window: it cancels the first and is dropped too.
+      clearTimeout(pendingTapTimer);
+      pendingTapTimer = null;
+      // The first snapshot of a block wins: it is the one from before any tap.
+      if (snap) {
+        var seen = false;
+        for (var i = 0; i < tapSnapshots.length; i++) {
+          if (tapSnapshots[i].id === snap.id) seen = true;
+        }
+        if (!seen) tapSnapshots.push(snap);
+      }
+      var toRestore = tapSnapshots;
+      tapSnapshots = [];
+      console.log("dbltap: second pointer_down id=" + tapId + " restore=" + JSON.stringify(toRestore));
+      // Wait for CodeMirror to finish placing the carets these taps caused,
+      // then put every touched block's selection back.
+      setTimeout(function () {
+        for (var j = 0; j < toRestore.length; j++) {
+          var before = null;
+          try {
+            if (window.cmBridge) before = window.cmBridge.getSelection(toRestore[j].id);
+            window.cmBridge.setSelection(toRestore[j].id, toRestore[j].anchor, toRestore[j].head);
+          } catch (e) { /* the block may be gone */ }
+          var after = null;
+          try {
+            if (window.cmBridge) after = window.cmBridge.getSelection(toRestore[j].id);
+          } catch (e) { /* the block may be gone */ }
+          console.log("dbltap: restored id=" + toRestore[j].id + " to=(" + toRestore[j].anchor + "," + toRestore[j].head + ") before=" + JSON.stringify(before) + " after=" + JSON.stringify(after));
+        }
+      }, 150);
+      return;
+    }
+    tapSnapshots = snap ? [snap] : [];
+    console.log("dbltap: first pointer_down id=" + tapId + " snap=" + JSON.stringify(snap));
+    pendingTapTimer = setTimeout(function () {
+      pendingTapTimer = null;
+      tapSnapshots = [];
+      console.log("dbltap: single tap forwarded id=" + tapId);
+      forwardInput(detail);
+    }, DOUBLE_TAP_WINDOW_MS);
   });
 
   // ---------------------------------------------------------------------------

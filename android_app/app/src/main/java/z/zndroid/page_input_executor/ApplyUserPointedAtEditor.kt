@@ -49,6 +49,12 @@ suspend fun applyUserPointedAtEditor(physicalEditorId: String): Pair<String?, It
         // "caret twitch" device bug).
         handle.focusKeepCaret()
         handle.requestAndroidFocus()
+        // A WebView that had to take Android focus moves DOM focus to the page's
+        // first focusable element, the title block (the 2026-12-13 bug). This
+        // call is queued behind the request above, so it runs after it and puts
+        // focus back where the caret is, the same as
+        // placeCaretInBlockOnceItsEditorIsReady does.
+        handle.focusKeepCaret()
     }
     return handle.blockId to ItemOutcome.Finished
 }

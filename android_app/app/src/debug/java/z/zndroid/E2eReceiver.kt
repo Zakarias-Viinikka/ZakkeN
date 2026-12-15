@@ -266,6 +266,10 @@ class E2eReceiver : BroadcastReceiver() {
         // type straight after it without a settle sleep.
         "focus_block" -> success(E2eActionRunner.focusBlock(args))
 
+        // Two real taps on a block's editor, dispatched into the window from
+        // inside the app (the live suite may not use `adb shell input tap`).
+        "double_tap" -> success(E2eActionRunner.doubleTap(args))
+
         // The action system: one broadcast, many steps, in-app pacing.
         "run_steps" -> success(E2eActionRunner.runSteps(args))
         "await_page_ready" -> success(E2eActionRunner.awaitPageReady(args))
@@ -476,6 +480,7 @@ class E2eReceiver : BroadcastReceiver() {
             "clipboard_text",
             "page_load_timing",
             "run_dev_check",
+            "double_tap",
         )
 
         /** Commands that answer asynchronously; see onReceive. */
@@ -498,6 +503,7 @@ class E2eReceiver : BroadcastReceiver() {
             "marker_decorations",
             "clipboard_text",
             "run_dev_check",
+            "double_tap",
         )
     }
 }

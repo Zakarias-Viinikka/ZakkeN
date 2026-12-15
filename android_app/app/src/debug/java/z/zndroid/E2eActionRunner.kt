@@ -1,6 +1,11 @@
 package z.zndroid
 
+import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.webkit.WebView
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -702,6 +707,120 @@ object E2eActionRunner {
                 "windowHasFocus=${webView.hasWindowFocus()}",
         )
         throw CommandFailure("not_ready", "block $blockId never took focus within ${budgetMs}ms")
+    }
+
+    // ---- double_tap ------------------------------------------------------
+
+    /**
+     * Two real taps on a block's editor, dispatched as touch events into the
+     * window, the way a finger's are. The live suite may not use `adb shell
+     * input tap`, so the taps come from inside the app.
+     *
+     * The point is on the block's first line, from the DOM, so the tap lands in
+     * the text. The caret CodeMirror moves to it is what the double-tap guard
+     * in editor_host.html (and interceptDoubleTap on the Compose side) are
+     * about. The test then calls place_marker, the same read the menu's
+     * Marker 1 button makes, and checks it is the caret from before the taps.
+     */
+    suspend fun doubleTap(args: JSONObject): JSONObject {
+        val blockId = args.optString("block_id", "")
+        if (blockId.isEmpty()) throw CommandFailure("bad_args", "double_tap needs block_id")
+        val webView = E2eEditorRegistry.find(blockId)
+            ?: throw CommandFailure(
+                "editor_not_open",
+                "block $blockId has no live editor; is its page open?"
+            )
+        val gapMs = args.optLong("gap_ms", 80L)
+        val script = """
+            (function () {
+              var box = document.querySelector('[data-block-id="' + ${JSONObject.quote(blockId)} + '"]');
+              if (!box) return "";
+              var line = box.querySelector('.cm-line') || box;
+              var r = line.getBoundingClientRect();
+              if (r.width <= 0 || r.height <= 0) return "";
+              var x = r.left + r.width * 0.6;
+              var y = r.top + r.height / 2;
+              return x + "," + y + "," + window.devicePixelRatio;
+            })()
+        """.trimIndent()
+        val parts = evalJs(webView, script)?.trim('"')?.split(",") ?: emptyList()
+        if (parts.size != 3) {
+            throw CommandFailure("not_ready", "block $blockId has no laid-out line to tap")
+        }
+        val cssX = parts[0].toDoubleOrNull()
+        val cssY = parts[1].toDoubleOrNull()
+        val dpr = parts[2].toDoubleOrNull()
+        if (cssX == null || cssY == null || dpr == null) {
+            throw CommandFailure("not_ready", "block $blockId gave no tap point: ${parts.joinToString(",")}")
+        }
+        var tapX = 0f
+        var tapY = 0f
+        withContext(Dispatchers.Main) {
+            val root = webView.rootView
+            val locWeb = IntArray(2)
+            webView.getLocationInWindow(locWeb)
+            val locRoot = IntArray(2)
+            root.getLocationInWindow(locRoot)
+            tapX = (locWeb[0] - locRoot[0]) + (cssX * dpr).toFloat()
+            tapY = (locWeb[1] - locRoot[1]) + (cssY * dpr).toFloat()
+            val t0 = SystemClock.uptimeMillis()
+            dispatchTouch(root, t0, t0, MotionEvent.ACTION_DOWN, tapX, tapY)
+            waitUntilUptime(t0 + 30)
+            dispatchTouch(root, t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, tapX, tapY)
+            waitUntilUptime(t0 + gapMs)
+            val t1 = SystemClock.uptimeMillis()
+            dispatchTouch(root, t1, t1, MotionEvent.ACTION_DOWN, tapX, tapY)
+            waitUntilUptime(t1 + 30)
+            dispatchTouch(root, t1, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, tapX, tapY)
+            // Let the guard's 150 ms restore and the Compose menu open land.
+            delay(400)
+        }
+        return JSONObject().put("x", tapX.toDouble()).put("y", tapY.toDouble())
+    }
+
+    /**
+     * Spin until the uptime clock (the one MotionEvent times use) reaches
+     * [until]. `delay` on Main overshoots by a frame, which put a 260 ms gap
+     * at 310 ms — outside doubleTapTimeoutMillis — so the tap timing has to
+     * come from the clock the taps do.
+     */
+    private fun waitUntilUptime(until: Long) {
+        while (SystemClock.uptimeMillis() < until) {
+            Thread.sleep(1)
+        }
+    }
+
+    private suspend fun evalJs(webView: WebView, script: String): String? =
+        withTimeoutOrNull(JS_CALL_TIMEOUT_MS) {
+            withContext(Dispatchers.Main) {
+                suspendCancellableCoroutine<String?> { cont ->
+                    webView.evaluateJavascript(script) { value ->
+                        if (cont.isActive) cont.resume(value)
+                    }
+                }
+            }
+        }
+
+    private fun dispatchTouch(root: View, downTime: Long, eventTime: Long, action: Int, x: Float, y: Float) {
+        val props = arrayOf(MotionEvent.PointerProperties().apply {
+            id = 0
+            toolType = MotionEvent.TOOL_TYPE_FINGER
+        })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply {
+            this.x = x
+            this.y = y
+            pressure = 1f
+            size = 1f
+        })
+        val ev = MotionEvent.obtain(
+            downTime, eventTime, action, 1, props, coords,
+            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0
+        )
+        try {
+            root.dispatchTouchEvent(ev)
+        } finally {
+            ev.recycle()
+        }
     }
 
     /** Unused guard kept next to the constants it documents. */
