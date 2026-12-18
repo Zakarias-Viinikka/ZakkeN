@@ -54,10 +54,4 @@ object E2eEditorRegistry {
     }
 
     fun staleDrops(): Int = stale.get()
-
-    /** Called at the start of a run so the numbers describe that run only. */
-    fun resetCounters() {
-        inflight.set(0)
-        stale.set(0)
-    }
 }

@@ -79,7 +79,6 @@ fun EditableBlock(
     row: BlockRow,
     session: PageSession,
     host: WebView,
-    pageScroll: PageScroll? = null,
     onOpenPage: (String) -> Unit = {},
     onFocused: () -> Unit = {},
 ) {

@@ -15,15 +15,6 @@ import z.zndroid.db.migrations.schemas.Version7
 import z.zndroid.protocol.SafeRowMapper
 
 /**
- * V5's frozen snapshot = V4's tables with the backlinks table removed.
- * The web removed the backlinks CRDT table (web commit 8ae8ab9b) and
- * Android follows. Deriving it here avoids a separate Version5.kt whose
- * only difference from Version4.kt would be the missing backlinks.
- */
-private val V5_FROZEN_TABLES: List<FrozenTable> =
-    Version4.tables.filter { it.name != "backlinks" }
-
-/**
  * The old pages.page_status blob held a yrs YrsActivePages document; the new
  * column stores the inverted answer as text. An empty blob means the page was
  * never disabled.

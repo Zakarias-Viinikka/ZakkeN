@@ -345,8 +345,6 @@ fun ViewPage(
                         Cm.setOrder(orderIds)
                     }
                 }
-                val pageScroll = remember { PageScroll() }
-
                 // Handles are off when a page opens and only the special menu's
                 // "drag handles" row turns them on.
                 LaunchedEffect(showDragHandles) {
@@ -412,7 +410,6 @@ fun ViewPage(
                                     row = row,
                                     session = currentSession,
                                     host = host,
-                                    pageScroll = pageScroll,
                                     onOpenPage = onOpenPage,
                                     onFocused = { focusedBlockId = row.blockId },
                                 )

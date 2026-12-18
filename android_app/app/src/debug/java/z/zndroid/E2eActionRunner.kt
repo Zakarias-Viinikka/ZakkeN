@@ -908,7 +908,4 @@ object E2eActionRunner {
             ev.recycle()
         }
     }
-
-    /** Unused guard kept next to the constants it documents. */
-    internal fun settleBudgetMs(): Long = TimeUnit.MILLISECONDS.toMillis(SETTLE_TIMEOUT_MS)
 }

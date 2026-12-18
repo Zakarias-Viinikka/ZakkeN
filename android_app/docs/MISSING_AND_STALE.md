@@ -299,7 +299,7 @@ Checked 2026-11-13 against everything in `android_e2e/` except the helper script
 Following web commit 8ae8ab9b. Physical `backlinks` table gone (dropped on V4 → V5 migration). `BacklinksTableSchema` deleted. `schema_drift_detector/src/registry.rs` Entry removed. Recovery / hardDelete / wipeAllPageData no longer reference the table.
 
 Cosmetic leftovers, not fixed:
-- `SchemaVersion.kt` still has the unused `private val V5_FROZEN_TABLES` (now that `V5` uses `Version5.tables`). Safe to delete.
+- (Deleted 2026-12-18) `SchemaVersion.kt`'s unused `V5_FROZEN_TABLES`.
 - `Recovery.kt` KDoc for `LOCAL_DATA_TABLES` still mentions "and backlinks". Stale comment only.
 - `DbManager.hardDeletePage` docstring still mentions "backlinks in both directions". Stale comment only.
 - `Tests/MigrationTest.kt:98` still has `"backlinks"` in a list-of-tables assertion. Needs verification: if the assertion is about V0's end state, it belongs. If it's about V5's, it needs the entry removed. Not resolved.
@@ -466,8 +466,7 @@ unfinished about it:
   about two `uiautomator dump` calls, creating one about five, at 1.1-1.9 s
   each because the accessibility service waits for the UI to go idle before
   it serialises. That cost is most of the 352 s, not the typing.
-- `E2eActionRunner.settleBudgetMs()` is dead code and `resetCounters()` is
-  never called.
+- (Deleted 2026-12-18) `E2eActionRunner.settleBudgetMs()` and `E2eEditorRegistry.resetCounters()`, both unused.
 - The `noop` branch in `EditableBlock.handleChanges` now calls
   `noteStaleDrop()`. A duplicate change event from CodeMirror is legitimate
   and will trip it, which makes `stale_drops == 0` a bad assertion. Decide
@@ -529,7 +528,7 @@ One device was repaired by rewriting its database by hand on 2026-12-12
 bump `key_value_storage.schema_version` to 6, push back). A database still
 on V5 will hit the error again.
 
-`z_db`'s rebuild helper and the app's V5 -> V6 step are both untouched.
+FIXED 2026-12-18 in z_db: `execute_delete_old_table_and_create_from_scratch` (`db/src/migration.rs`) now runs `PRAGMA defer_foreign_keys = ON` first, and instead of renaming the temp table into place it creates the real table and inserts the rows back from the temp table, so the deferred violation counter settles before COMMIT. This supersedes the "not taken" list below, which named the defer option. The app's V5 -> V6 step is untouched. Tests: `z_db/db_wrapper/tests/rebuild_with_foreign_keys.rs` (parent and child with real rows) and `MigrationTest.testWalkFromV5WithRealRows` (V5 DB with pages and blocks walked to LATEST). A device that was already on V5 migrates normally after the update. Not run on a device beyond the dev check.
 Options considered and not taken: `PRAGMA defer_foreign_keys = ON` inside
 the rebuild (switches enforcement off for the whole transaction), the
 rebuild toggling `foreign_keys` off and running `PRAGMA foreign_key_check`
@@ -544,5 +543,4 @@ Two UI fixes that are in the tree (2026-12-12):
 - The scroll that split/merge/delete/arrow-nav need moved out of
   `EditableBlock.onFocused` into caret placement. Every tap focuses a
   block, so with the keyboard up each tap scrolled the page. `PageScroll`
-  and `EditableBlock`'s `pageScroll` parameter are now unused; they are
-  still in the tree.
+  and `EditableBlock`'s `pageScroll` parameter were deleted 2026-12-18.

@@ -27,6 +27,4 @@ object E2eEditorRegistry {
     fun noteStaleDrop() {}
 
     fun staleDrops(): Int = 0
-
-    fun resetCounters() {}
 }
