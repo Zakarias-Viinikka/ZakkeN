@@ -32,6 +32,8 @@ Entry: `assets/markdown_web_output/cm_bridge.js` (web-built, do not edit — cop
 
 Touch: `editor_host.html` only. The JS bridge is built by web and copied here by `update.sh` from `cqrs_state_synchronization/web_interface/markdown_web_output/cm_bridge.js`. Behavior changes go in `cqrs_state_synchronization/web_interface/markdown_js/src/editor.js`, then web's `rebuild_markdown.sh`, then `update.sh`; never edit this repo's copy.
 
+Wikilink labels: a `[[PageNav|id]]` link draws the target page's title. The lookup is Android-side, in `EditableBlock.kt` (`getTitlesForPageIds` in `db/reads/Reads.kt`, `pageIdsInText` in `main_for_on_link_click/page_nav.kt`, pushed with `Cm.setTitles`). Web does the same in `markdown_conversion.rs`. See `INVENTED_ON_ANDROID.md` "PageNav links show the page title".
+
 ### Link clicks / page navigation from a wikilink
 
 Entry: `markdown_conversion/main_for_on_link_click/core.kt` (`mainOnLinkClick`), `MainActivity.kt` (the `view_page` route wires `onOpenPage`).

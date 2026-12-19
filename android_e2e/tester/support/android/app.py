@@ -154,6 +154,7 @@ class AndroidApp:
             "open_page",
             "go_back",
             "await_pages",
+            "wikilink_labels",
         )
         have = [c for c in wanted if c in self.commands]
         missing = [c for c in wanted if c not in self.commands]
@@ -326,6 +327,15 @@ class AndroidApp:
             _timeout=_DEFAULT_STEPS_BUDGET_SECS,
             block_id=block_id,
         )
+
+    def wikilink_labels(self, block_id):
+        """The text drawn in each `.cm-wikilink` span of the block's editor.
+        A `[[PageNav|id]]` link is supposed to draw the linked page's title."""
+        return self.cmd(
+            "wikilink_labels",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            block_id=block_id,
+        ).get("labels") or []
 
     def clipboard_text(self):
         return self.cmd("clipboard_text").get("text") or ""

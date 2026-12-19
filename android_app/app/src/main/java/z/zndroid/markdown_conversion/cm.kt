@@ -404,6 +404,30 @@ object Cm {
         }
     }
 
+    /**
+     * The text drawn inside [id]'s `.cm-wikilink` spans, in DOM order.
+     * Read-only parity hook for the e2e suite: a `[[PageNav|id]]` link is
+     * supposed to show the page's title, so the label is the thing to assert.
+     */
+    fun wikilinkLabels(id: String, onDone: (List<String>) -> Unit) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript(
+                "JSON.stringify(cmBridge.wikilinkLabels(${jsonQuote(id)}))",
+                ValueCallback { raw ->
+                    val parsed = runCatching { JSONTokener(raw).nextValue() }.getOrNull()
+                    val inner = (parsed as? String)?.let {
+                        runCatching { JSONArray(it) }.getOrNull()
+                    }
+                    val out = mutableListOf<String>()
+                    if (inner != null) {
+                        for (i in 0 until inner.length()) out.add(inner.optString(i, ""))
+                    }
+                    onDone(out)
+                }
+            )
+        }
+    }
+
     /** Whether CM6's editor for [id] currently has DOM focus. */
     fun hasFocus(id: String, onDone: (Boolean) -> Unit) {
         withReady(id) { webView ->

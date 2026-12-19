@@ -65,6 +65,22 @@ same functions the buttons call.
 
 `test_004_markers.py` is the reader.
 
+## Wikilink labels
+
+One command, added 2026-12-19 with `test_020_wikilink_title.py`:
+
+- `wikilink_labels {block_id}` - the text drawn in each `.cm-wikilink`
+  span of the block's editor, in DOM order, answered as `{labels: [...]}`.
+  Uses `cmBridge.wikilinkLabels`, a read-only hook in
+  `markdown_js/src/editor.js` added for this, the same idea as
+  `markerDecorationCounts`: a `[[PageNav|id]]` link is supposed to draw
+  the target page's title, and a test with no DOM needs the label some
+  other way.
+
+`test_020_wikilink_title.py` is the reader: create a page, type
+`[[PageNav|<id>]]` into a body block, assert the drawn label is the title
+and not `PageNav`.
+
 ## Taps and menu presses
 
 Three commands, added with `test_019_double_tap_marker.py`. The live suite may
@@ -116,7 +132,12 @@ watchdog. The tester polls for the file either way.
 `cmBridge.userType(id, text)` and `cmBridge.userKey(id, key)` dispatch real
 `KeyboardEvent`s on the editor's content DOM, one per code point (via
 `Array.from`, so surrogate pairs are not split), with a `code` synthesised
-from the key. Dispatching rather than calling into CodeMirror is deliberate:
+from the key: `KeyX` / `DigitN` for letters and digits, `Space`, the name
+for Enter / Backspace / Delete / Tab / Escape / Home / End / Arrows, and
+`"Punctuation"` for any other single character. That last case matters:
+`input_capture.js` leaves a keydown with an empty `code` to the IME
+(typedTextFor returns null), so before 2026-12-19 a hook-typed `[`, `|`
+or `]` was dropped and a typed `[[PageNav|id]]` never became a link. Dispatching rather than calling into CodeMirror is deliberate:
 the window's capture-phase listener in `input_capture.js` sees them, so the
 input goes through the page input queue exactly as a finger's does, and the
 executor decides and replays the key against a snapshot taken at apply time.

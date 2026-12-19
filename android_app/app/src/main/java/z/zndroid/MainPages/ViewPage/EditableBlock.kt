@@ -34,8 +34,11 @@ import z.zndroid.editor.RowKind
 import z.zndroid.editor.hiddenInCollapsedGroup
 import z.zndroid.editor.kindOf
 import z.zndroid.editor.overlayForBlock
+import z.zndroid.db.reads.getTitlesForPageIds
 import z.zndroid.log.PageLoadTiming
 import z.zndroid.markdown_conversion.Cm
+import z.zndroid.markdown_conversion.PageTitle
+import z.zndroid.markdown_conversion.main_for_on_link_click.pageIdsInText
 import z.zndroid.markdown_conversion.CmEvent
 import z.zndroid.markdown_conversion.Decision
 import z.zndroid.markdown_conversion.Intent
@@ -358,6 +361,35 @@ fun EditableBlock(
             if (overlay != lastMarkerOverlay) {
                 lastMarkerOverlay = overlay
                 Cm.setMarkers(row.blockId, overlay)
+            }
+        }
+    }
+
+    // Label `[[PageNav|id]]` links with the page's title, visually only. Mirror
+    // of web's Effect in markdown_conversion.rs: fires when the editor is ready
+    // and whenever the block's text changes (a link was inserted). Only ids this
+    // block hasn't looked up yet cause a db read. The editor draws the label;
+    // where the title comes from is decided here.
+    LaunchedEffect(row.blockId, editorReady) {
+        if (!editorReady) return@LaunchedEffect
+        val known = HashMap<String, PageTitle>()
+        snapshotFlow { row.textFieldValue.text }.collect { text ->
+            val missing = pageIdsInText(text).filter { !known.containsKey(it) }
+            if (missing.isEmpty()) return@collect
+            val found = getTitlesForPageIds(missing)
+            found.onSuccess { titles ->
+                if (titles.isEmpty()) return@onSuccess
+                for ((pageId, title) in titles) {
+                    known[pageId] = PageTitle(title, disabled = false)
+                }
+                Cm.setTitles(row.blockId, known)
+            }.onFailure { e ->
+                android.util.Log.e(
+                    "EditableBlock",
+                    "err_msg=title lookup for ${missing} failed: ${e.message}, " +
+                        "method=wikilinkTitleEffect, " +
+                        "file=MainPages/ViewPage/EditableBlock.kt",
+                )
             }
         }
     }

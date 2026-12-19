@@ -320,11 +320,13 @@ only asserted the list was empty.
 The Python client is `android_e2e/tester/support/android/app.py` —
 `cmd`, `pages`, `blocks`, `focus_block`, `kv_get` / `kv_set`, `enter_lonewolf`,
 `outbox_size`, plus `marker_*`, `toggle_group`, `delete_group_at_caret`,
-`group_state` and `run_dev_check`. Its `require()` skips a test on a missing
-command; `E2E_STRICT_CAPS=1` turns that into a failure. Tests using it:
-`test_003_typing.py` (typing matrix plus real-IME phase), `test_004_markers.py`
-(which builds its list through the same step runner), `test_017_groups.py` and
-`test_018_dev_checks.py`.
+`group_state`, `wikilink_labels` and `run_dev_check`. Its `require()` skips a
+test on a missing command; `E2E_STRICT_CAPS=1` turns that into a failure. Tests
+using it: `test_003_typing.py` (typing matrix plus real-IME phase),
+`test_004_markers.py` (which builds its list through the same step runner),
+`test_017_groups.py`, `test_018_dev_checks.py`, `test_019_double_tap_marker.py`
+(tap / double_tap / press_menu_button) and `test_020_wikilink_title.py`
+(`wikilink_labels`).
 What went wrong with typing through it, and the fix, is in
 `../../../docs/typing_corruption.md`: two owners of each block's text, with
 the Kotlin copy pushed back into CodeMirror while it lagged. Fixed

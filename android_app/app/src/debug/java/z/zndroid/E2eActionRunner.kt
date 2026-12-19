@@ -560,6 +560,22 @@ object E2eActionRunner {
             .put("highlight", counts.highlight)
     }
 
+    // ---- wikilinks -------------------------------------------------------
+
+    /**
+     * The text drawn in each of [blockId]'s `.cm-wikilink` spans, in DOM
+     * order. `[[PageNav|id]]` is supposed to draw the linked page's title.
+     */
+    suspend fun wikilinkLabels(args: JSONObject): JSONObject {
+        val blockId = args.optString("block_id", "")
+        if (blockId.isEmpty()) throw CommandFailure("bad_args", "wikilink_labels needs block_id")
+        awaitEditor(blockId)
+        val labels = awaitJs<List<String>>(JS_CALL_TIMEOUT_MS) { cb ->
+            Cm.wikilinkLabels(blockId) { cb(it) }
+        } ?: throw CommandFailure("timeout", "block $blockId never answered with its wikilink labels")
+        return JSONObject().put("labels", JSONArray(labels))
+    }
+
     // ---- groups ----------------------------------------------------------
 
     /**

@@ -467,3 +467,21 @@ Android: `TRACE_PAGE_INPUT` (default off) logs one line per applied item carryin
 Reading a `target_before` that disagrees with `resolved` is the signature of the target rule picking the wrong block: `resolved` is the block the item was actually applied to. That is what named the 2026-12-13 `dd` bug.
 
 Reference location: `page_input_executor/MainForApplyingQueuedPageInputInOrder.kt`, `app/src/debug/java/z/zndroid/E2eActionRunner.kt`.
+
+## 2026-12-19 Top status line colour carried through Connecting
+
+Android: `sync/owner_of_interacting_with_server/ConnState.kt` keeps the colour in its own `connColorState: StateFlow<Long>`, not in the enum: `ConnState.Connecting` has no colour of its own, and `setConnState(Connecting)` leaves `connColorFlow` alone, so the bar keeps the previous state's colour instead of blinking yellow while the socket retries. `MainContainer`'s `ConnectionStatusBar` collects `connColorState`. `connColorFor(state)` is the ARGB table.
+
+Web: `ConnectionStatus::Connecting(&'static str)` carries the previous colour in the variant itself and `get_conn_color` returns it (`drift_guard_and_ops/client/src/connection_status.rs`). Android's enum is plain so the same value lives in the second flow; the shades differ (Android's grey / yellow / purple).
+
+Reference location: `android_app/app/src/main/java/z/zndroid/sync/owner_of_interacting_with_server/ConnState.kt`, `components/MainContainer.kt`.
+
+To verify: watch the top line while the server is down and the socket retries; it should stay green/grey instead of flashing yellow each reconnect attempt. Not run on a device (2026-12-19).
+
+## 2026-12-19 PageNav links show the page title
+
+Mirror of web, recorded here because the pieces otherwise read like an Android-only effect: `EditableBlock.kt` has a `LaunchedEffect` on `editorReady` that watches `row.textFieldValue.text`, takes `pageIdsInText(text)` (in `main_for_on_link_click/page_nav.kt`, mirror of web's `page_ids_in_text`), asks `db/reads/Reads.kt::getTitlesForPageIds` (mirror of `get_titles_for_page_ids`, disabled pages included) for the ids the block has not looked up yet, and pushes the whole known map with `Cm.setTitles`. Web does the same in `markdown_conversion.rs`; `decorations.js` draws the label and falls back to `PageNav` when the id is unknown.
+
+Reference location: `MainPages/ViewPage/EditableBlock.kt`, `db/reads/Reads.kt`, `markdown_conversion/main_for_on_link_click/page_nav.kt`; web `cqrs_state_synchronization/web_interface/src/markdown_conversion/markdown_conversion.rs`.
+
+To verify: `-k test_020` passes (2026-12-19): a typed `[[PageNav|<id>]]` draws the target page's title.

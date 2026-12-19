@@ -262,3 +262,30 @@ suspend fun searchPageTitles(query: String): Result<List<z.zndroid.MainPages.spe
         }
     }
 }
+
+/**
+ * page id -> title for just the given page ids. Used to label `[[PageNav|id]]`
+ * links. Mirror of web's get_titles_for_page_ids in search.rs. Disabled pages
+ * are included on purpose, so a link to one still shows its title.
+ */
+suspend fun getTitlesForPageIds(pageIds: List<String>): Result<Map<String, String>> {
+    if (pageIds.isEmpty()) return Result.success(emptyMap())
+    val columns = listOf(
+        EveryBlockInExistenceTableSchema.content.name,
+        EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name,
+    )
+    return DbManager.getData(GetDataIn(
+        EveryBlockInExistenceTableSchema.TABLE_NAME,
+        SelectArguments.Two(
+            first = SelectArgument.XInY(EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name, pageIds),
+            join = JoinType.AND,
+            second = SelectArgument.XEqualY(EveryBlockInExistenceTableSchema.isTitle.name, "true"),
+        ),
+        columns
+    )).mapCatching { data ->
+        data.rows.associate { row ->
+            colOf(row, columns, EveryBlockInExistenceTableSchema.idOfPageIBelongTo) to
+                colOf(row, columns, EveryBlockInExistenceTableSchema.content)
+        }
+    }
+}

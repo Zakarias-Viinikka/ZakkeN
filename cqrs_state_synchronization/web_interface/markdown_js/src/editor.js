@@ -65,6 +65,11 @@ function physicalCodeFor(key) {
     return key;
   }
   if (key.startsWith("Arrow")) return key;
+  // Punctuation and any other printable character. `input_capture.js` leaves a
+  // keydown with no `code` to the IME, so a synthetic hook key without one is
+  // dropped instead of typed. A physical keyboard always sends a code, and
+  // this is what a `[`, `|` or `]` keypress made through the hooks needs.
+  if ([...key].length === 1) return "Punctuation";
   return "";
 }
 
@@ -473,6 +478,19 @@ window.cmBridge = {
       badge2: dom.querySelectorAll(".cm-marker-badge-2").length,
       highlight: dom.querySelectorAll(".cm-marker-highlight").length,
     };
+  },
+
+  // The text actually drawn inside this editor's `.cm-wikilink` spans, in DOM
+  // order. Read-only, for tests that cannot see the DOM: a `[[PageNav|id]]`
+  // link is supposed to show the page's title, so the label is the thing to
+  // assert on.
+  wikilinkLabels(id) {
+    const rec = editors.get(id);
+    if (!rec) return [];
+    const spans = rec.view.dom.querySelectorAll(".cm-wikilink");
+    const out = [];
+    for (const span of spans) out.push(span.textContent);
+    return out;
   },
 
   destroy(id) {

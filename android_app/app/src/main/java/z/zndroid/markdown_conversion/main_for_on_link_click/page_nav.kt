@@ -18,3 +18,26 @@ fun runPageNav(rest: String, onOpenPage: (String) -> Unit): Result<Unit> {
     onOpenPage(pageId)
     return Result.success(Unit)
 }
+
+private const val PAGE_NAV_PREFIX = "[[PageNav|"
+
+/** The page ids of every `[[PageNav|id]]` link in [text], in order, without duplicates. */
+fun pageIdsInText(text: String): List<String> {
+    val ids = ArrayList<String>()
+    var rest = text
+    while (true) {
+        val start = rest.indexOf(PAGE_NAV_PREFIX)
+        if (start < 0) break
+        val after = rest.substring(start + PAGE_NAV_PREFIX.length)
+        val end = after.indexOf("]]")
+        if (end < 0) break
+        val id = after.substring(0, end).trim()
+        if (id.isEmpty() || id.contains('\n')) {
+            rest = after
+            continue
+        }
+        if (ids.none { it == id }) ids.add(id)
+        rest = after.substring(end + 2)
+    }
+    return ids
+}

@@ -290,6 +290,7 @@ class E2eReceiver : BroadcastReceiver() {
         "group_state" -> success(E2eActionRunner.groupStateCommand(args))
         "marker_state" -> success(E2eActionRunner.markerStateCommand(args))
         "marker_decorations" -> success(E2eActionRunner.markerDecorations(args))
+        "wikilink_labels" -> success(E2eActionRunner.wikilinkLabels(args))
         "clipboard_text" -> success(E2eActionRunner.clipboardText(appContext))
 
         // Run one in-app dev check by id (the same list Dev Tools runs), or all
@@ -479,6 +480,7 @@ class E2eReceiver : BroadcastReceiver() {
             "group_state",
             "marker_state",
             "marker_decorations",
+            "wikilink_labels",
             "clipboard_text",
             "page_load_timing",
             "run_dev_check",
@@ -505,6 +507,7 @@ class E2eReceiver : BroadcastReceiver() {
             "group_state",
             "marker_state",
             "marker_decorations",
+            "wikilink_labels",
             "clipboard_text",
             "run_dev_check",
             "tap",

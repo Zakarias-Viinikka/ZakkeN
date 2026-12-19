@@ -26702,6 +26702,7 @@
       return key;
     }
     if (key.startsWith("Arrow")) return key;
+    if ([...key].length === 1) return "Punctuation";
     return "";
   }
   var isHigh = (c) => c >= 55296 && c <= 56319;
@@ -27053,6 +27054,18 @@
         badge2: dom.querySelectorAll(".cm-marker-badge-2").length,
         highlight: dom.querySelectorAll(".cm-marker-highlight").length
       };
+    },
+    // The text actually drawn inside this editor's `.cm-wikilink` spans, in DOM
+    // order. Read-only, for tests that cannot see the DOM: a `[[PageNav|id]]`
+    // link is supposed to show the page's title, so the label is the thing to
+    // assert on.
+    wikilinkLabels(id2) {
+      const rec = editors.get(id2);
+      if (!rec) return [];
+      const spans = rec.view.dom.querySelectorAll(".cm-wikilink");
+      const out = [];
+      for (const span of spans) out.push(span.textContent);
+      return out;
     },
     destroy(id2) {
       const rec = editors.get(id2);

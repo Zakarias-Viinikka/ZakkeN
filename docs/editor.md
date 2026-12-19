@@ -406,13 +406,17 @@ log), and PageNav (rest is a page id, navigates to /MainContent/{id}).
 An unknown command logs an error.
 
 The menu inserts [[PageNav|page_id]]. decorations.js WikiLinkWidget
-shows the COMMAND as the visible text and ignores the titles map, so an
-inserted link displays as the word PageNav.
+shows the target page's title for PageNav links, looked up from the
+titles map (empty title or unknown id: falls back to the command word
+PageNav). Web's markdown_conversion.rs fills the map: page_ids_in_text
+-> get_titles_for_page_ids -> cm::set_titles; Android mirrors it in
+EditableBlock.kt (getTitlesForPageIds in Reads.kt, pageIdsInText in
+page_nav.kt, Cm.setTitles). Disabled pages are included so their title
+still shows.
 
-Known mismatch: wikilink_complete.js, the autocomplete after [[, still
-inserts the old [[title|id]] form. That displays the title, but clicking
-it fails with an unknown-command error because the title is read as the
-command. Not fixed.
+wikilink_complete.js, the autocomplete after [[: options come from the
+titles map Rust supplied, and picking one inserts [[PageNav|id]]
+(fixed 2026-12-05).
 
 ## Decisions already made
 
