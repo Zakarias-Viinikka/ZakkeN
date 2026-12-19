@@ -38,6 +38,5 @@ pub struct MarkerMenuHandles {
 pub enum MenuOption {
     MakeNewPageAndLinkToIt,
     LinkToExistingPage,
-    MarkerMenu,
     DeleteGroup,
 }

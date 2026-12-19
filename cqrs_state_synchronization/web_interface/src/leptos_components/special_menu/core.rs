@@ -3,19 +3,18 @@ use leptos_meta::Stylesheet;
 
 use crate::leptos_components::special_menu::{
     internally_shared::*, link_to_existing::LinkToExistingPageComp, link_to_new::LinkToNewPage,
-    marker_cmp::{MarkerMenu, MarkerWidget},
+    marker_cmp::MarkerWidget,
 };
 
-const KEYWORD_PICKER: &[(&str, MenuOption)] = &[
-    ("new page", MenuOption::MakeNewPageAndLinkToIt),
-    ("link to existing page", MenuOption::LinkToExistingPage),
-    ("marker", MenuOption::MarkerMenu),
-    ("delete group", MenuOption::DeleteGroup),
+// `None` marks the one entry that renders as its own widget in the list
+// instead of a plain button that opens a page: "marker" carries the marker
+// buttons inline.
+const KEYWORD_PICKER: &[(&str, Option<MenuOption>)] = &[
+    ("new page", Some(MenuOption::MakeNewPageAndLinkToIt)),
+    ("link to existing page", Some(MenuOption::LinkToExistingPage)),
+    ("marker", None),
+    ("delete group", Some(MenuOption::DeleteGroup)),
 ];
-
-// The one KEYWORD_PICKER entry that renders as its own widget in the list
-// instead of a plain button, because it carries the marker buttons inline.
-const MARKER_KEYWORD: &str = "marker";
 
 #[component]
 pub fn SpecialMenu(
@@ -38,9 +37,6 @@ pub fn SpecialMenu(
                         <LinkToExistingPageComp
                         cb_finish=cb_finish_linking_to_existing_page.clone()
                         />
-                    ).into_any(),
-                    MenuOption::MarkerMenu => view!(
-                        <MarkerMenu handles=marker_menu.clone() />
                     ).into_any(),
                     MenuOption::DeleteGroup => view!(
                         <DeleteGroupButton delete_group_at_caret=delete_group_at_caret.clone() />
@@ -84,24 +80,17 @@ fn WriteField(ms: RwSignal<Option<MenuOption>>, handles: MarkerMenuHandles) -> i
                 each=move || keyword_matches.get()
                 key=|keyword| *keyword
                 children=move |item| {
+                    let option = KEYWORD_PICKER
+                        .iter()
+                        .find(|(key, _)| *key == item)
+                        .and_then(|(_, option)| option.clone());
                     // The marker entry carries its own buttons, so it does not
                     // behave like the other keyword rows.
-                    if item == MARKER_KEYWORD {
-                        return view!(<MarkerWidget ms=ms handles=handles.clone() />).into_any();
-                    }
+                    let Some(option) = option else {
+                        return view!(<MarkerWidget handles=handles.clone() />).into_any();
+                    };
                     view! {
-                        <button on:click=move |_| {
-                            //get enum from matching string (item)
-                            let e =KEYWORD_PICKER
-                                .iter()
-                                .find(|(key,_)| *key == item)
-                                .unwrap()
-                                .1
-                                .clone();
-
-
-                            ms.set(Some(e))
-                        }>
+                        <button on:click=move |_| ms.set(Some(option.clone()))>
                             {item}
                         </button><br/>
                     }.into_any()

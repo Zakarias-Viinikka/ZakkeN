@@ -7,10 +7,12 @@ pub mod editing_lock;
 pub mod navigation_request;
 pub mod page_input_queue;
 pub mod rows;
+pub mod special_menu_is_open;
 pub mod ui_signals;
 
 pub use block_input_event::BlockInputEvent;
 pub use page_input_queue::focus;
 pub use rows::{BlockRow, LocalPages};
+pub use special_menu_is_open::close_special_menu;
 pub use ui_signals::APP_LOCKED;
 pub mod router_handle;

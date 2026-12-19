@@ -8,7 +8,11 @@ use super::main_for_inserting_link_to_existing_page::main_for_inserting_link_to_
 use super::main_for_marker_actions::{
     main_for_copying_selection, main_for_cutting_selection, main_for_deleting_selection,
 };
-use crate::complex_state::{BlockInputEvent, BlockRow, focus};
+use crate::complex_state::special_menu_is_open::{
+    plexget_special_menu_is_open, plexget_special_menu_is_open_untracked,
+    plexset_special_menu_is_open,
+};
+use crate::complex_state::{BlockInputEvent, BlockRow, close_special_menu, focus};
 use crate::leptos_components::special_menu::core::SpecialMenu;
 use crate::leptos_components::special_menu::internally_shared::{MarkerMenuHandles, TitleMatch};
 use crate::leptos_components::small_components::popup::show_popup;
@@ -37,7 +41,6 @@ pub fn DragReorderContainer(
     // while focused, so it stays put while the menu's input has focus.
     // Default (empty block id) means nothing was touched yet.
     let last_edit = RwSignal::new(LastEditInfo::default());
-    let special_menu_is_open = RwSignal::new(false);
     let marker1: RwSignal<Option<TextMarker>> = RwSignal::new(None);
     let marker2: RwSignal<Option<TextMarker>> = RwSignal::new(None);
     // Handed to every block's editor, and to the marker menu. `blocks` is the
@@ -47,6 +50,12 @@ pub fn DragReorderContainer(
         marker2,
         blocks,
     };
+
+    // Whether the menu is open is global (complex_state/special_menu_is_open.rs)
+    // so anything can close it. It must not outlive this container, though: a
+    // menu left open when the container goes away would be open again on the
+    // next mount.
+    on_cleanup(close_special_menu);
 
     let render_block = Callback::new(move |block: BlockRenderInput| {
         let on_input = Callback::new(move |evt: BlockInputEvent| {
@@ -79,12 +88,13 @@ pub fn DragReorderContainer(
         .into_any()
     });
 
-    toggle_special_menu_when_user_presses_ctrl_e(special_menu_is_open, last_edit);
+    toggle_special_menu_when_user_presses_ctrl_e(last_edit);
 
     // The marker state lives here because `last_edit` does: placing a marker
-    // means "put it where the caret was last reported". Placing one closes the
-    // menu (and puts the caret back where it was) so the user can move to the
-    // other end and open the menu again for the second marker.
+    // means "put it where the caret was last reported". Every action closes the
+    // menu once it is done. Placing a marker also puts the caret back, so the
+    // user can move to the other end and open the menu again for the second
+    // marker. Cut and Delete put the caret back themselves.
     let marker_menu_handles = MarkerMenuHandles {
         has_marker1: Signal::derive(move || marker1.get().is_some()),
         has_marker2: Signal::derive(move || marker2.get().is_some()),
@@ -94,7 +104,7 @@ pub fn DragReorderContainer(
                 return;
             };
             marker1.set(Some(TextMarker { block_id: block_id.clone(), position }));
-            special_menu_is_open.set(false);
+            close_special_menu();
             focus::at_pos(block_id, position);
         }),
         place_marker2: Callback::new(move |_: ()| {
@@ -102,25 +112,32 @@ pub fn DragReorderContainer(
                 return;
             };
             marker2.set(Some(TextMarker { block_id: block_id.clone(), position }));
-            special_menu_is_open.set(false);
+            close_special_menu();
             focus::at_pos(block_id, position);
         }),
         clear_markers: Callback::new(move |_: ()| {
             marker1.set(None);
             marker2.set(None);
+            close_special_menu();
+            put_caret_back_where_it_was(last_edit);
         }),
         copy_selection: Callback::new(move |_: ()| {
+            // The clipboard write has to start inside the click, so copy first, then close.
             main_for_copying_selection(marker_state);
+            close_special_menu();
+            put_caret_back_where_it_was(last_edit);
         }),
         cut_selection: Callback::new(move |_: ()| {
             main_for_cutting_selection(open, marker_state);
+            close_special_menu();
         }),
         delete_selection: Callback::new(move |_: ()| {
             main_for_deleting_selection(open, marker_state);
+            close_special_menu();
         }),
         group_selection: Callback::new(move |_: ()| {
             main_for_grouping_the_marker_selection(open, marker_state);
-            special_menu_is_open.set(false);
+            close_special_menu();
         }),
     };
 
@@ -134,17 +151,17 @@ pub fn DragReorderContainer(
         />
         {move || {
             let mm = marker_menu_handles.clone();
-            special_menu_is_open.get().then(|| view! {
+            plexget_special_menu_is_open().then(|| view! {
                 <SpecialMenu
                     marker_menu=mm
                     delete_group_at_caret=Callback::new(move |_: ()| {
                         let at = last_edit.get_untracked();
-                        special_menu_is_open.set(false);
+                        close_special_menu();
                         main_for_deleting_the_group_at_caret(open, at);
                     })
                     cb_finish_linking_to_existing_page=move |picked: TitleMatch| {
                         let at = last_edit.get_untracked();
-                        special_menu_is_open.set(false);
+                        close_special_menu();
                         // shows a popup if the block is empty or gone, and puts the caret
                         // right after the link if it worked
                         main_for_inserting_link_to_existing_page_at_position(
@@ -156,7 +173,7 @@ pub fn DragReorderContainer(
                     }
                     cb_link_to_new_page=move |title: String| {
                         let at = last_edit.get_untracked();
-                        special_menu_is_open.set(false);
+                        close_special_menu();
                         leptos::reactive::spawn_local(async move {
                             match crate::db::ui_ops::create_new_page(title, false).await {
                                 Ok(page_id) => main_for_inserting_link_to_existing_page_at_position(
@@ -199,24 +216,26 @@ fn marker_target(
     Some((at.block_id, at.position_last_selected))
 }
 
+/// Caret goes back to where the user last was, if they were anywhere.
+fn put_caret_back_where_it_was(last_edit: RwSignal<LastEditInfo>) {
+    let at = last_edit.get_untracked();
+    if !at.block_id.is_empty() {
+        focus::at_pos(at.block_id, at.position_last_selected);
+    }
+}
+
 /// ctrl + e opens the special menu, pressing it again closes it and puts the caret back.
-fn toggle_special_menu_when_user_presses_ctrl_e(
-    special_menu_is_open: RwSignal<bool>,
-    last_edit: RwSignal<LastEditInfo>,
-) {
+fn toggle_special_menu_when_user_presses_ctrl_e(last_edit: RwSignal<LastEditInfo>) {
     let handle = window_event_listener(keydown, move |ev: KeyboardEvent| {
         if ev.ctrl_key() && ev.key() == "e" {
             //these two stop the browser's own hotkey from winning
             ev.prevent_default();
             ev.stop_propagation();
-            if special_menu_is_open.get_untracked() {
-                special_menu_is_open.set(false);
-                let at = last_edit.get_untracked();
-                if !at.block_id.is_empty() {
-                    focus::at_pos(at.block_id, at.position_last_selected);
-                }
+            if plexget_special_menu_is_open_untracked() {
+                close_special_menu();
+                put_caret_back_where_it_was(last_edit);
             } else {
-                special_menu_is_open.set(true);
+                plexset_special_menu_is_open(true);
             }
         }
     });
