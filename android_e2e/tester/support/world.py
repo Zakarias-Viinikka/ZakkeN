@@ -3,13 +3,12 @@ web page. The server wipes its dataset, seeds three pages itself ("Grocery
 list", "Work notes", "Ideas") and pushes TheWorldWasReset to every connected
 client. The web client wipes its local data and reloads, keeping its saved
 name, so it re-registers the same name and pulls the seeded pages; the page
-does not land on /setup. Android, if it is running, recovers from the push on
-its own: wipes its local data, reconnects, re-registers and pulls the seeded
-pages.
+does not land on /setup. Android is fresh-started first, so nothing the
+previous module left in its WebView carries over.
 
-reset_world runs between test modules and leaves the app up. fresh_start is
-only for the very first start (or after a test deliberately stopped the app):
-it clears the app's data and re-registers."""
+reset_world runs between test modules and fresh-starts the app every time.
+reset_world_under_live_android is for a test that needs the app running and
+Connected right now: it never fresh-starts."""
 
 import os
 import re
@@ -35,12 +34,10 @@ def reset_world(web, android) -> None:
     the seeded world: three server pages, the web client showing the seed
     titles and registered again, Android showing the seed titles.
 
-    Android is only fresh-started when it is not running or not connected
-    (the first module of a run, or after a test stopped the app). Otherwise
-    the app stays up and recovers from the push, so there is one app start
-    per run instead of one per module."""
-    if not android.is_running() or android.conn_state() != "Connected":
-        android.fresh_start()
+    Android is fresh-started every time, so each module gets a cold WebView:
+    no leftover focus, IME attachment or composition from the previous one.
+    It costs an app start per module."""
+    android.fresh_start()
     _fire_reset_the_world(web, android)
 
 
@@ -58,12 +55,46 @@ def reset_world_under_live_android(web, android) -> None:
 
 def _fire_reset_the_world(web, android) -> None:
     _ensure_web_connected(web)
+    resets_before = android.client_state().get("world_reset_count", 0)
+    # A reload throws this away, so it proves the web client really wiped and reloaded.
+    web.evaluate("window.__before_the_reset__ = true")
     _fire_reset_world(web)
+
+    wait_until_web_reloaded(web)
+    wait_until_android_handled_the_reset(android, resets_before)
     wait_until_server_has_pages(3, timeout_secs=RESET_RECOVERY_SECS)
     wait_until_web_shows_seed_titles(web)
+    wait_for_conn_state(web, "Connected", timeout_secs=RESET_RECOVERY_SECS)
+    android.wait_until_connected(RESET_RECOVERY_SECS)
     android.await_pages(present=SEED_TITLES)
     clear_popup_log(web)
     android.clear_logcat()
+
+
+def wait_until_web_reloaded(web, timeout_secs: float = RESET_RECOVERY_SECS) -> None:
+    deadline = time.time() + timeout_secs
+    while time.time() < deadline:
+        try:
+            if web.evaluate("window.__before_the_reset__ !== true"):
+                return
+        except Exception:
+            return  # context destroyed: the page is navigating, i.e. reloading
+        time.sleep(0.1)
+    raise AssertionError(
+        "web never reloaded after ResetWorld: its TheWorldWasReset wipe probably failed "
+        "(look for the popup 'world was reset, but wiping this client failed' and the [reset] console lines)"
+    )
+
+
+def wait_until_android_handled_the_reset(android, before: int, timeout_secs: float = RESET_RECOVERY_SECS) -> None:
+    deadline = time.time() + timeout_secs
+    seen = before
+    while time.time() < deadline:
+        seen = android.client_state().get("world_reset_count", 0)
+        if seen > before:
+            return
+        time.sleep(0.2)
+    raise AssertionError(f"Android never handled TheWorldWasReset (world_reset_count stayed {seen})")
 
 
 def _ensure_web_connected(web) -> None:

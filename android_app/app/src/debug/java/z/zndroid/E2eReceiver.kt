@@ -102,6 +102,7 @@ class E2eReceiver : BroadcastReceiver() {
                     .put("drift_version", readKv("client_drift_version") ?: "")
                     .put("server_url", readKv("server_url") ?: "")
                     .put("page_count", DbManager.getPages().getOrThrow().size)
+                    .put("world_reset_count", z.zndroid.sync.owner_of_interacting_with_server.worldResetTick.value)
             )
         }
 
