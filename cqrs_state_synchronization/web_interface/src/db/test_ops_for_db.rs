@@ -63,9 +63,7 @@ pub async fn read_client_state() -> Result<String, CqrsErr> {
     let drift = crate::db::key_value_storage_db_actions::read_key_value_from_db("drift_version")
         .await?
         .unwrap_or_default();
-    let port = crate::owner_of_interacting_with_server::server_port::get_port()
-        .map(|p| p.to_string())
-        .unwrap_or_default();
+    let port = crate::owner_of_interacting_with_server::server_port::get_port().to_string();
     let url = web_sys::window()
         .and_then(|w| w.location().href().ok())
         .unwrap_or_default();

@@ -144,6 +144,12 @@ pub async fn reset_everything() -> Result<(), CqrsErr> {
         tbl_seen_server_letters::TABLE_NAME,
         tbl_key_value_storage::TABLE_NAME,
     ])
+    .await?;
+    // The port is config, not data: a reset must not send the client back to
+    // the default port, or the tester would lose the port it was given.
+    crate::owner_of_interacting_with_server::server_port::set_port(
+        crate::owner_of_interacting_with_server::server_port::get_port(),
+    )
     .await
 }
 

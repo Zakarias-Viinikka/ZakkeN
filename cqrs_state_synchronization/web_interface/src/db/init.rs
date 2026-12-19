@@ -4,6 +4,7 @@ use leptos::prelude::*;
 
 use crate::db::cached_ids;
 use crate::leptos_components::small_components::popup::show_popup;
+use crate::owner_of_interacting_with_server::server_port;
 
 use client_table_blueprints::web_migrations::main_for_bringing_the_db_to_the_newest_schema_version::bring_the_db_to_the_newest_schema_version;
 
@@ -17,6 +18,11 @@ pub async fn init_all() {
     if let Err(e) = init_session_id().await {
         log!("init session_id failed: {:?}", e);
         show_popup(format!("init session_id failed: {e:?}"));
+    }
+
+    if let Err(e) = server_port::load_port_from_db().await {
+        log!("init server_port failed: {:?}", e);
+        show_popup(format!("init server_port failed: {e:?}"));
     }
 
     if let Err(e) = init_user_id().await {

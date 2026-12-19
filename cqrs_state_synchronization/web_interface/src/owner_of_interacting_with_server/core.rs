@@ -30,14 +30,6 @@ pub fn connect_to_socket(open: OpenPages) {
     if !init_done || session.is_none() || user.is_none() {
         return;
     }
-    if super::server_port::get_port().is_none() && not_on_the_custom_port_page() {
-        super::server_port::set_port(3000);
-    }
-    if super::connecting_gate::CONNECTING_GATE.get_untracked()
-        != super::connecting_gate::ConnectingGate::AllowedToConnect
-    {
-        return;
-    }
     if LINK_STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -110,18 +102,8 @@ async fn connect_to_socket_on_startup(open: OpenPages) {
     );
 }
 
-fn not_on_the_custom_port_page() -> bool {
-    let Some(window) = web_sys::window() else {
-        return true;
-    };
-    let Ok(pathname) = window.location().pathname() else {
-        return true;
-    };
-    pathname != "/custom_port_setting_page"
-}
-
 fn build_ws_url() -> String {
-    let port = super::server_port::get_port().expect("failing to get port by now is a logic error");
+    let port = super::server_port::get_port();
     let Some(window) = web_sys::window() else {
         return format!("ws://127.0.0.1:{port}/ws");
     };

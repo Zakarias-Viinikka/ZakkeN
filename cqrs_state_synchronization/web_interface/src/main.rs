@@ -9,7 +9,6 @@ use web_interface::complex_state::page_input_queue::{
 };
 use web_interface::db::{cached_ids, init};
 use web_interface::expose_methods_main;
-use web_interface::leptos_components::custom_port_setting_page::CustomPortSettingPage;
 use web_interface::leptos_components::disabled_pages::DisabledPagesPage;
 use web_interface::leptos_components::imp_or_export::ImpOrExport;
 use web_interface::leptos_components::main_content::MainContent;
@@ -36,7 +35,6 @@ fn connection_refresh_guard(open_pages: OpenPages) {
         let _ = cached_ids::INIT_DONE.get();
         let _ = cached_ids::SESSION_ID.get_untracked();
         let _ = cached_ids::USER_ID.get();
-        let _ = web_interface::owner_of_interacting_with_server::CONNECTING_GATE.get();
         web_interface::owner_of_interacting_with_server::connect_to_socket(open_pages);
     });
 }
@@ -86,7 +84,6 @@ fn App() -> impl IntoView {
                                 <Route path=path!("/DbGui") view=db_gui_main::DbGui/>
                                 <Route path=path!("/MainContent/:page_id") view=MainContentRoute/>
                                 <Route path=path!("/setup") view=SetupPage/>
-                                <Route path=path!("/custom_port_setting_page") view=CustomPortSettingPage/>
                                 <Route path=path!("/reconcile") view=ReconcilePage/>
                                 <Route path=path!("/imp_or_export") view=ImpOrExport/>
                                 <Route path=path!("/disabled_pages") view=DisabledPagesPage/>
