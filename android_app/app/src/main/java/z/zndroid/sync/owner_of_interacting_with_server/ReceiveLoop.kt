@@ -16,8 +16,18 @@ private const val TAG = "SyncReceive"
 
 internal val menuTickFlow = MutableStateFlow(0)
 
+internal val worldResetTickFlow = MutableStateFlow(0)
+
 /** Bumps every time a server letter changed local state. The menu observes this. */
 val menuTick: StateFlow<Int> = menuTickFlow
+
+/**
+ * Bumps when TheWorldWasReset wiped the local data. Any page open at that
+ * moment belongs to the wiped world, so MainActivity leaves it (pops back to
+ * the menu) and its session is closed without flush. See
+ * [wipeLocalAfterWorldReset].
+ */
+val worldResetTick: StateFlow<Int> = worldResetTickFlow
 
 fun notifyMenuTick() {
     menuTickFlow.update { it + 1 }
@@ -43,11 +53,32 @@ internal fun spawnReceiver(link: ServerLink) {
                 SpontaneousInbox.socketReconnected.onReceiveCatching { result ->
                     if (result.isClosed) false else loginAndPull(link)
                 }
+                SpontaneousInbox.worldWasReset.onReceiveCatching { result ->
+                    val item = result.getOrNull()
+                    if (item == null) false else handleWorldWasReset()
+                }
             }
             if (!keepGoing) break
         }
         Log.w(TAG, "receive loop exiting")
     }
+}
+
+/**
+ * The server wiped its dataset, seeded three pages and is closing this
+ * socket. Wipe the local copy the way web's reload does (pages, blocks,
+ * outbox, seen letters, drift version), then let the reconnect and login
+ * path re-register and pull the seeded pages. No popup on success.
+ */
+private suspend fun handleWorldWasReset(): Boolean {
+    Log.i(TAG, "server reset the world; wiping local data and re-pulling after reconnect")
+    try {
+        wipeLocalAfterWorldReset()
+    } catch (e: Exception) {
+        Log.e(TAG, "wipe after world reset failed", e)
+        GlobalPopupManager.showError("world was reset, but wiping this client failed: ${e.message ?: e}")
+    }
+    return true
 }
 
 private suspend fun loginAndPull(link: ServerLink): Boolean {

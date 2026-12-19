@@ -60,18 +60,27 @@ it again on `/setup`.
   The page collects `js_errors`; `_no_js_errors_per_test` fails a test that
   added any.
 - `web_app` - the shared page loaded and port-set, not yet registered.
-- `two_browser_browsers` (module scope) and `two_browser_stage` (function
-  scope) - Brave and Edge. The Chromium browsers launch once per test module;
-  each test gets fresh contexts. The stage fixture closes the shared `page`
-  if it is up. `support/two_browser_stage.py::TwoBrowserStage.launch` takes
-  the shared Playwright instance (the sync API forbids two) and paints a
-  corner label on each window.
+- `two_browser_stage` (session scope) - Brave and Edge. Both Chromium
+  browsers launch once, one context each is opened once, both register once,
+  then one `reset_world` starts the session on the seeded world. The fixture
+  closes the shared `page` if it is up, and closes both browsers at the end.
+  `support/two_browser_stage.py::TwoBrowserStage.launch` takes the shared
+  Playwright instance (the sync API forbids two) and paints a corner label
+  on each window; `open_contexts` opens the two pages once.
+- `brave`, `edge` - `two_browser_stage.brave` / `.edge`, so a test asks for
+  the page it uses instead of unpacking the stage.
 - `pause` - scaled sleep, no-op when `HEADLESS=1`.
 
-Stage tests call `stage.close()` as their last line: browsers close on a pass
-and stay open on a failure for inspection. They use `two_browser_stage` even
-when only Brave acts, because the stage fixture is what closes the shared
-`page`.
+A test that needs the seeded three pages calls
+`support/fresh_world.py::fresh_world_with_three_pages(stage)`, which sends
+both pages to `/Menu` (a client left on `/MainContent/<old id>` would fail
+to load the gone page after the reset reload), fires `reset_world` and waits
+for both clients to show the seed titles; it is explicit, not automatic, and
+ends with both pages on `/Menu`. A test that does not need a clean start
+calls nothing. Tests use `two_browser_stage` for the layout methods
+(`make_brave_big`, `make_edge_big`). `support/popup.py::popup` retries across
+a navigation: `reset_world` reloads both pages, and a popup fired mid-reload
+would otherwise throw "Execution context was destroyed".
 
 Pacing and waiting: `support/speed.py` and `tester/speed_config.json` hold a
 per-test speed multiplier for `pause` and `speed.sleep`; timeout calls use

@@ -668,13 +668,17 @@ internal interface UniffiCallbackInterfaceLinkListenerMethod1 : com.sun.jna.Call
 internal interface UniffiCallbackInterfaceLinkListenerMethod2 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`driftVersion`: RustBuffer.ByValue,`driftReason`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onConnStatus", "onLoveLetter", "onDriftChanged")
+internal interface UniffiCallbackInterfaceLinkListenerMethod3 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`driftVersion`: RustBuffer.ByValue,`driftReason`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onConnStatus", "onLoveLetter", "onDriftChanged", "onWorldWasReset")
 internal open class UniffiVTableCallbackInterfaceLinkListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `onConnStatus`: UniffiCallbackInterfaceLinkListenerMethod0? = null,
     @JvmField internal var `onLoveLetter`: UniffiCallbackInterfaceLinkListenerMethod1? = null,
     @JvmField internal var `onDriftChanged`: UniffiCallbackInterfaceLinkListenerMethod2? = null,
+    @JvmField internal var `onWorldWasReset`: UniffiCallbackInterfaceLinkListenerMethod3? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -682,7 +686,8 @@ internal open class UniffiVTableCallbackInterfaceLinkListener(
         `onConnStatus`: UniffiCallbackInterfaceLinkListenerMethod0? = null,
         `onLoveLetter`: UniffiCallbackInterfaceLinkListenerMethod1? = null,
         `onDriftChanged`: UniffiCallbackInterfaceLinkListenerMethod2? = null,
-    ): UniffiVTableCallbackInterfaceLinkListener(`uniffiFree`,`uniffiClone`,`onConnStatus`,`onLoveLetter`,`onDriftChanged`,), Structure.ByValue
+        `onWorldWasReset`: UniffiCallbackInterfaceLinkListenerMethod3? = null,
+    ): UniffiVTableCallbackInterfaceLinkListener(`uniffiFree`,`uniffiClone`,`onConnStatus`,`onLoveLetter`,`onDriftChanged`,`onWorldWasReset`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceLinkListener) {
         `uniffiFree` = other.`uniffiFree`
@@ -690,6 +695,7 @@ internal open class UniffiVTableCallbackInterfaceLinkListener(
         `onConnStatus` = other.`onConnStatus`
         `onLoveLetter` = other.`onLoveLetter`
         `onDriftChanged` = other.`onDriftChanged`
+        `onWorldWasReset` = other.`onWorldWasReset`
     }
 
 }
@@ -730,9 +736,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_server_link_checksum_method_linklistener_on_drift_changed(
     ): Int
+    external fun uniffi_server_link_checksum_method_linklistener_on_world_was_reset(
+    ): Int
     external fun uniffi_server_link_checksum_method_serverlink_ack(
     ): Int
     external fun uniffi_server_link_checksum_method_serverlink_attempt_reconnect(
+    ): Int
+    external fun uniffi_server_link_checksum_method_serverlink_export_all_pages(
     ): Int
     external fun uniffi_server_link_checksum_method_serverlink_get_all_pages(
     ): Int
@@ -742,11 +752,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_server_link_checksum_method_serverlink_get_reconcile_version(
     ): Int
+    external fun uniffi_server_link_checksum_method_serverlink_import_pages(
+    ): Int
+    external fun uniffi_server_link_checksum_method_serverlink_list_export_zips(
+    ): Int
     external fun uniffi_server_link_checksum_method_serverlink_login(
     ): Int
     external fun uniffi_server_link_checksum_method_serverlink_pull_unsent_letters(
     ): Int
     external fun uniffi_server_link_checksum_method_serverlink_register(
+    ): Int
+    external fun uniffi_server_link_checksum_method_serverlink_reset_world(
     ): Int
     external fun uniffi_server_link_checksum_method_serverlink_send_love_letter(
     ): Int
@@ -787,6 +803,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_server_link_fn_method_linklistener_on_drift_changed(`ptr`: Long,`driftVersion`: RustBuffer.ByValue,`driftReason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_server_link_fn_method_linklistener_on_world_was_reset(`ptr`: Long,`driftVersion`: RustBuffer.ByValue,`driftReason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_server_link_fn_clone_serverlink(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_server_link_fn_free_serverlink(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -797,6 +815,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_server_link_fn_method_serverlink_attempt_reconnect(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_server_link_fn_method_serverlink_export_all_pages(`ptr`: Long,
+    ): Long
     external fun uniffi_server_link_fn_method_serverlink_get_all_pages(`ptr`: Long,
     ): Long
     external fun uniffi_server_link_fn_method_serverlink_get_page_fingerprints(`ptr`: Long,
@@ -805,11 +825,17 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_server_link_fn_method_serverlink_get_reconcile_version(`ptr`: Long,
     ): Long
+    external fun uniffi_server_link_fn_method_serverlink_import_pages(`ptr`: Long,`zipPath`: RustBuffer.ByValue,`afterPageId`: RustBuffer.ByValue,`limit`: Int,
+    ): Long
+    external fun uniffi_server_link_fn_method_serverlink_list_export_zips(`ptr`: Long,
+    ): Long
     external fun uniffi_server_link_fn_method_serverlink_login(`ptr`: Long,`userName`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_server_link_fn_method_serverlink_pull_unsent_letters(`ptr`: Long,
     ): Long
     external fun uniffi_server_link_fn_method_serverlink_register(`ptr`: Long,`userName`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_server_link_fn_method_serverlink_reset_world(`ptr`: Long,
     ): Long
     external fun uniffi_server_link_fn_method_serverlink_send_love_letter(`ptr`: Long,`loveLetter`: RustBuffer.ByValue,
     ): Long
@@ -965,10 +991,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_server_link_checksum_method_linklistener_on_drift_changed() != 42358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_server_link_checksum_method_linklistener_on_world_was_reset() != 55747) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_server_link_checksum_method_serverlink_ack() != 8681) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_server_link_checksum_method_serverlink_attempt_reconnect() != 49073) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_server_link_checksum_method_serverlink_export_all_pages() != 3083) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_server_link_checksum_method_serverlink_get_all_pages() != 27009) {
@@ -983,6 +1015,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_server_link_checksum_method_serverlink_get_reconcile_version() != 26272) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_server_link_checksum_method_serverlink_import_pages() != 26582) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_server_link_checksum_method_serverlink_list_export_zips() != 13325) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_server_link_checksum_method_serverlink_login() != 15063) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -990,6 +1028,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_server_link_checksum_method_serverlink_register() != 8239) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_server_link_checksum_method_serverlink_reset_world() != 893) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_server_link_checksum_method_serverlink_send_love_letter() != 5809) {
@@ -1235,6 +1276,52 @@ private class AndroidSystemCleanable(
 /**
  * @suppress
  */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterInt: FfiConverter<Int, Int> {
+    override fun lift(value: Int): Int {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Int {
+        return buf.getInt()
+    }
+
+    override fun lower(value: Int): Int {
+        return value
+    }
+
+    override fun allocationSize(value: Int) = 4UL
+
+    override fun write(value: Int, buf: ByteBuffer) {
+        buf.putInt(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterLong: FfiConverter<Long, Long> {
     override fun lift(value: Long): Long {
         return value
@@ -1461,6 +1548,8 @@ public interface LinkListener {
     
     fun `onDriftChanged`(`driftVersion`: kotlin.String, `driftReason`: kotlin.String)
     
+    fun `onWorldWasReset`(`driftVersion`: kotlin.String, `driftReason`: kotlin.String)
+    
     companion object
 }
 
@@ -1608,6 +1697,20 @@ open class LinkListenerImpl: Disposable, AutoCloseable, LinkListener
     
     
 
+    override fun `onWorldWasReset`(`driftVersion`: kotlin.String, `driftReason`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_server_link_fn_method_linklistener_on_world_was_reset(
+        it,
+        
+        FfiConverterString.lower(`driftVersion`),
+        FfiConverterString.lower(`driftReason`),_status)
+}
+    }
+    
+    
+
     
 
     
@@ -1663,6 +1766,19 @@ internal object uniffiCallbackInterfaceLinkListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
+    internal object `onWorldWasReset`: UniffiCallbackInterfaceLinkListenerMethod3 {
+        override fun callback(`uniffiHandle`: Long,`driftVersion`: RustBuffer.ByValue,`driftReason`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeLinkListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`onWorldWasReset`(
+                    FfiConverterString.lift(`driftVersion`),
+                    FfiConverterString.lift(`driftReason`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -1682,6 +1798,7 @@ internal object uniffiCallbackInterfaceLinkListener {
         `onConnStatus`,
         `onLoveLetter`,
         `onDriftChanged`,
+        `onWorldWasReset`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -1839,6 +1956,11 @@ public interface ServerLinkInterface {
     fun `attemptReconnect`()
     
     /**
+     * Ask the server to zip every enabled page into its Downloads folder.
+     */
+    suspend fun `exportAllPages`()
+    
+    /**
      * Every page the server has. Used once by a client with no local pages.
      */
     suspend fun `getAllPages`(): List<PageSnapshot>
@@ -1859,6 +1981,17 @@ public interface ServerLinkInterface {
      */
     suspend fun `getReconcileVersion`(): kotlin.String
     
+    /**
+     * One batch of pages from an export zip. Pass `None` for the first
+     * batch, then the last page id received, until `has_more` is false.
+     */
+    suspend fun `importPages`(`zipPath`: kotlin.String, `afterPageId`: kotlin.String?, `limit`: kotlin.UInt): ImportPagesReplyInfo
+    
+    /**
+     * The export zips in the server's Downloads folder, newest name first.
+     */
+    suspend fun `listExportZips`(): List<ExportZipInfo>
+    
     suspend fun `login`(`userName`: kotlin.String): LoginOutcome
     
     /**
@@ -1868,6 +2001,14 @@ public interface ServerLinkInterface {
     suspend fun `pullUnsentLetters`(): List<IncomingLetter>
     
     suspend fun `register`(`userName`: kotlin.String): RegisterOutcome
+    
+    /**
+     * Tell the server to wipe its world, seed three pages, and push every
+     * connected socket (this one included) to close. The reply is the
+     * drift version the server entered; the push that follows is what
+     * makes clients wipe themselves.
+     */
+    suspend fun `resetWorld`(): LoginInfo
     
     /**
      * Send one already-encoded love letter and wait for the server's ok.
@@ -2034,6 +2175,31 @@ open class ServerLink: Disposable, AutoCloseable, ServerLinkInterface
 
     
     /**
+     * Ask the server to zip every enabled page into its Downloads folder.
+     */
+    @Throws(LinkException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `exportAllPages`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_server_link_fn_method_serverlink_export_all_pages(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_server_link_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_server_link_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_server_link_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        LinkException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Every page the server has. Used once by a client with no local pages.
      */
     @Throws(LinkException::class)
@@ -2131,6 +2297,58 @@ open class ServerLink: Disposable, AutoCloseable, ServerLinkInterface
     }
 
     
+    /**
+     * One batch of pages from an export zip. Pass `None` for the first
+     * batch, then the last page id received, until `has_more` is false.
+     */
+    @Throws(LinkException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `importPages`(`zipPath`: kotlin.String, `afterPageId`: kotlin.String?, `limit`: kotlin.UInt) : ImportPagesReplyInfo {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_server_link_fn_method_serverlink_import_pages(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`zipPath`),
+        FfiConverterOptionalString.lower(`afterPageId`),
+        FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_server_link_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_server_link_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_server_link_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeImportPagesReplyInfo.lift(it) },
+        // Error FFI converter
+        LinkException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * The export zips in the server's Downloads folder, newest name first.
+     */
+    @Throws(LinkException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `listExportZips`() : List<ExportZipInfo> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_server_link_fn_method_serverlink_list_export_zips(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_server_link_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_server_link_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_server_link_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeExportZipInfo.lift(it) },
+        // Error FFI converter
+        LinkException.ErrorHandler,
+    )
+    }
+
+    
     @Throws(LinkException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `login`(`userName`: kotlin.String) : LoginOutcome {
@@ -2194,6 +2412,33 @@ open class ServerLink: Disposable, AutoCloseable, ServerLinkInterface
         { future -> UniffiLib.ffi_server_link_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeRegisterOutcome.lift(it) },
+        // Error FFI converter
+        LinkException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Tell the server to wipe its world, seed three pages, and push every
+     * connected socket (this one included) to close. The reply is the
+     * drift version the server entered; the push that follows is what
+     * makes clients wipe themselves.
+     */
+    @Throws(LinkException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `resetWorld`() : LoginInfo {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_server_link_fn_method_serverlink_reset_world(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_server_link_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_server_link_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_server_link_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeLoginInfo.lift(it) },
         // Error FFI converter
         LinkException.ErrorHandler,
     )
@@ -2337,6 +2582,48 @@ public object FfiConverterTypeServerLink: FfiConverter<ServerLink, Long> {
 
 
 /**
+ * One export zip sitting in the server's Downloads folder. `path` is the
+ * server's own path, which an import request has to carry back.
+ */
+data class ExportZipInfo (
+    var `fileName`: kotlin.String
+    , 
+    var `path`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeExportZipInfo: FfiConverterRustBuffer<ExportZipInfo> {
+    override fun read(buf: ByteBuffer): ExportZipInfo {
+        return ExportZipInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ExportZipInfo) = (
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterString.allocationSize(value.`path`)
+    )
+
+    override fun write(value: ExportZipInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterString.write(value.`path`, buf)
+    }
+}
+
+
+
+/**
  * Mirrors `server_protocol::GetPageFingerprintsPayload`.
  */
 data class FingerprintsReply (
@@ -2372,6 +2659,138 @@ public object FfiConverterTypeFingerprintsReply: FfiConverterRustBuffer<Fingerpr
     override fun write(value: FingerprintsReply, buf: ByteBuffer) {
             FfiConverterString.write(value.`driftVersion`, buf)
             FfiConverterSequenceTypePageFingerprintInfo.write(value.`pages`, buf)
+    }
+}
+
+
+
+data class ImportPagesReplyInfo (
+    var `pages`: List<ImportedPageInfo>
+    , 
+    var `hasMore`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportPagesReplyInfo: FfiConverterRustBuffer<ImportPagesReplyInfo> {
+    override fun read(buf: ByteBuffer): ImportPagesReplyInfo {
+        return ImportPagesReplyInfo(
+            FfiConverterSequenceTypeImportedPageInfo.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportPagesReplyInfo) = (
+            FfiConverterSequenceTypeImportedPageInfo.allocationSize(value.`pages`) +
+            FfiConverterBoolean.allocationSize(value.`hasMore`)
+    )
+
+    override fun write(value: ImportPagesReplyInfo, buf: ByteBuffer) {
+            FfiConverterSequenceTypeImportedPageInfo.write(value.`pages`, buf)
+            FfiConverterBoolean.write(value.`hasMore`, buf)
+    }
+}
+
+
+
+/**
+ * One block of an imported page, as the server exports it.
+ */
+data class ImportedBlockInfo (
+    var `blockId`: kotlin.String
+    , 
+    var `content`: kotlin.String
+    , 
+    var `metadata`: kotlin.String
+    , 
+    var `fracIndex`: kotlin.Int
+    , 
+    var `isMainMenuPage`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportedBlockInfo: FfiConverterRustBuffer<ImportedBlockInfo> {
+    override fun read(buf: ByteBuffer): ImportedBlockInfo {
+        return ImportedBlockInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportedBlockInfo) = (
+            FfiConverterString.allocationSize(value.`blockId`) +
+            FfiConverterString.allocationSize(value.`content`) +
+            FfiConverterString.allocationSize(value.`metadata`) +
+            FfiConverterInt.allocationSize(value.`fracIndex`) +
+            FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
+    )
+
+    override fun write(value: ImportedBlockInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`blockId`, buf)
+            FfiConverterString.write(value.`content`, buf)
+            FfiConverterString.write(value.`metadata`, buf)
+            FfiConverterInt.write(value.`fracIndex`, buf)
+            FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
+    }
+}
+
+
+
+data class ImportedPageInfo (
+    var `pageId`: kotlin.String
+    , 
+    var `blocks`: List<ImportedBlockInfo>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportedPageInfo: FfiConverterRustBuffer<ImportedPageInfo> {
+    override fun read(buf: ByteBuffer): ImportedPageInfo {
+        return ImportedPageInfo(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeImportedBlockInfo.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportedPageInfo) = (
+            FfiConverterString.allocationSize(value.`pageId`) +
+            FfiConverterSequenceTypeImportedBlockInfo.allocationSize(value.`blocks`)
+    )
+
+    override fun write(value: ImportedPageInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`pageId`, buf)
+            FfiConverterSequenceTypeImportedBlockInfo.write(value.`blocks`, buf)
     }
 }
 
@@ -3170,6 +3589,90 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterByteArray.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeExportZipInfo: FfiConverterRustBuffer<List<ExportZipInfo>> {
+    override fun read(buf: ByteBuffer): List<ExportZipInfo> {
+        val len = buf.getInt()
+        return List<ExportZipInfo>(len) {
+            FfiConverterTypeExportZipInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ExportZipInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeExportZipInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ExportZipInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeExportZipInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeImportedBlockInfo: FfiConverterRustBuffer<List<ImportedBlockInfo>> {
+    override fun read(buf: ByteBuffer): List<ImportedBlockInfo> {
+        val len = buf.getInt()
+        return List<ImportedBlockInfo>(len) {
+            FfiConverterTypeImportedBlockInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ImportedBlockInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeImportedBlockInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ImportedBlockInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeImportedBlockInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeImportedPageInfo: FfiConverterRustBuffer<List<ImportedPageInfo>> {
+    override fun read(buf: ByteBuffer): List<ImportedPageInfo> {
+        val len = buf.getInt()
+        return List<ImportedPageInfo>(len) {
+            FfiConverterTypeImportedPageInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ImportedPageInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeImportedPageInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ImportedPageInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeImportedPageInfo.write(it, buf)
         }
     }
 }

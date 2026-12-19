@@ -19,9 +19,15 @@ pub async fn login(router: &RouterHandle) -> Result<(), String> {
         return Err("USER_ID is empty".to_string());
     }
 
-    if let Some(saved) = read_saved_name().await? {
+    let saved_now = read_saved_name().await?;
+    web_log(format!(
+        "login start: USER_ID={setup_name:?} saved_name={saved_now:?}"
+    ));
+
+    if let Some(saved) = saved_now {
         match try_login(router, &saved).await? {
             LoginOutcome::Ok(reply) => {
+                web_log(format!("saved name {saved:?} still on server"));
                 compare_drift_and_maybe_enter_lonewolf(&reply).await?;
                 if crate::plexget_conn_state_untracked() == super::ConnState::LoggingIn {
                     crate::plexset_conn_state(super::ConnState::Connected);
@@ -29,6 +35,9 @@ pub async fn login(router: &RouterHandle) -> Result<(), String> {
                 return Ok(());
             }
             LoginOutcome::NoSuchUser => {
+                web_log(format!(
+                    "saved name {saved:?} is gone from server; clearing it and registering"
+                ));
                 leptos::logging::warn!(
                     "saved server name {saved:?} doesn't exist on server; clearing and re-registering"
                 );
@@ -41,8 +50,21 @@ pub async fn login(router: &RouterHandle) -> Result<(), String> {
         }
     }
 
-    match try_register(router, &setup_name).await? {
+    web_log(format!("registering {setup_name:?}"));
+    // Right after a world reset the server may still be registering this
+    // same name for us on a reconnect that raced the wipe's reload. Give
+    // it a moment and try once more before treating the name as taken.
+    let mut register_outcome = try_register(router, &setup_name).await?;
+    if matches!(register_outcome, RegisterOutcome::AlreadyRegistered) {
+        web_log(format!(
+            "register {setup_name:?} refused: already registered, retrying in 500ms"
+        ));
+        gloo_timers::future::TimeoutFuture::new(500).await;
+        register_outcome = try_register(router, &setup_name).await?;
+    }
+    match register_outcome {
         RegisterOutcome::Ok => {
+            web_log(format!("register {setup_name:?} ok; saving name"));
             save_name(&setup_name).await?;
             match try_login(router, &setup_name).await? {
                 LoginOutcome::Ok(reply) => {
@@ -56,6 +78,9 @@ pub async fn login(router: &RouterHandle) -> Result<(), String> {
             }
         }
         RegisterOutcome::AlreadyRegistered => {
+            web_log(format!(
+                "register {setup_name:?} refused: already registered on server"
+            ));
             show_popup(format!(
                 "Server says '{}' is already taken. Open /setup to pick a different name (like '{}-1'), then reload the page.",
                 setup_name, setup_name
@@ -178,5 +203,9 @@ async fn clear_user_id() -> Result<(), String> {
         .map_err(|e| format!("clear user_id: {e:?}"))?;
     cached_ids::USER_ID.set(None);
     Ok(())
+}
+
+fn web_log(msg: String) {
+    web_sys::console::warn_1(&format!("[login] {msg}").into());
 }
 

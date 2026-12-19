@@ -348,6 +348,13 @@ class E2eReceiver : BroadcastReceiver() {
             success(JSONObject().put("state", next.name))
         }
 
+        "reset_world" -> {
+            val link = z.zndroid.sync.owner_of_interacting_with_server.currentLink()
+                ?: throw CommandFailure("not_ready", "no server connection")
+            val info = link.resetWorld()
+            success(JSONObject().put("drift_version", info.driftVersion))
+        }
+
         "outbox" -> {
             ready()
             val rows = DbManager.getData(GetDataIn(
@@ -462,6 +469,7 @@ class E2eReceiver : BroadcastReceiver() {
             "editor_state",
             "kv",
             "enter_lonewolf",
+            "reset_world",
             "outbox",
             "create_page",
             "rename_page",

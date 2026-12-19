@@ -48,3 +48,9 @@ def set_delayed_connected(page) -> None:
     the reload a test does; the app reads the key in
     main_for_login_and_registration.rs."""
     page.evaluate("localStorage.setItem('repro_delayed_connected', 'true')")
+
+
+def clear_stored_drift_version(page) -> None:
+    """Deletes the client's stored drift_version. Does not reload; the
+    next login happens with no stored drift version."""
+    page.evaluate("window.dispatchEvent(new CustomEvent('clear_stored_drift_version'))")

@@ -1,10 +1,15 @@
-"""A known clean world for the cross-client tests: server wiped, web client
-re-registered, seed pages in place (when the test wants them).
+"""A known clean world for the cross-client tests: a ResetWorld fired from the
+web page. The server wipes its dataset, seeds three pages itself ("Grocery
+list", "Work notes", "Ideas") and pushes TheWorldWasReset to every connected
+client. The web client wipes its local data and reloads, keeping its saved
+name, so it re-registers the same name and pulls the seeded pages; the page
+does not land on /setup. Android, if it is running, recovers from the push on
+its own: wipes its local data, reconnects, re-registers and pulls the seeded
+pages.
 
-The Android side has to be stopped BEFORE the server is wiped. A connected
-Android client that sees the wipe goes Lonewolf and stops syncing, which
-would contaminate every later step, so the ordering is part of the API
-rather than a comment."""
+reset_world runs between test modules and leaves the app up. fresh_start is
+only for the very first start (or after a test deliberately stopped the app):
+it clears the app's data and re-registers."""
 
 import os
 import re
@@ -13,59 +18,103 @@ import time
 from support import speed
 from support.client_db import read_titles
 from support.db import query, wait_until_server_has_pages
-from support.narrate import say
 from support.popup import clear_popup_log
+from support.read_conn_state import wait_for_conn_state
 from support.setup_page import bring_up_registered
-from support.test_events import insert_three_pages, reset_everything, wipe_server
 
 SEED_TITLES = ["Grocery list", "Work notes", "Ideas"]
 LETTERS_TABLE = "love_letters_from_clients"
 
-USERS_DROP_TIMEOUT_SECS = 2.0
+# The web page reloads and re-registers after the reset push, which takes
+# longer than the default budget.
+RESET_RECOVERY_SECS = 15.0
 
 
 def reset_world(web, android) -> None:
-    """Stops the Android app, wipes the server, re-registers the web
-    client. After this the world has zero pages and exactly one user."""
-    android.stop()
-    users_before = count_users()
-    wipe_server(web)
-    if users_before > 0:
-        wait_until_users_drop_below(users_before)
-    reset_everything(web)
-    from support.timeouts import ms
-    web.wait_for_url(re.compile(r"/setup$"), timeout=ms())
-    bring_up_registered(web, int(os.environ["SERVER_PORT"]), "e2e_web")
-    wait_until_exactly_one_user()
+    """Fires ResetWorld from the web page with Android live, then waits for
+    the seeded world: three server pages, the web client showing the seed
+    titles and registered again, Android showing the seed titles.
+
+    Android is only fresh-started when it is not running or not connected
+    (the first module of a run, or after a test stopped the app). Otherwise
+    the app stays up and recovers from the push, so there is one app start
+    per run instead of one per module."""
+    if not android.is_running() or android.conn_state() != "Connected":
+        android.fresh_start()
+    _fire_reset_the_world(web, android)
+
+
+def reset_world_under_live_android(web, android) -> None:
+    """Same as reset_world, but for tests that started the app themselves and
+    need it running and Connected right now: never fresh-starts it. Exists as a
+    separate name because test_000 forbids the reset_world( call in test files."""
+    if not android.is_running():
+        raise AssertionError("reset_world_under_live_android: the app is not running")
+    state = android.conn_state()
+    if state != "Connected":
+        raise AssertionError(f"reset_world_under_live_android: the app is not Connected (state: {state})")
+    _fire_reset_the_world(web, android)
+
+
+def _fire_reset_the_world(web, android) -> None:
+    _ensure_web_connected(web)
+    _fire_reset_world(web)
+    wait_until_server_has_pages(3, timeout_secs=RESET_RECOVERY_SECS)
+    wait_until_web_shows_seed_titles(web)
+    android.await_pages(present=SEED_TITLES)
     clear_popup_log(web)
+    android.clear_logcat()
 
 
-def wipe_server_under_live_android(web, android) -> None:
-    """Wipes the server while Android is live (for testing wipe recovery scenario)."""
-    users_before = count_users()
-    wipe_server(web)
-    if users_before > 0:
-        wait_until_users_drop_below(users_before)
-    reset_everything(web)
-    from support.timeouts import ms
-    web.wait_for_url(re.compile(r"/setup$"), timeout=ms())
+def _ensure_web_connected(web) -> None:
+    """The reset event is only handled once the web client is registered and
+    its socket is up; on /setup it answers with a popup and the server is
+    never told. Registers the client if needed, then waits for Connected.
+
+    A previous test can leave the page on a page view (/MainContent/<id>);
+    loading /Menu brings the app back to /Menu (registered) or, via
+    SetupGuard, to /setup, which is what bring_up_registered expects. The
+    bare base url is not enough: "/" is a route of its own (also Menu) and a
+    registered client stays there instead of redirecting to /Menu."""
+    if not re.search(r"/(setup|Menu)$", web.url):
+        base = os.environ["WEB_APP_URL"].rstrip("/")
+        web.goto(f"{base}/Menu")
+        # The app boots its db and then routes; that can take longer than
+        # the default 2 s timeout.
+        web.wait_for_url(
+            re.compile(r"/(setup|Menu)$"),
+            timeout=int(RESET_RECOVERY_SECS * 1000),
+        )
     bring_up_registered(web, int(os.environ["SERVER_PORT"]), "e2e_web")
-    wait_until_exactly_one_user()
-    clear_popup_log(web)
+    wait_for_conn_state(web, "Connected", timeout_secs=RESET_RECOVERY_SECS)
 
 
-def seed_three_pages(web) -> None:
-    insert_three_pages(web)
-    wait_until_server_has_pages(3)
-    wait_until_letters_settle()
+def _fire_reset_world(web) -> None:
+    web.evaluate("window.dispatchEvent(new CustomEvent('reset_world'))")
 
 
-def fresh_world_with_three_pages(web) -> None:
-    say(web, "Setup 1/3: creating the three sample pages")
-    seed_three_pages(web)
-    say(web, "Setup 2/3: waiting for the seed letters to settle")
-    wait_until_letters_settle()
-    say(web, "Setup 3/3: ready, three sample pages on the server")
+def wait_until_web_shows_seed_titles(web, timeout_secs: float = RESET_RECOVERY_SECS) -> None:
+    """read_titles can throw while the page is mid-reload ("Execution context
+    was destroyed", or the event never answered because the handler was not
+    registered yet), so a failed read counts as not-yet and the poll goes on."""
+    deadline = time.time() + timeout_secs
+    titles: list[str] = []
+    last_error = None
+    while time.time() < deadline:
+        try:
+            titles = read_titles(web)
+            last_error = None
+        except Exception as e:
+            last_error = str(e)
+            time.sleep(0.2)
+            continue
+        if all(t in titles for t in SEED_TITLES):
+            return
+        time.sleep(0.2)
+    raise AssertionError(
+        f"web titles never reached {SEED_TITLES}, last saw {titles}"
+        + (f" (last read error: {last_error})" if last_error else "")
+    )
 
 
 def count_users() -> int:
@@ -82,41 +131,25 @@ def wait_until_exactly_one_user(timeout_secs: float = None) -> None:
             return
         time.sleep(0.1)
     raise AssertionError(
-        f"registered_users holds {count_users()} rows after registering the web client, expected 1. "
+        f"registered_users holds {count_users()} rows after the web client re-registered, expected 1. "
         f"Rows: {query('SELECT * FROM registered_users')}"
     )
-
-
-def wait_until_users_drop_below(before: int, timeout_secs: float = USERS_DROP_TIMEOUT_SECS) -> None:
-    deadline = time.time() + timeout_secs
-    while time.time() < deadline:
-        if count_users() < before:
-            return
-        time.sleep(0.1)
-    raise AssertionError(
-        f"registered_users still has {count_users()} rows after wipe_server (had {before})"
-    )
-
-
-def wait_until_titles(page, wanted: list[str], timeout_secs: float = None) -> None:
-    if timeout_secs is None:
-        from support.timeouts import secs as default_secs
-        timeout_secs = speed.budget(default_secs())
-    deadline = time.time() + timeout_secs
-    titles: list[str] = []
-    while time.time() < deadline:
-        titles = read_titles(page)
-        if all(t in titles for t in wanted):
-            return
-        time.sleep(0.2)
-    raise AssertionError(f"titles never reached {wanted}, last saw {titles}")
 
 
 def count_letters() -> int:
     return query(f"SELECT COUNT(*) FROM {LETTERS_TABLE}")[0][0]
 
 
-def wait_until_letters_settle(quiet_secs: float = 0.6, timeout_secs: float = None) -> None:
+def wait_until_letters_settle(
+    more_than: int = None,
+    quiet_secs: float = 0.6,
+    timeout_secs: float = None,
+) -> int:
+    """Waits until the letters table has gone quiet, and returns its count.
+    With [more_than], it first polls until the count is above that value: a
+    web edit's letter goes out only after the batcher's 500 ms debounce, which
+    is longer than the quiet window, so a quiet-only check could see the
+    before-count and return before the letter ever arrived."""
     if timeout_secs is None:
         from support.timeouts import secs as default_secs
         timeout_secs = quiet_secs + speed.budget(default_secs())
@@ -129,6 +162,9 @@ def wait_until_letters_settle(quiet_secs: float = 0.6, timeout_secs: float = Non
         if now != last:
             last = now
             last_change = time.time()
-        elif time.time() - last_change >= quiet_secs:
-            return
-    raise AssertionError(f"letters at the server kept growing for {timeout_secs}s after seeding")
+        elif (more_than is None or now > more_than) and time.time() - last_change >= quiet_secs:
+            return now
+    raise AssertionError(
+        f"letters at the server did not settle within {timeout_secs}s "
+        f"(last count {last}, required more than {more_than})"
+    )

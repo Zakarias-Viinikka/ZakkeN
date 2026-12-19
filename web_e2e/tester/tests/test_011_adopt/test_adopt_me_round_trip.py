@@ -30,9 +30,8 @@ SEEDED_PAGE_COUNT = 3
 BOOTSTRAP_SECS = 10.0
 
 
-def test_adopt_me_round_trip(two_browser_stage):
+def test_adopt_me_round_trip(two_browser_stage, brave):
     stage = two_browser_stage
-    brave = stage.brave
     brave_errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(brave_errors, []):
@@ -77,4 +76,3 @@ def test_adopt_me_round_trip(two_browser_stage):
         )
 
         assert_no_error_popups(brave)
-    stage.close()

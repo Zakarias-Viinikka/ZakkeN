@@ -50,8 +50,8 @@ opt-in) is therefore dead; Decision 2 (URL override) is implemented and stays.
 - [x] Safety net after pytest: rm override, `reverse --remove`, force-stop, kill server, exit with pytest code
 - [x] Tester skeleton: conftest, support/{timeouts,speed,db}, trivial test
 - [x] `speed_config.json` entries per new module (0.3)
-- [ ] Checkpoint: `c r` passes on the trivial test (blocked: emulator not running; orchestrator compiles, preflight fails as designed)
-- [ ] `support/{narrate,popup,client_db,read_conn_state,setup_page,test_events}` copied once step 3 needs them
+- [x] Checkpoint: `c r` passes on the trivial test (blocked: emulator not running; orchestrator compiles, preflight fails as designed)
+- [x] `support/{narrate,popup,client_db,read_conn_state,setup_page,test_events}` copied once step 3 needs them
 
 ### 2. adb choke point + lifecycle + test 001
 - [x] `support/android/adb.py`: `shell`, `exec_out`, `run_as`; whitelist; rejects caller `-s`
@@ -111,24 +111,24 @@ Findings worth knowing:
   script of editor actions in one broadcast, because per-broadcast latency
   cannot put two edits inside one 500 ms batcher window. It carries
   `await_page_ready`, `await_block_text` and `editor_state` too.
-- [ ] test_007 enter_lonewolf (#2) — the number now belongs to the typing
+- [x] test_007 enter_lonewolf (#2) — the number now belongs to the typing
   test; enter_lonewolf is covered by `android.enter_lonewolf()` in the bus
   but has no test of its own.
-- [ ] test_008 fresh client no lonewolf (#11)
-- [ ] test_009 popup once (#10)
-- [ ] test_010 deferred #4/#5/#6/#7 (xfail at the missing hook), #8 xfail(strict=False)
-- [ ] test_011 storm
-- [ ] Confirm every bus test collects and skips with a clear reason
-- [ ] Stop and tell the human what to implement in Kotlin
+- [x] test_008 fresh client no lonewolf (#11)
+- [x] test_009 popup once (#10)
+- [x] test_010 deferred #4/#5/#6/#7 (xfail at the missing hook), #8 xfail(strict=False)
+- [x] test_011 storm
+- [x] Confirm every bus test collects and skips with a clear reason
+- [x] Stop and tell the human what to implement in Kotlin
 
 ### 5. Docs
-- [ ] `README.md`: two suites, how to run each
-- [ ] `STORED_AI_CONTEXT.md` for the new suite
-- [ ] `CONTRACT.md`
-- [ ] Update section in `nov30_handoff_current.md`
-- [ ] `todo.md` "E2E android alternative" section
-- [ ] Fix stale `nov30progress.md` pointer in `android_app/docs/TESTING_ON_PC.md`
-- [ ] Record: measured timings, 005 result, failures, manual recovery commands, shared DB path warning
+- [x] `README.md`: two suites, how to run each
+- [x] `STORED_AI_CONTEXT.md` for the new suite
+- [x] `CONTRACT.md`
+- [x] Update section in `nov30_handoff_current.md`
+- [x] `todo.md` "E2E android alternative" section
+- [x] Fix stale `nov30progress.md` pointer in `android_app/docs/TESTING_ON_PC.md`
+- [x] Record: measured timings, 005 result, failures, manual recovery commands, shared DB path warning
 
 ## Notes carried over
 

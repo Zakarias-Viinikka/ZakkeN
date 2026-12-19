@@ -19,8 +19,6 @@ def test_typing_merged_phases(web_app, clean_world):
 
     # Phase 1: typing_matrix (old 008)
     print("### PHASE typing_matrix")
-    android.fresh_start()
-    android.wait_until_connected()
 
     for gap in GAPS_MS:
         title = f"AI matrix {gap}"

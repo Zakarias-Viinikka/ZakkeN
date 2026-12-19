@@ -37,4 +37,11 @@ internal object SyncListener : LinkListener {
             Log.e(TAG, "onDriftChanged: could not queue: ${sent.exceptionOrNull()}")
         }
     }
+
+    override fun onWorldWasReset(driftVersion: String, driftReason: String) {
+        val sent = SpontaneousInbox.worldWasReset.trySend(WorldWasReset(driftVersion, driftReason))
+        if (sent.isFailure) {
+            Log.e(TAG, "onWorldWasReset: could not queue: ${sent.exceptionOrNull()}")
+        }
+    }
 }

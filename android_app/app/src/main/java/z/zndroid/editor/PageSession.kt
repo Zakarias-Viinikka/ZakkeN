@@ -717,14 +717,19 @@ class PageSession(
      * merge produced, so the reload path destroys this session without flushing.
      *
      * Set by the sync recovery in `sync/owner_of_interacting_with_server/ApplyLetter.kt`
-     * just before it asks ViewPage to rebuild. It stays false everywhere else, so
-     * a normal reload still flushes.
+     * just before it asks ViewPage to rebuild, and for every page still open
+     * when ResetWorld wiped the local data (that doc belongs to the old world;
+     * see OpenPageRegistry.markAllOpenPagesForDiscard). It stays false
+     * everywhere else, so a normal reload still flushes.
      */
     @Volatile
     var docIsAheadOfTheDb: Boolean = false
         private set
 
-    /** See [docIsAheadOfTheDb]. Call before [requestRebuildFromDb]. */
+    /**
+     * See [docIsAheadOfTheDb]. Call before [requestRebuildFromDb]; the reset
+     * wipe calls it without asking for a rebuild.
+     */
     fun markTheDocAsAheadOfTheDb() {
         docIsAheadOfTheDb = true
         batcher.markTheDocAsAheadOfTheDb()

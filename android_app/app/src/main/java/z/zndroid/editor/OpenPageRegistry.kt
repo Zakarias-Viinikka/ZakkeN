@@ -48,6 +48,17 @@ object OpenPageRegistry {
         }
     }
 
+    /**
+     * Every session open right now belongs to the world that is being wiped
+     * (ResetWorld). Mark them so nothing they still hold queued is written to
+     * the new world's tables, and so their close destroys them without flush.
+     * The receive loop calls this synchronously before the wipe, so a ViewPage
+     * disposing on Main already sees the mark.
+     */
+    fun markAllOpenPagesForDiscard() {
+        for (session in sessions.values) session.markTheDocAsAheadOfTheDb()
+    }
+
     fun get(pageId: String): PageSession? = sessions[pageId]
 
     /** Snapshot of the page ids currently open, for checks like "any ViewPage open?". */

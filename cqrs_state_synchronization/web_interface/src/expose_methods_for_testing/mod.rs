@@ -1,5 +1,6 @@
 pub mod core;
 pub mod method_bump_local_drift_version_and_reload;
+pub mod method_clear_stored_drift_version;
 pub mod method_connect_to_socket;
 pub mod method_enter_lonewolf;
 pub mod method_insert_three_pages;

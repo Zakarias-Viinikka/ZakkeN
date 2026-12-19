@@ -26,8 +26,6 @@ def _echanges_tail(limit=80):
 
 def test_letter_and_enter_alternating(web_app, clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
 
     title = "AI spam"
     page_id = android.create_page(title)

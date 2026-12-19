@@ -5,6 +5,8 @@ import rustlib.server_link.IncomingLetter
 
 data class DriftChanged(val driftVersion: String, val driftReason: String)
 
+data class WorldWasReset(val driftVersion: String, val driftReason: String)
+
 /**
  * Where the listener drops everything the server pushes. The receive
  * loop (next steps) is the only reader.
@@ -21,4 +23,7 @@ internal object SpontaneousInbox {
 
     /** The server said our dataset is no longer current. */
     val driftChanged = Channel<DriftChanged>(Channel.UNLIMITED)
+
+    /** The server wiped its world and seeded it; wipe local data and re-pull. */
+    val worldWasReset = Channel<WorldWasReset>(Channel.UNLIMITED)
 }

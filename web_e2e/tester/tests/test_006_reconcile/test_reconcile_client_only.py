@@ -30,10 +30,8 @@ from support.setup_page import bring_up_registered
 from support.test_events import reset_everything, wipe_server
 
 
-def test_reconcile_client_only(two_browser_stage):
+def test_reconcile_client_only(two_browser_stage, brave, edge):
     with announce_result(two_browser_stage):
-        brave = two_browser_stage.brave
-        edge = two_browser_stage.edge
         port = int(os.environ["SERVER_PORT"])
 
         say_both(two_browser_stage, "Setup 1/6: seed both browsers with three pages")

@@ -273,14 +273,20 @@ class PageBatcher(
         }
         val result = runCatching {
             WriteLock.withLock {
+                // Re-check under the lock. A world reset marks this session and
+                // only then wipes under WriteLock; a flush that was already
+                // waiting for the lock when the mark landed must drop its
+                // old-world batch instead of writing it into the wiped tables.
+                if (docIsAheadOfTheDb) return@withLock false
                 DbManager.withTransaction {
                     writeBatch(batch)
                 }.getOrThrow()
+                true
             }
         }
         result.fold(
-            onSuccess = {
-                kickSend()
+            onSuccess = { wrote ->
+                if (wrote) kickSend()
                 Result.success(Unit)
             },
             onFailure = { e ->

@@ -38,9 +38,8 @@ from support.timeouts import ms
 IMPORT_SECS = 15.0
 
 
-def test_export_then_import(two_browser_stage):
+def test_export_then_import(two_browser_stage, brave):
     stage = two_browser_stage
-    brave = stage.brave
     port = int(os.environ["SERVER_PORT"])
     brave_errors = watch_js_errors(brave)
 
@@ -99,4 +98,3 @@ def test_export_then_import(two_browser_stage):
             f"{len(SEED_TITLES)}"
         )
         assert_no_error_popups(brave)
-    stage.close()

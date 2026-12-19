@@ -29,9 +29,8 @@ SEEDED_PAGE_COUNT = 3
 BOOTSTRAP_SECS = 10.0
 
 
-def test_bootstrap_when_connected_arrives_late(two_browser_stage):
+def test_bootstrap_when_connected_arrives_late(two_browser_stage, brave):
     stage = two_browser_stage
-    brave = stage.brave
     brave_errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(brave_errors, []):
@@ -56,4 +55,7 @@ def test_bootstrap_when_connected_arrives_late(two_browser_stage):
 
         say_both(stage, "Step 2/2: Brave must have its pages back, which a retry would give it")
         wait_until_page_ids(brave, before_ids, timeout_secs=BOOTSTRAP_SECS)
-    stage.close()
+
+        # The key outlives the context now that contexts are shared across
+        # tests; clear it so the next test logs in without the delay.
+        brave.evaluate("localStorage.removeItem('repro_delayed_connected')")

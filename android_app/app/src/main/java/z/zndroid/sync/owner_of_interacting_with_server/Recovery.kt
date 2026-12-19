@@ -15,6 +15,7 @@ import z.zndroid.db.schema.ClientLoveLetterTableSchema
 import z.zndroid.db.schema.EveryBlockInExistenceTableSchema
 import z.zndroid.db.schema.PagesTableSchema
 import z.zndroid.db.schema.SeenServerLettersTableSchema
+import z.zndroid.editor.OpenPageRegistry
 
 /**
  * Tables that hold synced data. key_value_storage and logs are kept.
@@ -46,17 +47,47 @@ internal suspend fun finishReconcileServerWins(link: ServerLink, ready: Reconcil
  * server's version and startOverFreshGuard pulls every page.
  */
 internal suspend fun wipeLocalAndAdoptServer() {
+    wipeLocalTablesAndDriftVersion()
+    SeenLetters.clearMemory()
+    resetStartOverFresh()
+    menuTickFlow.update { it + 1 }
+    clearNeedsReconcile()
+    restartLogin()
+}
+
+/**
+ * What TheWorldWasReset needs and nothing more: the server already closed
+ * (or is closing) this socket, so the normal reconnect path logs in again,
+ * re-registers with the same user name on the wiped server, and bootstrap
+ * pulls the seeded pages. Same wipe as [wipeLocalAndAdoptServer] otherwise.
+ *
+ * [restartLogin] is needed even though the socket is closing: the server
+ * resets, replies, and only then closes, so the reconnect often wins the
+ * race with this wipe. That login ran against the old drift key and left
+ * the app in Lonewolf; without the restart the receive loop waits for the
+ * next socket open that already happened and never pulls the seed pages.
+ */
+internal suspend fun wipeLocalAfterWorldReset() {
+    // Mark the open pages first, synchronously: their sessions hold the old
+    // world's rows, so nothing queued in them may be flushed into the new
+    // tables, and their close must destroy them without flush.
+    OpenPageRegistry.markAllOpenPagesForDiscard()
+    wipeLocalTablesAndDriftVersion()
+    SeenLetters.clearMemory()
+    resetStartOverFresh()
+    menuTickFlow.update { it + 1 }
+    worldResetTickFlow.update { it + 1 }
+    clearNeedsReconcile()
+    restartLogin()
+}
+
+private suspend fun wipeLocalTablesAndDriftVersion() {
     WriteLock.withLock {
         DbManager.withTransaction {
             for (table in LOCAL_DATA_TABLES) wipeTable(table)
             writeKeyValue(CLIENT_DRIFT_KEY, "")
         }.getOrThrow()
     }
-    SeenLetters.clearMemory()
-    resetStartOverFresh()
-    menuTickFlow.update { it + 1 }
-    clearNeedsReconcile()
-    restartLogin()
 }
 
 /**

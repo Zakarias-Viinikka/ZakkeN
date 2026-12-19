@@ -144,12 +144,11 @@ def _grow_page_to(brave, title, from_blocks, to_blocks):
     expect(brave.locator("button.title_button", has_text=title)).to_have_count(1, timeout=ms())
 
 
-def test_web_page_load_speed(two_browser_stage):
+def test_web_page_load_speed(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = stage.brave
         fresh_world_with_three_pages(stage)
 
         say_both(stage, f"opening {SEED_PAGE_TITLE} at {SEED_BLOCK_COUNT} blocks")
@@ -171,4 +170,4 @@ def test_web_page_load_speed(two_browser_stage):
             f"'big': {big['blocks_at'] or -1:.0f}}}"
         )
 
-    stage.close()
+

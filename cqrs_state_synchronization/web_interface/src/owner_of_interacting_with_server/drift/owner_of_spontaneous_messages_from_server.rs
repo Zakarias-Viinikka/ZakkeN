@@ -41,8 +41,10 @@ pub fn spawn_owner_of_spontaneous_messages_from_server(
                     // client the same way the dev panel's "wipe self and adopt
                     // server" button does, then reload so login registers a
                     // fresh user and bootstrap pulls the seeded pages.
+                    web_log("TheWorldWasReset received; wiping local tables");
                     match crate::db::dev_actions::wipe_local_and_pull_from_server().await {
                         Ok(()) => {
+                            web_log("wipe done; reloading");
                             crate::leptos_components::dev_panel::sidebar_buttons::reload_the_page();
                         }
                         Err(e) => {
@@ -58,4 +60,8 @@ pub fn spawn_owner_of_spontaneous_messages_from_server(
             }
         }
     });
+}
+
+fn web_log(msg: &str) {
+    web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!("[reset] {msg}")));
 }

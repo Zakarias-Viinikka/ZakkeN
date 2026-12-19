@@ -24,7 +24,10 @@ use server_protocol::{
     AckPayload, DriftSolution, GetAllYrsPagesPayload, GetMyUnsentLettersPayload, LoginPayload,
     LoginReply, RegisterPayload, Request, Response, SendLoveLetterPayload, ServErr,
 };
-use server_protocol::{GetPageFingerprintsPayload, GetReconcileVersionPayload};
+use server_protocol::{
+    GetPageFingerprintsPayload, GetReconcileVersionPayload, ImportPagesPayload, ImportPagesReply,
+    ListExportZipsReply,
+};
 use shared_internals::{ClientCommand, ConnStatus, RouterHandle, build_request};
 
 uniffi::setup_scaffolding!();
@@ -188,6 +191,36 @@ pub struct FingerprintsReply {
     pub pages: Vec<PageFingerprintInfo>,
 }
 
+/// One export zip sitting in the server's Downloads folder. `path` is the
+/// server's own path, which an import request has to carry back.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ExportZipInfo {
+    pub file_name: String,
+    pub path: String,
+}
+
+/// One block of an imported page, as the server exports it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportedBlockInfo {
+    pub block_id: String,
+    pub content: String,
+    pub metadata: String,
+    pub frac_index: i32,
+    pub is_main_menu_page: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportedPageInfo {
+    pub page_id: String,
+    pub blocks: Vec<ImportedBlockInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportPagesReplyInfo {
+    pub pages: Vec<ImportedPageInfo>,
+    pub has_more: bool,
+}
+
 // -------------------------------------------------------------- listener
 
 /// Implemented in Kotlin. Called from a Rust thread; return quickly.
@@ -196,6 +229,7 @@ pub trait LinkListener: Send + Sync {
     fn on_conn_status(&self, status: LinkStatus);
     fn on_love_letter(&self, letter: IncomingLetter);
     fn on_drift_changed(&self, drift_version: String, drift_reason: String);
+    fn on_world_was_reset(&self, drift_version: String, drift_reason: String);
 }
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -218,10 +252,10 @@ fn forward_spontaneous(
                     drift_version,
                     drift_reason,
                 } => listener.on_drift_changed(drift_version, drift_reason),
-                // Android has no handler for this yet; it is a web-only push.
-                Response::TheWorldWasReset { .. } => {
-                    log::warn!("a TheWorldWasReset push arrived on Android; ignoring it");
-                }
+                Response::TheWorldWasReset {
+                    drift_version,
+                    drift_reason,
+                } => listener.on_world_was_reset(drift_version, drift_reason),
                 Response::Reply { .. } => {
                     log::warn!("a Reply came down the spontaneous channel; dropping it");
                 }
@@ -415,6 +449,75 @@ impl ServerLink {
         let (request, payload) = build_request(ClientCommand::WipeDataset);
         let reply: LoginReply = ask(&self.router, request, payload, "wipe_dataset").await?;
         Ok(login_info(reply))
+    }
+
+    /// Tell the server to wipe its world, seed three pages, and push every
+    /// connected socket (this one included) to close. The reply is the
+    /// drift version the server entered; the push that follows is what
+    /// makes clients wipe themselves.
+    pub async fn reset_world(&self) -> Result<LoginInfo, LinkError> {
+        let (request, payload) = build_request(ClientCommand::ResetWorld);
+        let reply: LoginReply = ask(&self.router, request, payload, "reset_world").await?;
+        Ok(login_info(reply))
+    }
+
+    /// Ask the server to zip every enabled page into its Downloads folder.
+    pub async fn export_all_pages(&self) -> Result<(), LinkError> {
+        let (request, payload) = build_request(ClientCommand::Export);
+        ask::<()>(&self.router, request, payload, "export_all_pages").await
+    }
+
+    /// The export zips in the server's Downloads folder, newest name first.
+    pub async fn list_export_zips(&self) -> Result<Vec<ExportZipInfo>, LinkError> {
+        let (request, payload) = build_request(ClientCommand::ListExportZips);
+        let reply: ListExportZipsReply =
+            ask(&self.router, request, payload, "list_export_zips").await?;
+        Ok(reply
+            .zips
+            .into_iter()
+            .map(|z| ExportZipInfo {
+                file_name: z.file_name,
+                path: z.path,
+            })
+            .collect())
+    }
+
+    /// One batch of pages from an export zip. Pass `None` for the first
+    /// batch, then the last page id received, until `has_more` is false.
+    pub async fn import_pages(
+        &self,
+        zip_path: String,
+        after_page_id: Option<String>,
+        limit: u32,
+    ) -> Result<ImportPagesReplyInfo, LinkError> {
+        let (request, payload) = build_request(ClientCommand::ImportPages(ImportPagesPayload {
+            zip_path,
+            after_page_id,
+            limit: limit as usize,
+        }));
+        let reply: ImportPagesReply =
+            ask(&self.router, request, payload, "import_pages").await?;
+        Ok(ImportPagesReplyInfo {
+            pages: reply
+                .pages
+                .into_iter()
+                .map(|p| ImportedPageInfo {
+                    page_id: p.page_id,
+                    blocks: p
+                        .blocks
+                        .into_iter()
+                        .map(|b| ImportedBlockInfo {
+                            block_id: b.block_id,
+                            content: b.content,
+                            metadata: b.metadata,
+                            frac_index: b.frac_index,
+                            is_main_menu_page: b.is_main_menu_page,
+                        })
+                        .collect(),
+                })
+                .collect(),
+            has_more: reply.has_more,
+        })
     }
 
     /// Reconcile ask: the current reconcile version.

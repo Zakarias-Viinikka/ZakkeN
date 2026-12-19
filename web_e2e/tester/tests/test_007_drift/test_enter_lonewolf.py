@@ -33,9 +33,8 @@ EDITED_TITLE = "Grocery list v2"
 GROCERY_BLOCK_COUNT = 6
 
 
-def test_enter_lonewolf_is_stable_and_stays_local(two_browser_stage):
+def test_enter_lonewolf_is_stable_and_stays_local(two_browser_stage, brave, edge):
     stage = two_browser_stage
-    brave, edge = stage.brave, stage.edge
     brave_errors = watch_js_errors(brave)
     edge_errors = watch_js_errors(edge)
 
@@ -75,4 +74,4 @@ def test_enter_lonewolf_is_stable_and_stays_local(two_browser_stage):
 
         assert_no_error_popups(brave)
         assert_no_error_popups(edge)
-    stage.close()
+

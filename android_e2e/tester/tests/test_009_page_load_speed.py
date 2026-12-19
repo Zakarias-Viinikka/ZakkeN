@@ -69,8 +69,6 @@ def _open_and_record(android, page_id, label):
 
 def test_page_load_speed(web_app, clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
     android.require("create_page", "open_page", "go_back", "run_steps", "page_load_timing")
 
     small = android.create_page("Load speed small")

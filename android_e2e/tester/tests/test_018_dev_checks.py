@@ -14,8 +14,6 @@ than anything about the bus.
 
 def test_dev_checks_all_pass(clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
     android.require("run_dev_check")
 
     print("### 1/2 one check by id")

@@ -4,7 +4,20 @@ from playwright.sync_api import Page
 
 
 def popup(page: Page, message: str) -> None:
+    """Fires a popup on `page`. A page that is mid-navigation (a reset
+    reload, say) throws "Execution context was destroyed"; wait for the
+    new document and fire again."""
     escaped = message.replace("\\", "\\\\").replace("'", "\\'")
+    for _ in range(20):
+        try:
+            page.evaluate(
+                f"window.dispatchEvent(new CustomEvent('show_popup', {{ detail: '{escaped}' }}))"
+            )
+            return
+        except Exception as e:
+            if "Execution context was destroyed" not in str(e):
+                raise
+            time.sleep(0.1)
     page.evaluate(
         f"window.dispatchEvent(new CustomEvent('show_popup', {{ detail: '{escaped}' }}))"
     )

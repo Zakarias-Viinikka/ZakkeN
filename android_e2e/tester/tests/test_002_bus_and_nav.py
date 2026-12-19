@@ -6,8 +6,6 @@ from support.android import adb, logcat
 
 def test_bus_and_nav_merged_phases(web_app, clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
 
     # Phase 1: ping / contract
     print("### PHASE ping_and_contract")

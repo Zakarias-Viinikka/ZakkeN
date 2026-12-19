@@ -96,7 +96,8 @@ def android(web_app):
 
 @pytest.fixture(scope="module")
 def clean_world(web_app, android):
-    """Module-scoped fixture clean_world that calls reset_world once."""
+    """Module-scoped fixture: one ResetWorld, so the world starts with the
+    server's three seeded pages and one registered user (the web client)."""
     from support import world
     world.reset_world(web_app, android)
     yield android

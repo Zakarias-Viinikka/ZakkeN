@@ -26,20 +26,19 @@ GROCERY = "Grocery list"
 BLOCK_COUNT = 6
 
 
-def _open_grocery(stage):
-    brave = stage.brave
+def _open_grocery(stage, brave):
     fresh_world_with_three_pages(stage)
     say_both(stage, "opening Grocery list")
     open_page_from_menu(brave, GROCERY, BLOCK_COUNT)
     return brave
 
 
-def test_enter_at_end_of_block_splits_into_a_new_empty_block(two_browser_stage):
+def test_enter_at_end_of_block_splits_into_a_new_empty_block(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = _open_grocery(stage)
+        _open_grocery(stage, brave)
 
         say_both(stage, "1/3 caret to end of 'Milk', press Enter")
         caret_to_end(block_with_value(brave, "Milk"))
@@ -54,15 +53,15 @@ def test_enter_at_end_of_block_splits_into_a_new_empty_block(two_browser_stage):
         assert "Milk" in values, f"'Milk' disappeared after the split: {values}"
         assert "" in values, f"splitting at the end didn't leave an empty block: {values}"
 
-    stage.close()
 
 
-def test_enter_in_middle_of_block_splits_text_at_the_caret(two_browser_stage):
+
+def test_enter_in_middle_of_block_splits_text_at_the_caret(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = _open_grocery(stage)
+        _open_grocery(stage, brave)
 
         say_both(stage, "1/3 caret to 2 (after 'Mi') in 'Milk', press Enter")
         caret_to(block_with_value(brave, "Milk"), 2)
@@ -79,15 +78,15 @@ def test_enter_in_middle_of_block_splits_text_at_the_caret(two_browser_stage):
         pos = caret_position(block_with_value(brave, "lk"))
         assert pos == 0, f"caret should be at 0 of 'lk' but is at {pos}"
 
-    stage.close()
 
 
-def test_backspace_on_empty_block_removes_it(two_browser_stage):
+
+def test_backspace_on_empty_block_removes_it(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = _open_grocery(stage)
+        _open_grocery(stage, brave)
 
         say_both(stage, "1/3 Enter at the end of 'Milk' creates an empty block")
         caret_to_end(block_with_value(brave, "Milk"))
@@ -107,15 +106,15 @@ def test_backspace_on_empty_block_removes_it(two_browser_stage):
         expect(brave.locator(BLOCKS)).to_have_count(BLOCK_COUNT, timeout=ms())
         assert "Milk" in block_values(brave), "'Milk' should still be on the page"
 
-    stage.close()
 
 
-def test_backspace_at_start_of_nonempty_block_merges_with_the_one_above(two_browser_stage):
+
+def test_backspace_at_start_of_nonempty_block_merges_with_the_one_above(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = _open_grocery(stage)
+        _open_grocery(stage, brave)
 
         say_both(stage, "1/3 caret to position 0 of 'Eggs', press Backspace")
         caret_to(block_with_value(brave, "Eggs"), 0)
@@ -137,15 +136,15 @@ def test_backspace_at_start_of_nonempty_block_merges_with_the_one_above(two_brow
         speed.sleep(0.3)
         expect(brave.locator(BLOCKS)).to_have_count(BLOCK_COUNT - 1, timeout=ms())
 
-    stage.close()
 
 
-def test_typing_at_end_of_block_appends_without_splitting(two_browser_stage):
+
+def test_typing_at_end_of_block_appends_without_splitting(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = _open_grocery(stage)
+        _open_grocery(stage, brave)
 
         say_both(stage, "1/2 caret to end of 'Milk', type 'X'")
         caret_to_end(block_with_value(brave, "Milk"))
@@ -159,4 +158,4 @@ def test_typing_at_end_of_block_appends_without_splitting(two_browser_stage):
             f"typing shouldn't create blocks, expected {BLOCK_COUNT}, got {len(values)}: {values}"
         )
 
-    stage.close()
+

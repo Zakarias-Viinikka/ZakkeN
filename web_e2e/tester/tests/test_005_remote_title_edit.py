@@ -25,11 +25,9 @@ from support.seconds import seconds
 
 
 def test_remote_title_edit_shows_in_menu_of_a_client_that_never_opened_the_page(
-    two_browser_stage,
+    two_browser_stage, brave, edge,
 ):
     stage = two_browser_stage
-    brave = stage.brave
-    edge = stage.edge
     brave_errors = watch_js_errors(brave)
     edge_errors = watch_js_errors(edge)
 
@@ -63,4 +61,3 @@ def test_remote_title_edit_shows_in_menu_of_a_client_that_never_opened_the_page(
         assert_no_error_popups(edge)
         assert not brave_errors and not edge_errors, (brave_errors, edge_errors)
 
-    stage.close()

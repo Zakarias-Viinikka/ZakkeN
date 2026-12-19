@@ -33,11 +33,9 @@ SYNC_MS = ms() * 3
 
 
 def test_disabling_a_page_hides_it_on_the_other_client_and_enabling_brings_it_back(
-    two_browser_stage,
+    two_browser_stage, brave, edge,
 ):
     stage = two_browser_stage
-    brave = stage.brave
-    edge = stage.edge
     brave_errors = watch_js_errors(brave)
     edge_errors = watch_js_errors(edge)
 
@@ -73,7 +71,7 @@ def test_disabling_a_page_hides_it_on_the_other_client_and_enabling_brings_it_ba
         assert_no_error_popups(edge)
         assert not brave_errors and not edge_errors, (brave_errors, edge_errors)
 
-    stage.close()
+
 
 
 def _origin(page) -> str:

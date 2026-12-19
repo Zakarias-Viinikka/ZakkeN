@@ -26,9 +26,8 @@ from support.timeouts import ms
 SEEDED_PAGE_COUNT = 3
 
 
-def test_migrates_the_seeded_version_0_pages(two_browser_stage):
+def test_migrates_the_seeded_version_0_pages(two_browser_stage, brave):
     stage = two_browser_stage
-    brave = stage.brave
     port = int(os.environ["SERVER_PORT"])
     brave_errors = watch_js_errors(brave)
 
@@ -54,4 +53,3 @@ def test_migrates_the_seeded_version_0_pages(two_browser_stage):
         )
 
         assert_no_error_popups(brave)
-    stage.close()

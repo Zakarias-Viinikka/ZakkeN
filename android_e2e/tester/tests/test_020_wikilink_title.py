@@ -36,10 +36,10 @@ def _await_wikilink_label(android, block_id, wanted, timeout_secs=3.0):
 
 def test_wikilink_shows_page_title(clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
 
-    target_id = android.create_page(TARGET_TITLE)
+    # The world is seeded with an Ideas page, so link to that one rather than
+    # making a second page with the same title.
+    target_id = next(p["page_id"] for p in android.pages() if p["title"] == TARGET_TITLE)
     page_id = android.create_page(PAGE_TITLE)
     android.open_page(page_id)
     android.await_page_ready(page_id)

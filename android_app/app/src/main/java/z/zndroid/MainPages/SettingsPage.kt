@@ -43,14 +43,15 @@ import z.zndroid.ui.theme.LocalFeelColors
  * Settings page, opened by the cog in the main menu (route "settings").
  *
  * Real full-screen page (the lab's SettingsModalLab is a fixed 700x560dp mock and
- * does not fit a phone, so only its look is reused). Today the only section is
- * Developer (debug builds only): Recovery, Database Inspector, Dev Tools, Import /
- * Export, Disabled Pages. These used to be text buttons at the bottom of NavPage.
+ * does not fit a phone, so only its look is reused). Import / Export is always
+ * visible (it is the Android counterpart of web's /imp_or_export page). The
+ * Developer section is debug builds only: Recovery, Database Inspector, Dev Tools,
+ * Reset world, Disabled Pages. These used to be text buttons at the bottom of NavPage.
  *
  * e2e contract: the cog has content-desc "Settings" (see CogButton), the Developer
  * header renders as "DEVELOPER" (Label uppercases), rows have the exact texts
- * "Recovery", "Database Inspector", "Dev Tools", "Import / Export", "Disabled Pages",
- * back arrow text is "←".
+ * "Recovery", "Database Inspector", "Dev Tools", "Reset world", "Import / Export",
+ * "Disabled Pages", back arrow text is "←".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +62,7 @@ fun SettingsPage(
     onOpenTests: () -> Unit,
     onOpenImportExport: () -> Unit = {},
     onOpenDisabledPages: () -> Unit = {},
+    onResetWorld: () -> Unit = {},
 ) {
     val colors = LocalFeelColors.current
     Scaffold(
@@ -79,6 +81,13 @@ fun SettingsPage(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Label("data")
+            SettingsRow(
+                title = "Import / Export",
+                description = "Export every page to the server, or import an export zip.",
+                onClick = onOpenImportExport,
+            )
+
             if (BuildConfig.DEBUG) {
                 Label("developer")
                 SettingsRow(
@@ -96,21 +105,15 @@ fun SettingsPage(
                     description = "Run the built-in checks and test actions.",
                     onClick = onOpenTests,
                 )
-
                 SettingsRow(
-                    title = "Import / Export",
-                    description = "Save every page to one JSON file, or replace local pages from one.",
-                    onClick = onOpenImportExport,
+                    title = "Reset world",
+                    description = "Wipe the server, seed its three pages and reset every connected client.",
+                    onClick = onResetWorld,
                 )
                 SettingsRow(
                     title = "Disabled Pages",
                     description = "List every page that is hidden from the menu.",
                     onClick = onOpenDisabledPages,
-                )
-            } else {
-                BasicText(
-                    "Nothing to configure yet.",
-                    style = TextStyle(color = colors.fgDim, fontSize = 14.sp),
                 )
             }
         }

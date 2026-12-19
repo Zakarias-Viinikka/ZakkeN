@@ -28,11 +28,7 @@ def test_disabling_a_page_hides_it_everywhere_and_enabling_brings_it_back(
 ):
     android = clean_world
 
-    say(web_app, "Setup: three sample pages, both clients connected")
-    android.fresh_start()
-    android.wait_until_connected()
-    world.seed_three_pages(web_app)
-    android.await_pages(present=world.SEED_TITLES)
+    say(web_app, "Setup: the seeded pages, both clients connected")
 
     pages = android.pages()
     page_id = next(p["page_id"] for p in pages if p["title"] == HIDDEN_TITLE)

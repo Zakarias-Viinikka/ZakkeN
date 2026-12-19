@@ -43,8 +43,7 @@ BLOCK_COUNT = 6
 SPAN_AS_TEXT = "lk\nEg"
 
 
-def _open_grocery_with_two_markers(stage):
-    brave = stage.brave
+def _open_grocery_with_two_markers(stage, brave):
     fresh_world_with_three_pages(stage)
     open_page_from_menu(brave, GROCERY, BLOCK_COUNT)
     clear_popup_log(brave)
@@ -88,12 +87,12 @@ def _open_grocery_with_two_markers(stage):
     return brave
 
 
-def test_copy_puts_the_selected_span_on_the_clipboard(two_browser_stage):
+def test_copy_puts_the_selected_span_on_the_clipboard(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = _open_grocery_with_two_markers(stage)
+        _open_grocery_with_two_markers(stage, brave)
 
         say_both(stage, "1/3 Ctrl+E, click Copy in the marker widget")
         click_marker_action(brave, "Copy")
@@ -112,15 +111,15 @@ def test_copy_puts_the_selected_span_on_the_clipboard(two_browser_stage):
         values = block_values(brave)
         assert "Milk" in values and "Eggs" in values, f"copy changed the page: {values}"
 
-    stage.close()
 
 
-def test_delete_removes_the_selected_span_across_two_blocks(two_browser_stage):
+
+def test_delete_removes_the_selected_span_across_two_blocks(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = _open_grocery_with_two_markers(stage)
+        _open_grocery_with_two_markers(stage, brave)
 
         say_both(stage, "1/3 Ctrl+E, click Delete in the marker widget")
         click_marker_action(brave, "Delete")
@@ -137,15 +136,14 @@ def test_delete_removes_the_selected_span_across_two_blocks(two_browser_stage):
         expect(brave.locator(".cm-marker-badge")).to_have_count(0, timeout=ms())
         expect(brave.locator(BLOCKS)).to_have_count(BLOCK_COUNT, timeout=ms())
 
-    stage.close()
 
 
-def test_copy_keeps_a_link_inside_the_span_as_raw_syntax(two_browser_stage):
+
+def test_copy_keeps_a_link_inside_the_span_as_raw_syntax(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = stage.brave
         fresh_world_with_three_pages(stage)
         open_page_from_menu(brave, GROCERY, BLOCK_COUNT)
         clear_popup_log(brave)
@@ -194,4 +192,4 @@ def test_copy_keeps_a_link_inside_the_span_as_raw_syntax(two_browser_stage):
             f"syntax: {copied!r}"
         )
 
-    stage.close()
+

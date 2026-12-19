@@ -97,8 +97,6 @@ def _caret_survives_double_tap_elsewhere(
 
 def test_marker_after_double_tap_uses_the_caret_from_before_the_tap(clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
 
     page_id, block_id, other_block_id = _prepare_page(android)
 

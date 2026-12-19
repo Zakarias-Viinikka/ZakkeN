@@ -48,9 +48,8 @@ FINAL_TITLE = "Grocery list v3"
 GROCERY_BLOCK_COUNT = 6
 
 
-def test_reconcile_edit_in_viewer(two_browser_stage):
+def test_reconcile_edit_in_viewer(two_browser_stage, brave, edge):
     stage = two_browser_stage
-    brave, edge = stage.brave, stage.edge
     brave_errors = watch_js_errors(brave)
     edge_errors = watch_js_errors(edge)
 
@@ -103,4 +102,4 @@ def test_reconcile_edit_in_viewer(two_browser_stage):
 
         assert_no_error_popups(brave)
         assert_no_error_popups(edge)
-    stage.close()
+

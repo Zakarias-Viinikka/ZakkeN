@@ -35,12 +35,11 @@ ROUNDS = 10
 WORD = "hello"
 
 
-def test_fast_typing_and_enter_keeps_every_block_exactly_the_word(two_browser_stage):
+def test_fast_typing_and_enter_keeps_every_block_exactly_the_word(two_browser_stage, brave):
     stage = two_browser_stage
-    errors = watch_js_errors(stage.brave)
+    errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
-        brave = stage.brave
         fresh_world_with_three_pages(stage)
         say_both(stage, "opening Grocery list")
         open_page_from_menu(brave, GROCERY, BLOCK_COUNT)
@@ -82,4 +81,4 @@ def test_fast_typing_and_enter_keeps_every_block_exactly_the_word(two_browser_st
             f"expected {dict(expected)}, got {dict(got)}. All blocks: {values}"
         )
 
-    stage.close()
+

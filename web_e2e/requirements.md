@@ -21,6 +21,10 @@ If `playwright install chromium` fails on missing system libraries:
 Run one test with `./local_cargo.sh run -- -k test_010`; the orchestrator
 forwards its argv to pytest.
 
+If the trunk build fails with `rust-lld: error: unknown argument:
+-fuse-ld=mold`, a shell `RUSTFLAGS` holding the mold flag is leaking into the
+wasm link; run it as `env -u RUSTFLAGS ./local_cargo.sh run`.
+
 Headed by default; `HEADLESS=1` runs without windows. Both modes pass the
 whole suite.
 

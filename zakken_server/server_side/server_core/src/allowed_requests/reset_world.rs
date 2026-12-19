@@ -41,7 +41,11 @@ pub async fn reset_world(
         inner.map_err(ServErr::DbErrorContainer)
     };
     if result.is_ok() {
-        telephone.notify_world_reset(None).await;
+        let told = telephone.notify_world_reset(None).await;
+        crate::logging::log(
+            "reset_world",
+            format!("reset world done; told {told} socket(s) to close"),
+        );
     }
     result.to_payload()
 }

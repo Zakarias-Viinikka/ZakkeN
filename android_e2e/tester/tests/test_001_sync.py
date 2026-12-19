@@ -12,7 +12,7 @@ def test_sync_merged_phases(web_app, clean_world):
 
     # Phase 1: push (old 003)
     print("### PHASE push")
-    say(web_app, "Phase push: fresh start and seeding")
+    say(web_app, "Phase push: fresh start against the seeded world")
     users_before = count_registered_users()
     android.fresh_start()
 
@@ -23,7 +23,6 @@ def test_sync_merged_phases(web_app, clean_world):
     assert not logcat.crash_lines(), logcat.crash_lines()[:3]
 
     android.wait_until_connected()
-    world.seed_three_pages(web_app)
     android.await_pages(present=world.SEED_TITLES)
 
     # Phase 2: receive (old 002)
@@ -35,17 +34,16 @@ def test_sync_merged_phases(web_app, clean_world):
 
     # Phase 3: wipe (old 004)
     print("### PHASE wipe")
-    say(web_app, "Phase wipe: server wipe under live Android, then restart")
-    world.wipe_server_under_live_android(web_app, android)
-    android.fresh_start()
-    android.wait_until_connected()
-    world.seed_three_pages(web_app)
+    say(web_app, "Phase wipe: reset world under live Android")
+    world.reset_world_under_live_android(web_app, android)
     android.await_pages(present=world.SEED_TITLES)
 
     # Phase 4: a web edit to a page Android already has open
     print("### PHASE open_page_web_edit")
     say(web_app, "Phase open_page_web_edit: Android opens Grocery list, web edits it")
-    grocery = next(p for p in android.pages() if p["title"] == "Grocery list")
+    grocerys = [p for p in android.pages() if p["title"] == "Grocery list"]
+    assert len(grocerys) == 1, f"expected exactly one 'Grocery list' page, got {grocerys}"
+    grocery = grocerys[0]
     page_id = grocery["page_id"]
     android.open_page(page_id)
     android.await_page_ready(page_id)
@@ -70,8 +68,7 @@ def test_sync_merged_phases(web_app, clean_world):
 
     letters_before = world.count_letters()
     web_blocks.type_at_end_of_block(web_app, "Milk", " from web")
-    world.wait_until_letters_settle(timeout_secs=10.0)
-    letters_after = world.count_letters()
+    letters_after = world.wait_until_letters_settle(more_than=letters_before, timeout_secs=10.0)
     assert letters_after > letters_before, (
         f"the web edit produced no new letter on the server ({letters_before} -> {letters_after})"
     )

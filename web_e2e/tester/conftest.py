@@ -97,31 +97,19 @@ def _speed_multiplier(request):
     yield
     speed.set_current(1.0)
 
-@pytest.fixture(scope="module")
-def two_browser_browsers(playwright_instance):
-    """The two Chromium browsers, launched once per test file and kept up for
-    the whole file. Each test gets fresh contexts on them (two_browser_stage),
-    not fresh browsers: a browser launch is seconds, a context is milliseconds."""
+@pytest.fixture(scope="session")
+def two_browser_stage(playwright_instance, web_app_url, request):
+    """Two Chromium windows driven as Brave and Edge, launched once for the
+    whole session. Both registered with the server and both on /Menu, then
+    one reset_world so the session starts from the seeded world. Test code
+    uses stage.brave and stage.edge as normal Pages, and stage.make_brave_big
+    / make_edge_big / share_screen_with_edge_and_brave to switch which one
+    is visible."""
     from support.two_browser_stage import TwoBrowserStage
-
-    stage = TwoBrowserStage.launch(playwright_instance)
-    yield stage
-    stage.close_browsers()
-
-
-@pytest.fixture
-def two_browser_stage(web_app_url, two_browser_browsers, request):
-    """Two Chromium windows driven as Brave and Edge. Both registered with
-    the server, both on /Menu. Test code uses stage.brave and stage.edge
-    as normal Pages, and stage.make_brave_big / make_edge_big /
-    share_screen_with_edge_and_brave to switch which one is visible.
-
-    Each test gets brand new browser contexts, so both clients start as a
-    fresh install with nothing stored, without going through the app's own
-    reset button (which reloads the page, and raced the next test when the
-    contexts were shared too)."""
     from support.setup_page import bring_up_registered
     from support.popup import popup
+    from support.fresh_world import fresh_world_with_three_pages
+    from support import speed
 
     # If the shared single-browser page from tests 0-2 is already up,
     # close it. Otherwise it sits on screen alongside the two we're
@@ -132,15 +120,13 @@ def two_browser_stage(web_app_url, two_browser_browsers, request):
     except Exception:
         pass
 
-    stage = two_browser_browsers
-    stage.new_fresh_contexts(web_app_url)
+    stage = TwoBrowserStage.launch(playwright_instance)
+    stage.open_contexts(web_app_url)
     port = int(os.environ["SERVER_PORT"])
 
     # Popups are fired AFTER each page has settled (navigation wipes toasts,
     # so firing before a navigate is wasted). Numbered so the sequence is
     # obvious when several stack.
-    from support import speed
-
     bring_up_registered(stage.brave, port, "e2e_brave")
     bring_up_registered(stage.edge, port, "e2e_edge")
     popup(stage.brave, "Step 1 of 2: both browsers are signed in")
@@ -150,5 +136,17 @@ def two_browser_stage(web_app_url, two_browser_browsers, request):
     popup(stage.edge, "Step 2 of 2: Edge is signed in too, both browsers ready")
     speed.sleep(1.0)
 
+    fresh_world_with_three_pages(stage)
+
     yield stage
-    stage.close()
+    stage.close_browsers()
+
+
+@pytest.fixture
+def brave(two_browser_stage):
+    return two_browser_stage.brave
+
+
+@pytest.fixture
+def edge(two_browser_stage):
+    return two_browser_stage.edge

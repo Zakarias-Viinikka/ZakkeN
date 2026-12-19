@@ -13,8 +13,6 @@ ITERATIONS = 4
 
 def test_hand_speed_typing_across_blocks(web_app, clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
 
     page_id = android.create_page("AI hand speed")
     android.open_page(page_id)

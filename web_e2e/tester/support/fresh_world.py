@@ -1,59 +1,59 @@
-"""A known clean world for tests that need one: server wiped, both
-browsers reset and re-registered, the three seed pages inserted by Brave
-and received by Edge. Plus small server-side waits that watch the db
-instead of sleeping."""
+"""A known clean world for tests that need one: reset_world fired, the
+server wipes and seeds its three pages, and both browsers wipe locally,
+reload and pull the seed pages. Plus small server-side waits that watch
+the db instead of sleeping."""
 
 import os
 import re
 import time
 
+from playwright.sync_api import expect
+
 from support.client_db import read_titles
 from support.db import query, wait_until_server_has_pages
-from support.narrate import app_said, say, say_both
+from support.narrate import app_said, say_both
 from support.popup import clear_popup_log
-from support.seconds import seconds
-from support.setup_page import bring_up_registered
-from support.test_events import insert_three_pages, reset_everything, wipe_server
+from support.test_events import reset_world
+from support.timeouts import ms
 
 SEED_TITLES = ["Grocery list", "Work notes", "Ideas"]
 LETTERS_TABLE = "love_letters_from_clients"
 
 
 def fresh_world_with_three_pages(stage) -> None:
-    port = int(os.environ["SERVER_PORT"])
     brave, edge = stage.brave, stage.edge
 
-    say_both(stage, "Setup 1/4: clearing everything stored on the server")
-    users_before = count_users()
-    wipe_server(brave)
-    wait_until_users_drop_below(users_before)
-
-    # Both clients were registered before the server was wiped, and the wipe
-    # bumps the drift version, so anything still connected is now lonewolf and
-    # its letters go nowhere. Both brands have to come back up after the wipe.
-    #
-    # A fresh browser context still does not skip this: the fixture registers
-    # both clients before the test runs, so their storage holds a user id by
-    # now. reset_everything wipes it through the app's own dev button, whose
-    # reload is what lands the page on /setup.
-    from support.timeouts import ms
-
-    for page, prefix, label in ((brave, "e2e_brave", "brave"), (edge, "e2e_edge", "edge")):
-        say_both(stage, f"Setup 2/4: wiping {label.capitalize()}'s saved data and signing it in as a new user")
-        reset_everything(page)
-        page.wait_for_url(re.compile(r"/setup$"), timeout=ms())
-        bring_up_registered(page, port, prefix)
-        clear_popup_log(page)
-        say(page, f"Setup 2/4: {label.capitalize()} is signed in as a new user")
-
-    say_both(stage, "Setup 3/4: Brave creates three sample pages, Edge should receive them")
-    insert_three_pages(brave)
+    say_both(stage, "Setup 1/2: clearing the world and reseeding three sample pages")
+    # Send both clients to the menu first. A client left on /MainContent/<id>
+    # from an earlier test would, after the reset reload, try to load a page
+    # id that is gone ("get_single_col: no rows").
+    for page in (brave, edge):
+        if not page.url.rstrip("/").endswith("/Menu"):
+            page.evaluate(
+                "window.dispatchEvent(new CustomEvent('navigate', { detail: '/Menu' }))"
+            )
+        expect(page).to_have_url(re.compile(r"/Menu$"), timeout=ms())
+    reset_world(brave)
     wait_until_server_has_pages(3)
+
+    # The server pushes TheWorldWasReset to both clients; each wipes its
+    # local tables and reloads, so the seed pages arrive a moment later.
+    say_both(stage, "Setup 2/2: both browsers pull the three sample pages")
+    wait_until_titles(brave, SEED_TITLES)
     wait_until_titles(edge, SEED_TITLES)
     wait_until_letters_settle()
     clear_popup_log(brave)
     clear_popup_log(edge)
-    say_both(stage, "Setup 4/4: ready, both browsers have the three sample pages")
+
+    # A client left on a page from an earlier test is reloaded onto a route
+    # whose page id is gone; send both to the menu so the next step starts
+    # from the same place every time.
+    for page in (brave, edge):
+        if not page.url.rstrip("/").endswith("/Menu"):
+            page.evaluate(
+                "window.dispatchEvent(new CustomEvent('navigate', { detail: '/Menu' }))"
+            )
+        expect(page).to_have_url(re.compile(r"/Menu$"), timeout=ms())
 
 
 def count_users() -> int:
@@ -81,9 +81,14 @@ def wait_until_titles(page, wanted: list[str], timeout_secs: float = None) -> No
     deadline = time.time() + timeout_secs
     titles: list[str] = []
     while time.time() < deadline:
-        titles = read_titles(page)
-        if all(t in titles for t in wanted):
-            return
+        try:
+            titles = read_titles(page)
+        except Exception:
+            # The page may be mid-reload; try again until the deadline.
+            pass
+        else:
+            if all(t in titles for t in wanted):
+                return
         time.sleep(0.2)
     raise AssertionError(f"titles never reached {wanted}, last saw {titles}")
 

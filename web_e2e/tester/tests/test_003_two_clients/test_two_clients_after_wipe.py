@@ -20,9 +20,7 @@ HARDCODED_TITLE = "Grocery list"
 HARDCODED_TITLE_BLOCK_COUNT = 6
 
 
-def test_two_clients_after_wipe(two_browser_stage, pause):
-    brave = two_browser_stage.brave
-    edge = two_browser_stage.edge
+def test_two_clients_after_wipe(two_browser_stage, brave, edge, pause):
     port = int(os.environ["SERVER_PORT"])
 
     both(two_browser_stage, "0/7 both registered - test starting")

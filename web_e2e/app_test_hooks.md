@@ -25,7 +25,8 @@ There is no test-mode flag.
   `App`'s body. Known ones: `show_popup`, `set_port`, `connect_to_socket`,
   `navigate`, `wipe_server`, `reset_everything`, `insert_three_pages`,
   `read_titles`, `read_client_state`, `read_conn_state`, `enter_lonewolf`,
-  `bump_local_drift_version_and_reload`, `reset_to_version_0`.
+  `clear_stored_drift_version`, `bump_local_drift_version_and_reload`,
+  `reset_to_version_0`.
 - Reads write to window globals: `read_titles` -> `window.__read_titles__`,
   `read_client_state` -> `window.__client_state__` (`url`, `user_id`,
   `server_name`, `drift_version`, `port`, `page_count`, `pages` =
@@ -49,10 +50,14 @@ versions live in `client_table_blueprints/src/web_migrations/` (files under
 flag as text and fails on a non-text column, which is what makes an
 unmigrated db fail the read.
 
-`reset_world` sends `Request::ResetWorld`; the server wipes its dataset,
-seeds three pages and pushes `TheWorldWasReset`; the client wipes local
-pages, blocks, letters and drift version, then reloads, keeping `user_id` and
-name. Server side: `docs/server.md`, ResetWorld section.
+`reset_world` sends `Request::ResetWorld`; the server wipes its dataset
+(users included), seeds three pages and pushes `TheWorldWasReset`; the
+client wipes local pages, blocks, letters and drift version, then reloads,
+keeping `user_id` and name. A reconnect that races the wipe's reload can
+re-register the same name first; `login()` in
+`main_for_login_and_registration.rs` retries the register once after 500 ms
+on `AlreadyRegistered` before falling back to the "already taken" error.
+Server side: `docs/server.md`, ResetWorld section.
 
 ## Files
 

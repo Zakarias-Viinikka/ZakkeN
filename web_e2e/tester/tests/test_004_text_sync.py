@@ -20,11 +20,10 @@ from support.fresh_world import (
 from support.narrate import announce_result, say_both
 
 
-def test_replacing_a_selection_with_shorter_text_keeps_the_typed_text(two_browser_stage):
+def test_replacing_a_selection_with_shorter_text_keeps_the_typed_text(two_browser_stage, brave):
     """Select 'il' in 'Milk', type 'X'. Expect 'MXk' after reload.
     get_diff only emits a Delete here, so the X is never sent."""
     stage = two_browser_stage
-    brave = stage.brave
     errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
@@ -50,16 +49,15 @@ def test_replacing_a_selection_with_shorter_text_keeps_the_typed_text(two_browse
             f"the typed X was lost: after the reload we expected 'MXk' but the page shows {values}"
         )
 
-    stage.close()
 
 
-def test_edit_after_swedish_characters_lands_in_the_right_place(two_browser_stage):
+
+def test_edit_after_swedish_characters_lands_in_the_right_place(two_browser_stage, brave):
     """Type 'åäö' at the end of 'Milk', let it sync, then type 'X' at the
     end. Expect 'MilkåäöX' after reload. The two edits are synced separately
     on purpose: batched together they would combine into one insert and hide
     the char/byte offset mismatch."""
     stage = two_browser_stage
-    brave = stage.brave
     errors = watch_js_errors(brave)
 
     with announce_result(stage), report_js_errors_on_failure(errors):
@@ -90,4 +88,3 @@ def test_edit_after_swedish_characters_lands_in_the_right_place(two_browser_stag
             f"the X ended up in the wrong place: we expected 'MilkåäöX' but the page shows {values}"
         )
 
-    stage.close()

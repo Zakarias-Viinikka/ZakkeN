@@ -12,6 +12,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
+import z.zndroid.sync.owner_of_interacting_with_server.worldResetTick
 import z.zndroid.MainPages.NavPage
 import z.zndroid.MainPages.RecoveryPage
 import z.zndroid.MainPages.SettingsPage
@@ -32,6 +37,15 @@ class MainActivity : ComponentActivity() {
             ZndroidTheme {
                 MainContainer {
                     val navController = rememberNavController()
+                    // ResetWorld wiped the data every open page was showing.
+                    // Leave it: pop back to the menu, where ViewPage disposes
+                    // and its session is closed without flush.
+                    val worldResetCount by worldResetTick.collectAsState()
+                    LaunchedEffect(worldResetCount) {
+                        if (worldResetCount > 0) {
+                            navController.popBackStack("nav_page", false)
+                        }
+                    }
                     androidx.compose.runtime.DisposableEffect(navController) {
                         val open: (String) -> Unit = { pageId ->
                             navController.navigate("view_page/$pageId")
@@ -68,22 +82,37 @@ class MainActivity : ComponentActivity() {
                         popExitTransition = { ExitTransition.None }
                     ) {
                         composable("settings") {
+                            val scope = androidx.compose.runtime.rememberCoroutineScope()
                             SettingsPage(
                                 onBack = { navController.popBackStack() },
                                 onOpenRecovery = { navController.navigate("recovery_page") },
                                 onOpenDbInspector = { navController.navigate("db_gui") },
                                 onOpenTests = { navController.navigate("test_results") },
                                 onOpenImportExport = { navController.navigate("import_export") },
-                                onOpenDisabledPages = { navController.navigate("disabled_pages") }
+                                onOpenDisabledPages = { navController.navigate("disabled_pages") },
+                                onResetWorld = {
+                                    scope.launch {
+                                        val link = z.zndroid.sync.owner_of_interacting_with_server.currentLink()
+                                        if (link == null) {
+                                            z.zndroid.components.GlobalPopupManager.showError("reset world failed: not connected")
+                                            return@launch
+                                        }
+                                        try {
+                                            link.resetWorld()
+                                        } catch (e: Exception) {
+                                            z.zndroid.components.GlobalPopupManager.showError("reset world failed: ${e.message ?: e}")
+                                        }
+                                    }
+                                }
                             )
                         }
                         composable("recovery_page") {
                             RecoveryPage(onBack = { navController.popBackStack() })
                         }
+                        composable("import_export") {
+                            z.zndroid.MainPages.ImportExportPage(onBack = { navController.popBackStack() })
+                        }
                         if (BuildConfig.DEBUG) {
-                            composable("import_export") {
-                                z.zndroid.MainPages.ImportExportPage(onBack = { navController.popBackStack() })
-                            }
                             composable("disabled_pages") {
                                 z.zndroid.MainPages.DisabledPagesPage(onBack = { navController.popBackStack() })
                             }

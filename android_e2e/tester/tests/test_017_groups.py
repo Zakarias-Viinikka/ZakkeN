@@ -3,7 +3,7 @@ the auto-removal of an emptied group, and the refusals.
 
 Android's group rules are a pure port of web's (editor/group_structure.kt is
 web_interface/src/group_structure.rs). The page is built here through the step
-runner, the same way test_004_markers builds its list.
+runner, one line per block.
 
 One test, one world: the phases run in order on the same page, and each one
 leaves the rows it found. That is what the app itself looks like - a person
@@ -114,8 +114,6 @@ def _await_mirror(android, page_id, timeout_secs=5.0):
 
 def test_groups_through_the_bus(clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
 
     page_id = _make_page(android)
 

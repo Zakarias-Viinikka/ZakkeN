@@ -83,6 +83,13 @@ class AndroidApp:
         adb.remove_reverse(f"tcp:{self.server_port}")
         self._force_stop()
 
+    def is_running(self):
+        return adb.shell(f"pidof {adb.PACKAGE}", check=False) != ""
+
+    def clear_logcat(self):
+        logcat.clear()
+        self._logcat_cleared_at = time.time()
+
     # ---- command bus -----------------------------------------------
 
     def cmd(self, name, _timeout=None, **args):
@@ -193,9 +200,9 @@ class AndroidApp:
 
     def double_tap(self, block_id, gap_ms=None, fraction=None, hold_ms=None):
         """Two real taps on a block's editor, dispatched into the window from
-        inside the app. The live suite may not use `adb shell input tap`, so
-        the gesture goes through the debug bus. `hold_ms` is how long each tap
-        stays down, the way a finger does."""
+        inside the app. The live suite never injects touches through adb's
+        input command, so the gesture goes through the debug bus. `hold_ms` is
+        how long each tap stays down, the way a finger does."""
         args = {"block_id": block_id}
         if gap_ms is not None:
             args["gap_ms"] = int(gap_ms)

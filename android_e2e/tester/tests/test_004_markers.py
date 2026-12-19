@@ -20,15 +20,13 @@ asked over the debug bus: the marker commands call the very functions the menu's
 buttons call, and `marker_decorations` asks the editor how many badges and
 highlight spans it actually drew. Nothing here takes a shortcut around the app.
 
-The page. Built here rather than seeded by the web client, because after
-`clean_world` the world has no pages and the seeded grocery list lives on the web
-side only. Same five body blocks in the same order, so the span arithmetic matches
-web's test exactly.
+The page. The server seeds Grocery list itself when the world is reset, so the
+test opens that page and checks its five body blocks; nothing is typed or
+retitled. Same blocks in the same order as web's test, so the span arithmetic
+matches exactly.
 """
 
 import time
-
-from support.android.app import key_step, type_step
 
 GROCERY = "Grocery list"
 BODY_BLOCKS = ["Milk", "Eggs", "Bread", "Butter", "Coffee beans"]
@@ -78,29 +76,17 @@ def _block_with(android, page_id, text):
     )
 
 
-def _make_grocery_list(android):
-    """Create the page and fill in the five body blocks, one per line.
+def _open_seeded_grocery_list(android):
+    """Open the server-seeded Grocery list and check its body blocks.
 
-    A new page is a title plus one empty body block. Each line goes into the
-    last body row (row -1): typing into an empty non-title block and pressing
-    Enter splits it, so the caret ends up in a fresh empty block at the bottom
-    and the block that was typed into is its predecessor. Row indices are
-    resolved at execution time, which is what makes -1 the right address
-    throughout. The Enter splits happen through `PageSession.onEnter`, the same
-    path a hardware Enter takes.
+    The seed puts the five lines on the server; Android receives them on
+    fresh_start. This only verifies them, it never types or retitles.
     """
-    page_id = android.create_page(GROCERY)
+    pages = [p for p in android.pages() if p["title"] == GROCERY]
+    assert len(pages) == 1, f"expected exactly one seeded {GROCERY!r} page, got {pages}"
+    page_id = pages[0]["page_id"]
     android.open_page(page_id)
     android.await_page_ready(page_id)
-
-    steps = []
-    for index, text in enumerate(BODY_BLOCKS):
-        steps.append(type_step(text, row=-1))
-        if index < len(BODY_BLOCKS) - 1:
-            steps.append(key_step("Enter", row=-1))
-    result = android.run_steps(steps, page_id)
-    assert result["settled"], f"typing the list did not settle: {result}"
-    assert not result["unhandled_keys"], f"unhandled keys while typing: {result}"
 
     values = [b["text"] for b in _body_blocks(android, page_id)]
     assert values == BODY_BLOCKS, f"the page holds {values}, expected {BODY_BLOCKS}"
@@ -108,7 +94,7 @@ def _make_grocery_list(android):
 
 
 def _open_grocery_with_two_markers(android):
-    page_id = _make_grocery_list(android)
+    page_id = _open_seeded_grocery_list(android)
 
     milk = _block_with(android, page_id, "Milk")
     eggs = _block_with(android, page_id, "Eggs")
@@ -142,8 +128,6 @@ def _open_grocery_with_two_markers(android):
 
 def test_copy_puts_the_selected_span_on_the_clipboard(clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
 
     page_id, milk, eggs = _open_grocery_with_two_markers(android)
 
@@ -169,8 +153,6 @@ def test_copy_puts_the_selected_span_on_the_clipboard(clean_world):
 
 def test_delete_removes_the_selected_span_across_two_blocks(clean_world):
     android = clean_world
-    android.fresh_start()
-    android.wait_until_connected()
 
     page_id, milk, eggs = _open_grocery_with_two_markers(android)
 

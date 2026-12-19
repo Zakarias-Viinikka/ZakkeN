@@ -1,26 +1,42 @@
 //! Caller pov: replace everything in the local db with the pages from an
 //! export zip on the server's disk, then go lonewolf.
 //!
-//! Local only. No love letters are written, because the imported pages
-//! are new docs that share no history with the server's copies. The
-//! wipe and every page write happen in one transaction, so a failed
-//! request midway leaves the old data untouched.
+//! Local only. No love letters are left behind, because the imported pages
+//! are new docs that share no history with the server's copies. The wipe and
+//! every page write happen in one transaction, so a failed request midway
+//! leaves the old data untouched.
+//!
+//! Each imported page is built the same way a user builds one: the normal
+//! create-page op, then the normal edit and add-block ops for its blocks. The
+//! page id and block ids from the export are not kept; `create_page` and
+//! `add_block` mint fresh ones.
+
+use std::sync::Arc;
 
 use client_table_blueprints::{
     tbl_client_love_letter, tbl_every_block_in_existence, tbl_pages, tbl_seen_server_letters,
 };
-use data_builder_for_operations_that_need_to_be_correct::build_import_page;
+use data_builder_for_operations_that_need_to_be_correct::{
+    add_block as build_add_block, create_page, delete_block as build_delete_block,
+    edit_block_meta as build_edit_block_meta,
+};
 use error_stuff::CqrsErr;
 use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db::page_executor::{
-    apply_merge_plan, run_in_transaction,
+    add_block_requires_three_db_actions, delete_block_requires_three_db_actions,
+    edit_block_meta_requires_three_db_actions, insert_page_requires_three_db_inserts,
+    run_in_transaction,
 };
 use leptos::prelude::Update;
+use my_yrs_lib::BossOfYrs;
+use my_yrs_lib::yrs_wrapper::PositionToInsert;
 use server_protocol::{ImportedPage, ServErr};
 
 use super::import_requests::fetch_import_pages;
-use crate::db::cached_ids::current_user_id;
+use crate::db::cached_ids::{current_session_id, current_user_id};
 use crate::db::dev_actions::{enter_lone_wolf, wipe_tables};
+use crate::db::reads_wrapper::pages::get_yrs_unblobbed;
 use crate::db::write_lock::WRITE_LOCK;
+use crate::db::writes::edit_title_for_page;
 use crate::db::yrs_errors::yrs_error_at;
 use crate::get_time;
 
@@ -39,7 +55,11 @@ pub async fn import_pages_from_export_zip(zip_path: String) -> Result<(), CqrsEr
             tbl_seen_server_letters::TABLE_NAME,
         ])
         .await?;
-        apply_every_page_of_the_zip(zip_path).await
+        apply_every_page_of_the_zip(zip_path).await?;
+        // The normal ops queue a love letter for every write. Import is
+        // local only (these pages are new lineages and must not be sent), so
+        // drop the letters those ops queued before committing.
+        wipe_tables(&[tbl_client_love_letter::TABLE_NAME]).await
     })
     .await?;
     drop(guard);
@@ -50,6 +70,7 @@ pub async fn import_pages_from_export_zip(zip_path: String) -> Result<(), CqrsEr
 
 async fn apply_every_page_of_the_zip(zip_path: String) -> Result<(), CqrsErr> {
     let user_id = current_user_id();
+    let session_id = current_session_id();
     let mut after_page_id: Option<String> = None;
     loop {
         let reply = fetch_import_pages(zip_path.clone(), after_page_id.clone(), PAGES_PER_REQUEST)
@@ -60,7 +81,7 @@ async fn apply_every_page_of_the_zip(zip_path: String) -> Result<(), CqrsErr> {
             break;
         };
         for page in reply.pages {
-            apply_one_imported_page(page, user_id.clone()).await?;
+            apply_one_imported_page(page, user_id.clone(), session_id.clone()).await?;
         }
         if !has_more {
             break;
@@ -70,21 +91,117 @@ async fn apply_every_page_of_the_zip(zip_path: String) -> Result<(), CqrsErr> {
     Ok(())
 }
 
-async fn apply_one_imported_page(page: ImportedPage, user_id: String) -> Result<(), CqrsErr> {
+async fn apply_one_imported_page(
+    page: ImportedPage,
+    user_id: String,
+    session_id: String,
+) -> Result<(), CqrsErr> {
     let mut blocks = page.blocks;
     blocks.sort_by_key(|b| b.frac_index);
-    let blocks_in_order = blocks
-        .into_iter()
-        .map(|b| my_yrs_lib::Block {
-            text: b.content,
-            metadata: b.metadata,
-            id_in_yrs: b.block_id,
-        })
-        .collect();
+    let mut imported = blocks.into_iter();
+
     // The export doesn't carry is_main_menu_page, so every imported page
     // is treated as one.
-    let plan = build_import_page(page.page_id, blocks_in_order, true, user_id, get_time())?;
-    apply_merge_plan(plan).await
+    let everything = create_page(true, session_id.clone())?;
+    let page_id = everything.page_to_insert.page_id.clone();
+    let title_block_id = everything
+        .blocks_to_insert
+        .title_block
+        .my_id_as_given_by_yrs
+        .clone();
+    let first_normal_block_id = everything
+        .blocks_to_insert
+        .normal_block
+        .my_id_as_given_by_yrs
+        .clone();
+    insert_page_requires_three_db_inserts(everything).await?;
+
+    let yrs = get_yrs_unblobbed(page_id, user_id, get_time()).await?;
+
+    // create_page makes an empty title block and one empty normal block.
+    // The first imported block goes into the title, the second into the
+    // normal block, and every one after that is added at the end like a
+    // user pressing Enter.
+    let Some(title) = imported.next() else {
+        delete_created_block(yrs.clone(), first_normal_block_id.clone(), session_id.clone())
+            .await?;
+        delete_created_block(yrs.clone(), title_block_id, session_id).await?;
+        return Ok(());
+    };
+    edit_title_for_page(
+        yrs.clone(),
+        title_block_id.clone(),
+        title.content,
+        session_id.clone(),
+    )
+    .await?;
+    set_block_meta(
+        yrs.clone(),
+        title_block_id,
+        title.metadata,
+        session_id.clone(),
+    )
+    .await?;
+
+    match imported.next() {
+        Some(block) => {
+            edit_title_for_page(
+                yrs.clone(),
+                first_normal_block_id.clone(),
+                block.content,
+                session_id.clone(),
+            )
+            .await?;
+            set_block_meta(
+                yrs.clone(),
+                first_normal_block_id,
+                block.metadata,
+                session_id.clone(),
+            )
+            .await?;
+        }
+        None => {
+            delete_created_block(yrs.clone(), first_normal_block_id, session_id.clone()).await?;
+        }
+    }
+
+    for block in imported {
+        let ctx = build_add_block(
+            yrs.clone(),
+            block.content,
+            block.metadata,
+            PositionToInsert::AtEnd,
+            true,
+            session_id.clone(),
+            None,
+        )?;
+        add_block_requires_three_db_actions(ctx).await?;
+    }
+    Ok(())
+}
+
+/// Replaces a block's meta through the normal meta-edit op. The blocks
+/// create_page just made have empty meta, so an imported empty meta is a
+/// no-op.
+async fn set_block_meta(
+    yrs: Arc<BossOfYrs>,
+    block_id: String,
+    new_meta: String,
+    session_id: String,
+) -> Result<(), CqrsErr> {
+    let Some(ctx) = build_edit_block_meta(yrs, block_id, new_meta, session_id)? else {
+        return Ok(());
+    };
+    edit_block_meta_requires_three_db_actions(ctx).await
+}
+
+async fn delete_created_block(
+    yrs: Arc<BossOfYrs>,
+    block_id: String,
+    session_id: String,
+) -> Result<(), CqrsErr> {
+    let ctx = build_delete_block(yrs, block_id, session_id)?;
+    delete_block_requires_three_db_actions(ctx).await
 }
 
 /// Stopgap: dressed as a yrs error because I haven't seen whether
