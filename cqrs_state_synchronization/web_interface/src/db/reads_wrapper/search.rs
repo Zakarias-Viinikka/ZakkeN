@@ -106,6 +106,108 @@ pub async fn search_page_titles(text_to_lookup: &str) -> Result<Vec<LocalPages>,
     Ok(result)
 }
 
+/// One block whose content matches the query.
+#[derive(Clone, Debug)]
+pub struct BlockSearchHit {
+    pub page_id: String,
+    pub content: String,
+}
+
+/// Blocks (not just titles) whose content matches the query. Disabled pages are left out.
+/// Same fts5 rule as `search_page_titles`: terms shorter than 3 chars can't MATCH in a trigram
+/// index, so those read every block and match substrings in Rust.
+pub async fn search_blocks(text_to_lookup: &str) -> Result<Vec<BlockSearchHit>, DbError> {
+    if text_to_lookup.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+
+    if text_to_lookup
+        .split_whitespace()
+        .any(|word| word.chars().count() < 3)
+    {
+        let out = db_helper::get_data(GetDataIn {
+            table_name: tbl_every_block_in_existence::TABLE_NAME.into(),
+            arguments: SelectArguments::Single(SelectArgument::XEqualY {
+                x: PAGE_IS_DISABLED.name.to_string(),
+                y: "false".to_string(),
+            }),
+            columns_to_read: vec![
+                ID_OF_PAGE_I_BELONG_TO.name.to_string(),
+                CONTENT.name.to_string(),
+            ],
+        })
+        .await?;
+
+        let mut result = Vec::new();
+        for row in out.rows {
+            let hit = destruct_block_search_row(row)?;
+            if title_matches_query(&hit.content, text_to_lookup) {
+                result.push(hit);
+            }
+        }
+        return Ok(result);
+    }
+
+    let search_out = db_helper::search_fts5(SearchFts5In {
+        table_name: tbl_every_block_in_existence::TABLE_NAME.into(),
+        text_to_lookup: text_to_lookup.to_string(),
+    })
+    .await?;
+
+    let mut matching_ids = Vec::new();
+    for row in search_out.rows {
+        let rowid_col = row
+            .cols
+            .into_iter()
+            .next()
+            .ok_or_else(|| DbError::ColDestructFail("search row missing rowid".into()))?;
+        matching_ids.push(destruct_id(rowid_col)?.to_string());
+    }
+
+    if matching_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let out = db_helper::get_data(GetDataIn {
+        table_name: tbl_every_block_in_existence::TABLE_NAME.into(),
+        arguments: SelectArguments::Two {
+            first: SelectArgument::XInY {
+                x: "id".to_string(),
+                y: matching_ids,
+            },
+            join: JoinType::And,
+            second: SelectArgument::XEqualY {
+                x: PAGE_IS_DISABLED.name.to_string(),
+                y: "false".to_string(),
+            },
+        },
+        columns_to_read: vec![
+            ID_OF_PAGE_I_BELONG_TO.name.to_string(),
+            CONTENT.name.to_string(),
+        ],
+    })
+    .await?;
+
+    let mut result = Vec::new();
+    for row in out.rows {
+        result.push(destruct_block_search_row(row)?);
+    }
+    Ok(result)
+}
+
+fn destruct_block_search_row(row: protocol::row_col::Row) -> Result<BlockSearchHit, DbError> {
+    let mut cols = row.cols.into_iter();
+    let (Some(page_id_col), Some(content_col)) = (cols.next(), cols.next()) else {
+        return Err(DbError::ColDestructFail(
+            "block search row missing columns".into(),
+        ));
+    };
+    Ok(BlockSearchHit {
+        page_id: destruct_page_id(page_id_col)?,
+        content: destruct_title(content_col)?,
+    })
+}
+
 fn title_matches_query(title: &str, query: &str) -> bool {
     let lowercase_title = title.to_lowercase();
 

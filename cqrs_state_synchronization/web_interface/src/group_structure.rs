@@ -12,7 +12,7 @@
 
 use serde_json::Value;
 
-use crate::complex_state::BlockRow;
+use crate::complex_state::Block;
 
 const GROUP_ROLE: &str = "group_role";
 const GROUP_ID: &str = "group_id";
@@ -36,7 +36,7 @@ pub struct GroupSpan {
 }
 
 /// What a row's meta says it is.
-pub fn kind_of(row: &BlockRow) -> RowKind {
+pub fn kind_of(row: &Block) -> RowKind {
     let Ok(value) = serde_json::from_str::<Value>(&row.meta) else {
         return RowKind::Text;
     };
@@ -79,7 +79,7 @@ pub fn group_end_meta(group_id: &str) -> String {
 }
 
 /// Every group on the page, in row order. Unpaired marker rows are left out.
-pub fn group_spans(rows: &[BlockRow]) -> Vec<GroupSpan> {
+pub fn group_spans(rows: &[Block]) -> Vec<GroupSpan> {
     let kinds: Vec<RowKind> = rows.iter().map(kind_of).collect();
     group_spans_from_kinds(&kinds)
 }
@@ -115,7 +115,7 @@ pub fn group_spans_from_kinds(kinds: &[RowKind]) -> Vec<GroupSpan> {
 
 /// The group whose area contains `idx`: its group_start row or one of its
 /// children. A group_end is the bottom edge, not an area.
-pub fn group_span_containing(rows: &[BlockRow], idx: usize) -> Option<GroupSpan> {
+pub fn group_span_containing(rows: &[Block], idx: usize) -> Option<GroupSpan> {
     group_spans(rows)
         .into_iter()
         .find(|s| s.start_idx <= idx && idx < s.end_idx)
@@ -124,9 +124,9 @@ pub fn group_span_containing(rows: &[BlockRow], idx: usize) -> Option<GroupSpan>
 /// Whether the group is due for removal: it has no children left and its
 /// group_start text has been emptied too. A group whose title still holds
 /// text stays even with no children; the title goes first, then the group.
-pub fn group_is_empty(rows: &[BlockRow], span: &GroupSpan) -> bool {
-    let no_children = !((span.start_idx + 1)..span.end_idx)
-        .any(|i| matches!(kind_of(&rows[i]), RowKind::Text));
+pub fn group_is_empty(rows: &[Block], span: &GroupSpan) -> bool {
+    let no_children =
+        !((span.start_idx + 1)..span.end_idx).any(|i| matches!(kind_of(&rows[i]), RowKind::Text));
     let title_emptied = rows
         .get(span.start_idx)
         .map(|r| r.content.is_empty())
@@ -137,7 +137,7 @@ pub fn group_is_empty(rows: &[BlockRow], span: &GroupSpan) -> bool {
 /// Whether the caret may sit on this row: never a group_end, and never a
 /// child of a collapsed group. The group_start itself is caret-eligible; it
 /// holds editable text.
-pub fn is_caret_eligible(rows: &[BlockRow], idx: usize) -> bool {
+pub fn is_caret_eligible(rows: &[Block], idx: usize) -> bool {
     let Some(row) = rows.get(idx) else {
         return false;
     };
@@ -150,11 +150,11 @@ pub fn is_caret_eligible(rows: &[BlockRow], idx: usize) -> bool {
         .any(|s| s.hide_group && s.start_idx < idx && idx < s.end_idx)
 }
 
-pub fn caret_eligible_row_below(rows: &[BlockRow], idx: usize) -> Option<usize> {
+pub fn caret_eligible_row_below(rows: &[Block], idx: usize) -> Option<usize> {
     ((idx + 1)..rows.len()).find(|&i| is_caret_eligible(rows, i))
 }
 
-pub fn caret_eligible_row_above(rows: &[BlockRow], idx: usize) -> Option<usize> {
+pub fn caret_eligible_row_above(rows: &[Block], idx: usize) -> Option<usize> {
     (0..idx).rev().find(|&i| is_caret_eligible(rows, i))
 }
 
@@ -162,20 +162,21 @@ pub fn caret_eligible_row_above(rows: &[BlockRow], idx: usize) -> Option<usize> 
 /// group_start (its title is editable text). Skips group_end rows and hidden
 /// children, so Backspace at the start of a block after a collapsed group
 /// lands in that group's title.
-pub fn text_row_above(rows: &[BlockRow], idx: usize) -> Option<usize> {
+pub fn text_row_above(rows: &[Block], idx: usize) -> Option<usize> {
     (0..idx).rev().find(|&i| {
-        matches!(kind_of(&rows[i]), RowKind::Text | RowKind::GroupStart { .. })
-            && is_caret_eligible(rows, i)
+        matches!(
+            kind_of(&rows[i]),
+            RowKind::Text | RowKind::GroupStart { .. }
+        ) && is_caret_eligible(rows, i)
     })
 }
 
 /// Whether a group over rows `first_idx..=last_idx` would touch an existing
 /// group: any row in the range is a group marker, or the range overlaps a
 /// group span. A range touching an existing group refuses the group action.
-pub fn range_touches_existing_group(rows: &[BlockRow], first_idx: usize, last_idx: usize) -> bool {
+pub fn range_touches_existing_group(rows: &[Block], first_idx: usize, last_idx: usize) -> bool {
     let spans = group_spans(rows);
-    let has_marker = (first_idx..=last_idx)
-        .any(|i| !matches!(kind_of(&rows[i]), RowKind::Text));
+    let has_marker = (first_idx..=last_idx).any(|i| !matches!(kind_of(&rows[i]), RowKind::Text));
     has_marker
         || spans
             .iter()
@@ -184,7 +185,7 @@ pub fn range_touches_existing_group(rows: &[BlockRow], first_idx: usize, last_id
 
 /// Defensive check: every marker row pairs up. Only tests and sanity checks
 /// should need this.
-pub fn groups_are_balanced(rows: &[BlockRow]) -> bool {
+pub fn groups_are_balanced(rows: &[Block]) -> bool {
     let marker_rows = rows
         .iter()
         .filter(|r| !matches!(kind_of(r), RowKind::Text))
@@ -197,12 +198,12 @@ pub fn groups_are_balanced(rows: &[BlockRow]) -> bool {
 mod tests {
     use super::*;
 
-    fn text(id: &str) -> BlockRow {
+    fn text(id: &str) -> Block {
         row(id, "")
     }
 
-    fn row(id: &str, meta: &str) -> BlockRow {
-        BlockRow {
+    fn row(id: &str, meta: &str) -> Block {
+        Block {
             block_id: id.to_string(),
             page_id: "p".to_string(),
             content: String::new(),
@@ -211,15 +212,15 @@ mod tests {
         }
     }
 
-    fn start(id: &str, group_id: &str, hide: bool) -> BlockRow {
+    fn start(id: &str, group_id: &str, hide: bool) -> Block {
         row(id, &group_start_meta(group_id, hide))
     }
 
-    fn end(id: &str, group_id: &str) -> BlockRow {
+    fn end(id: &str, group_id: &str) -> Block {
         row(id, &group_end_meta(group_id))
     }
 
-    fn g2() -> Vec<BlockRow> {
+    fn g2() -> Vec<Block> {
         vec![
             text("a"),
             start("s", "g1", false),
@@ -294,7 +295,7 @@ mod tests {
 
         let titled = vec![
             text("a"),
-            BlockRow {
+            Block {
                 content: "group title".to_string(),
                 ..start("s", "g1", false)
             },

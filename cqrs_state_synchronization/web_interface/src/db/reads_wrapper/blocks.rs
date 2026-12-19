@@ -11,7 +11,7 @@ use super::destruct::{
     destruct_block_id, destruct_frac_position, destruct_is_title, destruct_meta, destruct_page_id,
     destruct_title,
 };
-use crate::complex_state::BlockRow;
+use crate::complex_state::Block;
 
 async fn blocks_in_frac_order(
     page_id: String,
@@ -39,7 +39,7 @@ fn next_col(cols: &mut std::vec::IntoIter<Col>, name: &str) -> Result<Col, DbErr
         .ok_or_else(|| DbError::ColDestructFail(format!("missing {name}")))
 }
 
-pub async fn get_all_blocks_for_page(page_id: String) -> Result<Vec<BlockRow>, DbError> {
+pub async fn get_all_blocks_for_page(page_id: String) -> Result<Vec<Block>, DbError> {
     let rows = blocks_in_frac_order(
         page_id,
         vec![
@@ -54,7 +54,7 @@ pub async fn get_all_blocks_for_page(page_id: String) -> Result<Vec<BlockRow>, D
     let mut result = Vec::with_capacity(rows.len());
     for row in rows {
         let mut cols = row.cols.into_iter();
-        result.push(BlockRow {
+        result.push(Block {
             block_id: destruct_block_id(next_col(&mut cols, "block_id")?)?,
             page_id: destruct_page_id(next_col(&mut cols, "page_id")?)?,
             content: destruct_title(next_col(&mut cols, "content")?)?,

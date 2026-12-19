@@ -8,11 +8,11 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use my_yrs_lib::yrs_wrapper::PositionToInsert;
 
-use crate::complex_state::{BlockRow, focus};
+use crate::complex_state::{Block, focus};
 use crate::db::cached_ids::current_session_id;
 use crate::group_structure::{
-    group_end_meta, group_is_empty, group_spans, group_start_meta, group_span_containing,
-    kind_of, range_touches_existing_group, RowKind,
+    RowKind, group_end_meta, group_is_empty, group_span_containing, group_spans, group_start_meta,
+    kind_of, range_touches_existing_group,
 };
 use crate::leptos_components::small_components::popup::show_popup;
 use crate::new_local_block_id::new_local_block_id;
@@ -27,7 +27,7 @@ pub fn main_for_grouping_the_marker_selection(open: OpenPages, state: MarkerStat
         show_popup("Place both markers first.");
         return;
     };
-    let rows: Vec<BlockRow> = state.blocks.get_untracked();
+    let rows: Vec<Block> = state.blocks.get_untracked();
     let range_indices: Vec<usize> = segments
         .iter()
         .filter_map(|s| rows.iter().position(|b| b.block_id == s.block_id))
@@ -85,20 +85,24 @@ pub fn main_for_grouping_the_marker_selection(open: OpenPages, state: MarkerStat
             return;
         }
         page.blocks.update(|rows| {
-            let Some(first_idx) = rows.iter().position(|b| b.block_id == segments[0].block_id) else {
+            let Some(first_idx) = rows.iter().position(|b| b.block_id == segments[0].block_id)
+            else {
                 return;
             };
-            let Some(last_idx) = rows.iter().position(|b| b.block_id == segments[segments.len() - 1].block_id) else {
+            let Some(last_idx) = rows
+                .iter()
+                .position(|b| b.block_id == segments[segments.len() - 1].block_id)
+            else {
                 return;
             };
-            let start_row = BlockRow {
+            let start_row = Block {
                 block_id: group_start_block_id,
                 page_id: page_id.clone(),
                 content: String::new(),
                 is_title: false,
                 meta: start_meta,
             };
-            let end_row = BlockRow {
+            let end_row = Block {
                 block_id: group_end_block_id,
                 page_id,
                 content: String::new(),
@@ -114,7 +118,10 @@ pub fn main_for_grouping_the_marker_selection(open: OpenPages, state: MarkerStat
 }
 
 /// Remove the group whose area contains the caret's block, if any.
-pub fn main_for_deleting_the_group_at_caret(open: OpenPages, last_edit: crate::bbox_drag_reorder_container::shared_internally::LastEditInfo) {
+pub fn main_for_deleting_the_group_at_caret(
+    open: OpenPages,
+    last_edit: crate::bbox_main_content_container::shared_internally::LastEditInfo,
+) {
     if last_edit.block_id.is_empty() {
         show_popup("Click into a block first.");
         return;
@@ -156,10 +163,7 @@ pub fn main_for_deleting_the_group_at_caret(open: OpenPages, last_edit: crate::b
 /// or dragged out): if the group has no children left and its group_start text
 /// was emptied too, remove the two group rows. Run on the device where the
 /// user acted, not as a reaction to received letters.
-pub fn main_for_removing_emptied_group(
-    page: crate::page_state::Page,
-    session_id: String,
-) {
+pub fn main_for_removing_emptied_group(page: crate::page_state::Page, session_id: String) {
     let Some(boss) = page.boss_of_yrs.get_untracked() else {
         return;
     };

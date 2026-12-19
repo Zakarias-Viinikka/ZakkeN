@@ -14,7 +14,7 @@
 //! `last_edit` lives and placing a marker means copying it.
 use leptos::prelude::*;
 
-use crate::complex_state::BlockRow;
+use crate::complex_state::Block;
 use crate::markdown_conversion::cm::MarkerOverlay;
 
 /// One marker: which block it is in, and where in that block's text.
@@ -40,7 +40,7 @@ pub struct MarkerState {
     /// The page's blocks in document order, with their text. The selection is
     /// derived from this order, not from anything an editor knows: a block's
     /// place on the page is the drag box's business.
-    pub blocks: Signal<Vec<BlockRow>>,
+    pub blocks: Signal<Vec<Block>>,
 }
 
 impl MarkerState {
@@ -138,7 +138,11 @@ impl MarkerState {
         } else {
             (idx2, idx1)
         };
-        let (start, end) = if first == idx1 { (&m1, &m2) } else { (&m2, &m1) };
+        let (start, end) = if first == idx1 {
+            (&m1, &m2)
+        } else {
+            (&m2, &m1)
+        };
 
         if start.block_id == end.block_id && start.position == end.position {
             return None;
@@ -190,7 +194,6 @@ fn utf16_slice(text: &str, from: usize, to: usize) -> String {
 fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
-
 
 /// Where a marker ends up after its block's text changed.
 ///

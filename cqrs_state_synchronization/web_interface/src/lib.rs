@@ -15,9 +15,9 @@ pub use complex_state::drift_version::{
     plexget_drift_version, plexget_drift_version_from_db, plexset_drift_version,
     plexset_make_new_drift_version,
 };
-pub mod bbox_drag_reorder_container;
-pub mod group_structure;
+pub mod bbox_main_content_container;
 pub mod expose_methods_for_testing;
+pub mod group_structure;
 pub mod new_local_block_id;
 pub mod page_input_executor;
 pub mod page_state;

@@ -6,6 +6,7 @@ use crate::{
             disable_page_button::DisablePageButton, edit_title_button::EditTitleButton,
         },
         dev_panel::sidebar::SidebarContainer,
+        search_bar::SearchBar,
         small_components::popup::show_popup,
     },
     owner_of_interacting_with_server::MENU_TICK,
@@ -17,20 +18,19 @@ use leptos_router::components::A;
 use crate::leptos_components::new_page_popup::NewPagePopup;
 
 #[component]
-pub fn Menu() -> impl IntoView {
+pub fn MainMenu() -> impl IntoView {
     let (local_pages, local_pages_set) = create_local_pages();
     let new_page_open = RwSignal::new(false);
     let close_new_page = Callback::new(move |_: ()| new_page_open.set(false));
+    let scv = RwSignal::new(false);
     view! {
-        <Stylesheet href="/css/main_menu.css" />
+
 
         <SidebarContainer/>
 
-        <h1>"Menu"</h1>
-        <A href="/DbGui">"ORM"</A>
-        <p>"placeholder nav page"</p>
-
+        <SearchBar search_cmp_visible=scv/>
         <div id="menu_container">
+            //<A href="/DbGui">"ORM"</A> <br />
             <div id="menu_new_page_row">
                 <button
                     id="new_page_button"

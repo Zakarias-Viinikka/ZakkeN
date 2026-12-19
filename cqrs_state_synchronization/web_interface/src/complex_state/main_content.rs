@@ -1,5 +1,5 @@
 #[derive(Clone, Debug)]
-pub struct BlockRow {
+pub struct Block {
     pub block_id: String,
     pub page_id: String,
     pub content: String,

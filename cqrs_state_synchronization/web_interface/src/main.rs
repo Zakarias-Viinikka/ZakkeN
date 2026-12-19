@@ -12,7 +12,7 @@ use web_interface::expose_methods_main;
 use web_interface::leptos_components::disabled_pages::DisabledPagesPage;
 use web_interface::leptos_components::imp_or_export::ImpOrExport;
 use web_interface::leptos_components::main_content::MainContent;
-use web_interface::leptos_components::menu::Menu;
+use web_interface::leptos_components::menu::MainMenu;
 use web_interface::leptos_components::navigation_owner::NavigationOwner;
 use web_interface::leptos_components::reconcile_page::ReconcilePage;
 use web_interface::leptos_components::setup_guard::SetupGuard;
@@ -79,8 +79,8 @@ fn App() -> impl IntoView {
                     <Router>
                         <main>
                             <Routes fallback=|| "Not found.">
-                                <Route path=path!("/") view=Menu/>
-                                <Route path=path!("/Menu") view=Menu/>
+                                <Route path=path!("/") view=MainMenu/>
+                                <Route path=path!("/Menu") view=MainMenu/>
                                 <Route path=path!("/DbGui") view=db_gui_main::DbGui/>
                                 <Route path=path!("/MainContent/:page_id") view=MainContentRoute/>
                                 <Route path=path!("/setup") view=SetupPage/>

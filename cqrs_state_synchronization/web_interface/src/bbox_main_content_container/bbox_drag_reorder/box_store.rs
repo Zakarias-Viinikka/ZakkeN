@@ -28,10 +28,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::box_handle::BoxHandle;
-use super::layout::Block;
+use super::layout::LayoutBlock;
 
 pub(crate) struct Inner {
-    pub(crate) blocks: Vec<Block>,
+    pub(crate) blocks: Vec<LayoutBlock>,
     pub(crate) handles: HashMap<usize, BoxHandle>,
     pub(crate) id_map: HashMap<String, usize>,
     pub(crate) next_id: usize,

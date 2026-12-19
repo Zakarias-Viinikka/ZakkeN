@@ -50,8 +50,7 @@ pub fn install(open: OpenPages) -> Callback<(String, String)> {
 
         spawn_local(async move {
             if above_content.is_empty() {
-                delete_above_and_clear_row(boss, above_id, page, block_id, session_id, open)
-                    .await;
+                delete_above_and_clear_row(boss, above_id, page, block_id, session_id, open).await;
                 return;
             }
             append_into_above_and_delete_this(
@@ -77,7 +76,8 @@ async fn delete_above_and_clear_row(
     session_id: String,
     open: crate::page_state::OpenPages,
 ) {
-    if let Err(e) = crate::db::ui_ops::delete_block(boss, above_id.clone(), session_id.clone()).await
+    if let Err(e) =
+        crate::db::ui_ops::delete_block(boss, above_id.clone(), session_id.clone()).await
     {
         leptos::logging::error!("merge: delete empty above failed: {:?}", e);
         show_popup(format!("merge: delete empty above failed: {e:?}"));
@@ -88,10 +88,7 @@ async fn delete_above_and_clear_row(
         rows.retain(|b| b.block_id != above_id);
     });
     let _ = open;
-    crate::bbox_drag_reorder_container::main_for_removing_emptied_group(
-        page,
-        session_id,
-    );
+    crate::bbox_main_content_container::main_for_removing_emptied_group(page, session_id);
     // The current block is still mounted and still focused, and its caret is
     // where the user left it. Nothing to move.
     let _ = block_id;
@@ -129,7 +126,7 @@ async fn append_into_above_and_delete_this(
         }
     });
     let _ = open;
-    crate::bbox_drag_reorder_container::main_for_removing_emptied_group(
+    crate::bbox_main_content_container::main_for_removing_emptied_group(
         page,
         session_id_for_cleanup,
     );

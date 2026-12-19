@@ -3,16 +3,16 @@ use std::sync::Arc;
 use leptos::prelude::*;
 use my_yrs_lib::BossOfYrs;
 
-use crate::complex_state::BlockRow;
+use crate::complex_state::Block;
 
 #[derive(Clone, Copy)]
 pub struct Page {
     pub page_id: RwSignal<String>,
     pub boss_of_yrs: RwSignal<Option<Arc<BossOfYrs>>>,
-    pub blocks: RwSignal<Vec<BlockRow>>,
+    pub blocks: RwSignal<Vec<Block>>,
     pub page_state: RwSignal<PageLoadState>,
     pub preload_request: RwSignal<Option<String>>,
-    pub preload_response: RwSignal<Option<Vec<BlockRow>>>,
+    pub preload_response: RwSignal<Option<Vec<Block>>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +93,7 @@ impl OpenPages {
     }
 
     /// The blocks of whichever open page holds `block_id`. None when neither does.
-    pub fn get_blocks_for_page_with_specific_block(&self, block_id: &str) -> Option<Vec<BlockRow>> {
+    pub fn get_blocks_for_page_with_specific_block(&self, block_id: &str) -> Option<Vec<Block>> {
         if self
             .page1
             .blocks

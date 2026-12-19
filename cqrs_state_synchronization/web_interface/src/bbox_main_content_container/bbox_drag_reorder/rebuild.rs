@@ -1,9 +1,9 @@
 use super::layout::{
-    BLOCK_W, Block, HIDDEN_STEP, PAGE_TOP, PAGE_W, UNMEASURED_HEIGHT, page_x, stage_height,
+    BLOCK_W, LayoutBlock, HIDDEN_STEP, PAGE_TOP, PAGE_W, UNMEASURED_HEIGHT, page_x, stage_height,
 };
 use super::rapier_world::{PAGE_ID_BASE, RapierWorld};
 
-pub fn rebuild_world(rapier: &RapierWorld, blocks: &[Block], page_count: usize) {
+pub fn rebuild_world(rapier: &RapierWorld, blocks: &[LayoutBlock], page_count: usize) {
     // Each page is one fixed collider spanning the page's column. `page_order`
     // counts a block as on that page only if the block's top edge falls inside
     // this collider, so the collider has to reach past the bottom-most block.

@@ -55,7 +55,7 @@ pub fn install(open: OpenPages) -> Callback<String> {
             page.blocks.update(|rows| {
                 rows.retain(|b| b.block_id != block_id);
             });
-            crate::bbox_drag_reorder_container::main_for_removing_emptied_group(
+            crate::bbox_main_content_container::main_for_removing_emptied_group(
                 page_for_cleanup,
                 session_id_for_cleanup,
             );
@@ -66,4 +66,3 @@ pub fn install(open: OpenPages) -> Callback<String> {
         });
     })
 }
-

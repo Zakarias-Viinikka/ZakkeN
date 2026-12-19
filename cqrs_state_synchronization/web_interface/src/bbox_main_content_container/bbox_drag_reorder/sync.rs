@@ -7,11 +7,11 @@ use crate::leptos_components::small_components::popup::{PopupKind, show_popup_as
 
 use super::black_box_state::BlackBoxState;
 use super::cascade::release_pass;
-use super::layout::{Block, Phase, UNMEASURED_HEIGHT, commit};
+use super::layout::{LayoutBlock, Phase, UNMEASURED_HEIGHT, commit};
 use super::rebuild::rebuild_world;
 use super::types::PageInput;
 use super::write_back::{clear_drag_visuals, write_back};
-use crate::complex_state::BlockRow;
+use crate::complex_state::Block;
 use crate::group_structure::{RowKind, group_spans_from_kinds, kind_of};
 
 #[derive(Clone, Copy, Default)]
@@ -25,8 +25,8 @@ struct RowFlags {
 /// For the given page rows: a collapsed group hides its children and its
 /// group_end (only the group_start header stays visible); children of a group
 /// are indented; a group_start or group_end is a group row.
-fn group_flags_per_block(incoming_blocks: &[BlockRow]) -> HashMap<String, RowFlags> {
-    let mut by_page: HashMap<&str, Vec<&BlockRow>> = HashMap::new();
+fn group_flags_per_block(incoming_blocks: &[Block]) -> HashMap<String, RowFlags> {
+    let mut by_page: HashMap<&str, Vec<&Block>> = HashMap::new();
     for row in incoming_blocks {
         by_page.entry(row.page_id.as_str()).or_default().push(row);
     }
@@ -55,8 +55,8 @@ fn group_flags_per_block(incoming_blocks: &[BlockRow]) -> HashMap<String, RowFla
     flags
 }
 
-fn group_members_per_start(incoming_blocks: &[BlockRow]) -> HashMap<String, Vec<String>> {
-    let mut by_page: HashMap<&str, Vec<&BlockRow>> = HashMap::new();
+fn group_members_per_start(incoming_blocks: &[Block]) -> HashMap<String, Vec<String>> {
+    let mut by_page: HashMap<&str, Vec<&Block>> = HashMap::new();
     for row in incoming_blocks {
         by_page.entry(row.page_id.as_str()).or_default().push(row);
     }
@@ -105,7 +105,7 @@ enum SingleChange {
 
 pub(crate) fn sync_from_props(
     pages: Signal<Vec<PageInput>>,
-    blocks: Signal<Vec<BlockRow>>,
+    blocks: Signal<Vec<Block>>,
     state: &BlackBoxState,
 ) {
     let incoming_pages = pages.get();
@@ -116,7 +116,7 @@ pub(crate) fn sync_from_props(
     // a page. One pass builds the index, then each incoming block is a lookup.
     let content_updates: Vec<(ArcRwSignal<String>, String)> = {
         let inner = state.store.borrow();
-        let by_block_id: HashMap<&str, &Block> = inner
+        let by_block_id: HashMap<&str, &LayoutBlock> = inner
             .blocks
             .iter()
             .map(|b| (b.block_id.as_ref(), b))
@@ -341,7 +341,7 @@ fn fast_add(
     added_block_id: String,
     incoming_pages: &[PageInput],
     incoming_arrangement: &[Vec<String>],
-    incoming_blocks: &[BlockRow],
+    incoming_blocks: &[Block],
     incoming_pids: Vec<String>,
     flags: &HashMap<String, RowFlags>,
 ) {
@@ -378,7 +378,7 @@ fn fast_add(
         let internal_id = inner.next_id;
         inner.next_id += 1;
         inner.id_map.insert(added_row.block_id.clone(), internal_id);
-        inner.blocks.push(Block {
+        inner.blocks.push(LayoutBlock {
             internal_id,
             block_id: Arc::from(added_row.block_id.as_str()),
             content: ArcRwSignal::new(added_row.content.clone()),
@@ -422,11 +422,11 @@ fn fast_add(
 fn full_rebuild(
     state: &BlackBoxState,
     incoming_pages: &[PageInput],
-    incoming_blocks: &[BlockRow],
+    incoming_blocks: &[Block],
     incoming_pids: Vec<String>,
 ) {
     let flags = group_flags_per_block(incoming_blocks);
-    let new_boxes: Vec<Block> = {
+    let new_boxes: Vec<LayoutBlock> = {
         let mut inner = state.store.borrow_mut();
         let mut out = Vec::new();
         for page in incoming_pages {
@@ -459,7 +459,7 @@ fn full_rebuild(
                     e.group_start = f.group_start;
                     out.push(e);
                 } else {
-                    out.push(Block {
+                    out.push(LayoutBlock {
                         internal_id,
                         block_id: Arc::from(block.block_id.as_str()),
                         content: ArcRwSignal::new(block.content.clone()),

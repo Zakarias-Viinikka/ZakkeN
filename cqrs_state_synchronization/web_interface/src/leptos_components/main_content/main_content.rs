@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-use crate::bbox_drag_reorder_container::{DragReorderContainer, PageInput};
+use crate::bbox_main_content_container::{DragReorderContainer, PageInput};
 use crate::complex_state::APP_LOCKED;
 use crate::page_state::OpenPages;
 

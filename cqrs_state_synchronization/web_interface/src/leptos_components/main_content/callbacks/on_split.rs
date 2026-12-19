@@ -6,7 +6,7 @@
 //! input, so a forgotten path is not a cosmetic bug.
 use leptos::prelude::*;
 
-use crate::complex_state::{BlockRow, batcher_handle, focus};
+use crate::complex_state::{Block, batcher_handle, focus};
 use crate::db::cached_ids::current_session_id;
 use crate::leptos_components::small_components::popup::show_popup;
 use crate::new_local_block_id::new_local_block_id;
@@ -78,7 +78,7 @@ fn insert_row_after(
             rows[i].content = before;
             rows.insert(
                 i + 1,
-                BlockRow {
+                Block {
                     block_id: new_block_id,
                     page_id,
                     content: after,

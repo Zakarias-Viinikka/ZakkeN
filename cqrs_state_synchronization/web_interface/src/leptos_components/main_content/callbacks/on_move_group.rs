@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::bbox_drag_reorder_container::{MoveEvent, MoveGroupEvent};
-use crate::complex_state::BlockRow;
+use crate::bbox_main_content_container::{MoveEvent, MoveGroupEvent};
+use crate::complex_state::Block;
 use crate::db::cached_ids::current_session_id;
 use crate::leptos_components::small_components::popup::show_popup;
 use crate::page_state::{OpenPages, Page};
@@ -88,7 +88,7 @@ pub fn install(open: OpenPages) -> Callback<MoveGroupEvent> {
 }
 
 /// Where the moved rows land inside `rows`, which no longer contains them.
-fn insert_position(rows: &[BlockRow], above: Option<&str>, below: Option<&str>) -> usize {
+fn insert_position(rows: &[Block], above: Option<&str>, below: Option<&str>) -> usize {
     let mut position = match above {
         Some(above_id) => rows
             .iter()
@@ -117,7 +117,7 @@ fn reorder_rows(
     to_page_id: &str,
 ) {
     page.blocks.update(|rows| {
-        let mut taken: Vec<BlockRow> = Vec::new();
+        let mut taken: Vec<Block> = Vec::new();
         rows.retain(|b| {
             if moved_ids.iter().any(|id| id == &b.block_id) {
                 taken.push(b.clone());
@@ -145,7 +145,7 @@ fn move_rows_between_pages(
     below: Option<&str>,
     to_page_id: &str,
 ) {
-    let mut taken: Vec<BlockRow> = Vec::new();
+    let mut taken: Vec<Block> = Vec::new();
     from_page.blocks.update(|rows| {
         rows.retain(|b| {
             if moved_ids.iter().any(|id| id == &b.block_id) {
@@ -178,5 +178,5 @@ pub fn remove_emptied_group_on_from_page(open: OpenPages, ev: &MoveEvent, sessio
     let Some(from_page) = open.page_by_id(&ev.from_page_id) else {
         return;
     };
-    crate::bbox_drag_reorder_container::main_for_removing_emptied_group(from_page, session_id);
+    crate::bbox_main_content_container::main_for_removing_emptied_group(from_page, session_id);
 }

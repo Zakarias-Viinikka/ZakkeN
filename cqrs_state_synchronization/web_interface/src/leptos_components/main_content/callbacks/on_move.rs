@@ -3,8 +3,8 @@ use leptos::task::spawn_local;
 
 use super::on_move_group::remove_emptied_group_on_from_page;
 
-use crate::bbox_drag_reorder_container::MoveEvent;
-use crate::complex_state::BlockRow;
+use crate::bbox_main_content_container::MoveEvent;
+use crate::complex_state::Block;
 use crate::db::cached_ids::current_session_id;
 use crate::leptos_components::small_components::popup::show_popup;
 use crate::page_state::{OpenPages, Page};
@@ -22,10 +22,7 @@ pub fn install(open: OpenPages) -> Callback<MoveEvent> {
         // screen agreeing with the drag.
         if ev.from_page_id == ev.to_page_id {
             let Some(boss) = open.boss_for_page(&ev.to_page_id) else {
-                leptos::logging::error!(
-                    "on_move: no boss for page {}",
-                    ev.to_page_id,
-                );
+                leptos::logging::error!("on_move: no boss for page {}", ev.to_page_id,);
                 show_popup(format!(
                     "move block failed: no open page with id {}",
                     ev.to_page_id
@@ -119,7 +116,7 @@ pub fn install(open: OpenPages) -> Callback<MoveEvent> {
 /// is "immediately before" and `below` is "immediately after". `above` wins
 /// when both are present. The title is never moved, and nothing lands above
 /// it: position 0 on a page whose first block is the title becomes 1.
-fn insert_position(rows: &[BlockRow], above: Option<&str>, below: Option<&str>) -> usize {
+fn insert_position(rows: &[Block], above: Option<&str>, below: Option<&str>) -> usize {
     let mut position = match above {
         Some(above_id) => rows
             .iter()
@@ -166,7 +163,7 @@ fn move_row_between_pages(
     below: Option<&str>,
     to_page_id: &str,
 ) {
-    let mut taken: Option<BlockRow> = None;
+    let mut taken: Option<Block> = None;
     from_page.blocks.update(|rows| {
         if let Some(idx) = rows.iter().position(|b| b.block_id == moved_id) {
             taken = Some(rows.remove(idx));

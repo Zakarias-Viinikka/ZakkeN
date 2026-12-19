@@ -10,7 +10,7 @@ use love_letter::LoveLetter;
 use my_yrs_lib::BossOfYrs;
 use protocol::error::DbError;
 
-use crate::complex_state::{BlockRow, batcher_handle};
+use crate::complex_state::{Block, batcher_handle};
 use crate::db::cached_ids::{self, try_current_user_id};
 use crate::db::reads_wrapper::{blocks as reads_blocks, pages as reads_pages};
 use crate::page_state::OpenPages;
@@ -259,9 +259,9 @@ fn refresh_open_page_if_matches(
     if open.page1.page_id.get_untracked() != page_id {
         return false;
     }
-    let new_rows: Vec<BlockRow> = final_blocks
+    let new_rows: Vec<Block> = final_blocks
         .into_iter()
-        .map(|b| BlockRow {
+        .map(|b| Block {
             block_id: b.block_id,
             page_id: page_id.to_string(),
             content: b.content,
@@ -274,12 +274,9 @@ fn refresh_open_page_if_matches(
         if current.len() != new_rows.len() {
             false
         } else {
-            current
-                .iter()
-                .zip(new_rows.iter())
-                .all(|(a, b)| {
-                    a.block_id == b.block_id && a.content == b.content && a.meta == b.meta
-                })
+            current.iter().zip(new_rows.iter()).all(|(a, b)| {
+                a.block_id == b.block_id && a.content == b.content && a.meta == b.meta
+            })
         }
     };
     if !unchanged {

@@ -15,7 +15,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen_futures::JsFuture;
 
-use crate::complex_state::{BlockRow, batcher_handle, focus};
+use crate::complex_state::{Block, batcher_handle, focus};
 use crate::db::cached_ids::current_session_id;
 use crate::leptos_components::small_components::popup::{
     PopupKind, show_error, show_popup, show_popup_as,
@@ -95,12 +95,14 @@ fn remove_selection(open: OpenPages, state: MarkerState) {
             "err_msg=no page/boss for block {start_block_id}, method=remove_selection, \
              file=bbox_drag_reorder_container/main_for_marker_actions.rs"
         );
-        show_popup(format!("could not remove: no open page has block {start_block_id}"));
+        show_popup(format!(
+            "could not remove: no open page has block {start_block_id}"
+        ));
         focus::stay();
         return;
     };
 
-    let rows: Vec<BlockRow> = page.blocks.get_untracked();
+    let rows: Vec<Block> = page.blocks.get_untracked();
     let Some(start_text) = text_of(&rows, &start_block_id) else {
         leptos::logging::error!(
             "err_msg=start block {start_block_id} is not in page.blocks, \
@@ -167,7 +169,9 @@ fn remove_selection(open: OpenPages, state: MarkerState) {
                      method=remove_selection, \
                      file=bbox_drag_reorder_container/main_for_marker_actions.rs"
                 );
-                show_popup(format!("could not remove: deleting block {block_id} failed"));
+                show_popup(format!(
+                    "could not remove: deleting block {block_id} failed"
+                ));
                 focus::stay();
                 return;
             }
@@ -180,7 +184,7 @@ fn remove_selection(open: OpenPages, state: MarkerState) {
     });
 }
 
-fn text_of(rows: &[BlockRow], block_id: &str) -> Option<String> {
+fn text_of(rows: &[Block], block_id: &str) -> Option<String> {
     rows.iter()
         .find(|b| b.block_id == block_id)
         .map(|b| b.content.clone())

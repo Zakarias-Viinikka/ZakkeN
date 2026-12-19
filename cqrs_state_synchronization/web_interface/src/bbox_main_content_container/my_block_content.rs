@@ -12,7 +12,7 @@
 use super::main_for_group_actions::main_for_toggling_group_hidden;
 use super::marker_state::MarkerState;
 use super::shared_internally::LastEditInfo;
-use crate::bbox_drag_reorder_container::BlockRenderInput;
+use crate::bbox_main_content_container::BlockRenderInput;
 use crate::complex_state::BlockInputEvent;
 use crate::group_structure::{RowKind, kind_of};
 use crate::markdown_conversion::MarkdownConversion;

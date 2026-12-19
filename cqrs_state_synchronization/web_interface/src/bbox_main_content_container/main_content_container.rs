@@ -1,4 +1,4 @@
-use super::drag_reorder_black_box::{
+use super::bbox_drag_reorder::{
     BlockRenderInput, DragReorderBlackBox, MoveEvent, MoveGroupEvent, PageInput,
 };
 use super::main_for_group_actions::{
@@ -12,10 +12,10 @@ use crate::complex_state::special_menu_is_open::{
     plexget_special_menu_is_open, plexget_special_menu_is_open_untracked,
     plexset_special_menu_is_open,
 };
-use crate::complex_state::{BlockInputEvent, BlockRow, close_special_menu, focus};
+use crate::complex_state::{Block, BlockInputEvent, close_special_menu, focus};
+use crate::leptos_components::small_components::popup::show_popup;
 use crate::leptos_components::special_menu::core::SpecialMenu;
 use crate::leptos_components::special_menu::internally_shared::{MarkerMenuHandles, TitleMatch};
-use crate::leptos_components::small_components::popup::show_popup;
 use crate::page_state::OpenPages;
 use leptos::ev::{KeyboardEvent, keydown};
 use leptos::prelude::*;
@@ -27,7 +27,7 @@ use super::shared_internally::LastEditInfo;
 #[component]
 pub fn DragReorderContainer(
     #[prop(into)] pages: Signal<Vec<PageInput>>,
-    #[prop(into)] blocks: Signal<Vec<BlockRow>>,
+    #[prop(into)] blocks: Signal<Vec<Block>>,
     on_move: Callback<MoveEvent>,
     on_move_group: Callback<MoveGroupEvent>,
     on_block_input: Callback<BlockInputEvent>,
@@ -103,7 +103,10 @@ pub fn DragReorderContainer(
             let Some((block_id, position)) = marker_target(&last_edit, &blocks) else {
                 return;
             };
-            marker1.set(Some(TextMarker { block_id: block_id.clone(), position }));
+            marker1.set(Some(TextMarker {
+                block_id: block_id.clone(),
+                position,
+            }));
             close_special_menu();
             focus::at_pos(block_id, position);
         }),
@@ -111,7 +114,10 @@ pub fn DragReorderContainer(
             let Some((block_id, position)) = marker_target(&last_edit, &blocks) else {
                 return;
             };
-            marker2.set(Some(TextMarker { block_id: block_id.clone(), position }));
+            marker2.set(Some(TextMarker {
+                block_id: block_id.clone(),
+                position,
+            }));
             close_special_menu();
             focus::at_pos(block_id, position);
         }),
@@ -196,7 +202,7 @@ pub fn DragReorderContainer(
 /// title (markers skip group_start text).
 fn marker_target(
     last_edit: &RwSignal<LastEditInfo>,
-    blocks: &Signal<Vec<BlockRow>>,
+    blocks: &Signal<Vec<Block>>,
 ) -> Option<(String, usize)> {
     let at = last_edit.get_untracked();
     if at.block_id.is_empty() {

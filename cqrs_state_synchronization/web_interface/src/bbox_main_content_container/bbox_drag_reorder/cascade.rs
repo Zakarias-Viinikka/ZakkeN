@@ -1,4 +1,4 @@
-use super::layout::{Block, GAP, Phase};
+use super::layout::{GAP, LayoutBlock, Phase};
 
 pub const ACCEL: f32 = 1500.0;
 pub const MAX_V: f32 = 600.0;
@@ -16,7 +16,7 @@ pub const DT: f32 = 0.016;
 /// the trigger means the same at any GAP.
 pub const TRIGGER: f32 = 13.0;
 
-pub fn step(blocks: &mut [Block]) -> bool {
+pub fn step(blocks: &mut [LayoutBlock]) -> bool {
     let mut did_work = false;
 
     for b in blocks.iter_mut() {
@@ -59,7 +59,7 @@ pub fn step(blocks: &mut [Block]) -> bool {
     did_work
 }
 
-pub fn release_pass(blocks: &mut [Block]) {
+pub fn release_pass(blocks: &mut [LayoutBlock]) {
     let mut releases: Vec<(usize, f32)> = Vec::new();
     for b in blocks.iter() {
         if b.phase != Phase::Waiting {
@@ -77,7 +77,7 @@ pub fn release_pass(blocks: &mut [Block]) {
     }
 }
 
-fn should_release(b: &Block, snapshot: &[Block]) -> bool {
+fn should_release(b: &LayoutBlock, snapshot: &[LayoutBlock]) -> bool {
     match b.prev {
         None => true,
         Some(pid) => match snapshot.iter().find(|p| p.internal_id == pid) {
@@ -94,7 +94,7 @@ fn should_release(b: &Block, snapshot: &[Block]) -> bool {
     }
 }
 
-fn inherit_vel(b: &Block, snapshot: &[Block]) -> f32 {
+fn inherit_vel(b: &LayoutBlock, snapshot: &[LayoutBlock]) -> f32 {
     let Some(pid) = b.prev else {
         return 0.0;
     };

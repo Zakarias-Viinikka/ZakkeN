@@ -34,10 +34,10 @@ mod helpers {
 
     use std::sync::Arc;
 
-    use my_yrs_lib::{Block, BossOfYrs};
+    use my_yrs_lib::{Block as YrsBlock, BossOfYrs};
 
     use super::*;
-    use crate::complex_state::{BlockRow, batcher_handle};
+    use crate::complex_state::{Block, batcher_handle};
     use crate::db::cached_ids::current_user_id;
     use crate::db::reads_wrapper::pages as reads_pages;
     use crate::db::yrs_errors::yrs_error_at;
@@ -76,26 +76,24 @@ mod helpers {
     }
 
     async fn get_yrs_from_page_id(page_id: &str) -> Result<Arc<BossOfYrs>, CqrsErr> {
-        Ok(
-            reads_pages::get_yrs_unblobbed(
-                page_id.to_string(),
-                current_user_id(),
-                crate::get_time(),
-            )
-            .await?,
+        Ok(reads_pages::get_yrs_unblobbed(
+            page_id.to_string(),
+            current_user_id(),
+            crate::get_time(),
         )
+        .await?)
     }
 
     /// Both slices are already in frac order, so block i on one side must
     /// be block i on the other.
-    pub fn blocks_match(sql: &[BlockRow], yrs: &[Block]) -> bool {
+    pub fn blocks_match(sql: &[Block], yrs: &[YrsBlock]) -> bool {
         if sql.len() != yrs.len() {
             return false;
         }
         sql.iter().zip(yrs).all(|(s, y)| block_is_same(s, y))
     }
 
-    fn block_is_same(s: &BlockRow, y: &Block) -> bool {
+    fn block_is_same(s: &Block, y: &YrsBlock) -> bool {
         s.block_id == y.id_in_yrs && s.content == y.text
     }
 }

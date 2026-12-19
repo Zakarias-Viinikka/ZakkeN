@@ -48,7 +48,7 @@ pub enum Phase {
 }
 
 #[derive(Clone)]
-pub struct Block {
+pub struct LayoutBlock {
     pub internal_id: usize,
     pub block_id: Arc<str>,
     pub content: ArcRwSignal<String>,
@@ -68,7 +68,7 @@ pub struct Block {
     pub group_start: bool,
 }
 
-pub fn commit(blocks: &mut Vec<Block>, orders: &[Vec<usize>], snap_ids: &[usize]) {
+pub fn commit(blocks: &mut Vec<LayoutBlock>, orders: &[Vec<usize>], snap_ids: &[usize]) {
     let old_targets: HashMap<usize, f32> =
         blocks.iter().map(|b| (b.internal_id, b.target_y)).collect();
     let idx_of: HashMap<usize, usize> = blocks
@@ -129,7 +129,7 @@ pub fn commit(blocks: &mut Vec<Block>, orders: &[Vec<usize>], snap_ids: &[usize]
     }
 }
 
-pub fn stage_height(blocks: &[Block]) -> f32 {
+pub fn stage_height(blocks: &[LayoutBlock]) -> f32 {
     let mut h = STAGE_MIN_H;
     for b in blocks {
         if b.hidden {

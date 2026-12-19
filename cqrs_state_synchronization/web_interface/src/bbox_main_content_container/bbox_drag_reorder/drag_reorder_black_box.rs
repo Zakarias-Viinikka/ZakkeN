@@ -19,12 +19,13 @@ use super::rapier_world::RapierWorld;
 use super::sync::sync_from_props;
 use super::types::{BlockRenderInput, MoveEvent, MoveGroupEvent, PageInput};
 use super::write_back::clear_drag_visuals;
-use crate::complex_state::BlockRow;
+use crate::bbox_main_content_container::bbox_drag_reorder;
+use crate::complex_state::Block;
 
 #[component]
 pub fn DragReorderBlackBox(
     #[prop(into)] pages: Signal<Vec<PageInput>>,
-    #[prop(into)] blocks: Signal<Vec<BlockRow>>,
+    #[prop(into)] blocks: Signal<Vec<Block>>,
     on_move: Callback<MoveEvent>,
     on_move_group: Callback<MoveGroupEvent>,
     #[prop(into)] render_block: Callback<BlockRenderInput, AnyView>,
@@ -92,7 +93,7 @@ pub fn DragReorderBlackBox(
                     step(&mut inner.blocks)
                 };
                 if did_work {
-                    super::write_back::write_back(&state_interval);
+                    bbox_drag_reorder::write_back::write_back(&state_interval);
                 }
             },
             Duration::from_millis(16),
