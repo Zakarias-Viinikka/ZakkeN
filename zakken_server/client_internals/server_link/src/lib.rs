@@ -218,6 +218,10 @@ fn forward_spontaneous(
                     drift_version,
                     drift_reason,
                 } => listener.on_drift_changed(drift_version, drift_reason),
+                // Android has no handler for this yet; it is a web-only push.
+                Response::TheWorldWasReset { .. } => {
+                    log::warn!("a TheWorldWasReset push arrived on Android; ignoring it");
+                }
                 Response::Reply { .. } => {
                     log::warn!("a Reply came down the spontaneous channel; dropping it");
                 }

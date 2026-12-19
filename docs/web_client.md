@@ -31,8 +31,13 @@ can run and be tested anywhere.
 
 Routes: / and /Menu (the page list), /MainContent/:page_id (one page),
 /DbGui (the orm, from web_internal_db), /setup (first-run username),
-/reconcile (dev sidebar only), /imp_or_export (placeholder),
-/custom_port_setting_page.
+/reconcile (dev sidebar only), /imp_or_export (placeholder).
+
+The server port is a row in key_value_storage under the key
+server_port, default 3000. server_port.rs caches it in an AtomicU16:
+load_port_from_db runs in init_all, set_port updates the cache then
+writes the row, and get_port returns the cache. The exposed set_port
+window event calls set_port; the e2e tester fires it on /setup.
 
 App in main.rs gates the whole router behind table creation so a direct
 URL load does not race the tables.
@@ -130,7 +135,8 @@ RouterHandle::send returns ServErr, so a caller can match on
 DriftVersionMismatch. The router forwards every spontaneous server push
 into a channel; owner_of_spontaneous_messages_from_server matches on the
 variant - love letters go to the receive task, the drift-changed push
-enters lonewolf.
+enters lonewolf, and TheWorldWasReset runs
+wipe_local_and_pull_from_server then reloads the page.
 
 web_interface/src/owner_of_interacting_with_server/ holds the
 connection lifecycle:

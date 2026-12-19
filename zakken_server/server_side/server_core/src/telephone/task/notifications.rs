@@ -78,6 +78,33 @@ pub fn notify_all(
     let _ = reply.send(NotifyReport { reached, dropped });
 }
 
+pub fn notify_world_reset(
+    sockets: &mut HashMap<u64, SocketEntry>,
+    log_tx: &UnboundedSender<ServerLogEntry>,
+    dont_notify_socket_with_id: Option<u64>,
+    reply: oneshot::Sender<usize>,
+) {
+    let mut reached = 0usize;
+    let mut to_remove = Vec::new();
+    for (socket_id, entry) in sockets.iter() {
+        if entry.user_name.is_none() {
+            continue;
+        }
+        if Some(*socket_id) == dont_notify_socket_with_id {
+            continue;
+        }
+        match entry
+            .sender
+            .send(TelephoneCommand::TellTheClientTheWorldWasResetThenClose)
+        {
+            Ok(()) => reached += 1,
+            Err(_) => to_remove.push(*socket_id),
+        }
+    }
+    drop_dead_sockets(sockets, to_remove, log_tx);
+    let _ = reply.send(reached);
+}
+
 pub fn notify_drift(
     sockets: &mut HashMap<u64, SocketEntry>,
     log_tx: &UnboundedSender<ServerLogEntry>,

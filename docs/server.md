@@ -43,7 +43,7 @@ one.
 
 Operations live beside schema, one file per concern: user_registration.rs,
 operations_love_letters.rs, operations_pages.rs, operations_logs.rs,
-operations_key_value.rs, apply_letter.rs.
+operations_key_value.rs, apply_letter.rs, operations_reset_world.rs.
 
 apply_letter.rs is the server's equivalent of cqrs's executor. It is
 small because the server's job is small: it receives a snapshot, not a
@@ -60,21 +60,25 @@ The server's own Message, Response, Request and payload structs. Not
 z_db's - that one belongs to the browser. lib.rs is pure re-exports.
 
 Requests: Register, Login, SendLoveLetter, GetAllYrsPages, Ack,
-GetMyUnsentLetters, WipeDataset, GetCurrentDrift, Export, ImportPages,
-ListExportZips, and the four reconcile reads GetPageFingerprints,
-GetPagesByIds, GetReconcileVersion and ReconcileLetters.
+GetMyUnsentLetters, WipeDataset, ResetWorld, GetCurrentDrift, Export,
+ImportPages, ListExportZips, and the four reconcile reads
+GetPageFingerprints, GetPagesByIds, GetReconcileVersion and
+ReconcileLetters.
 
 Responses: a Reply carrying message_id, request and payload; a
 LoveLetterFromServer carrying one letter plus the drift version the
-server is on; and TheDriftVersionChanged carrying the new version and
-reason, sent just before the server closes that socket.
+server is on; TheDriftVersionChanged carrying the new version and
+reason; and TheWorldWasReset carrying the same two fields. The last two
+are sent just before the server closes that socket; TheWorldWasReset is
+the one a ResetWorld causes.
 
 Message carries an optional drift_version alongside the id, request and
 payload. The executor checks it on every request except Register, Login,
 GetCurrentDrift, the four reconcile requests, ImportPages,
-ListExportZips, WipeDataset and the socket's own internal pulls. Wipe is
-exempt because the client that wants to adopt itself onto the server is
-stale by definition, and the wipe mints a new version itself. None means
+ListExportZips, WipeDataset, ResetWorld and the socket's own internal
+pulls. Wipe and ResetWorld are exempt because the client that wants to
+adopt itself onto the server is stale by definition, and both mint a new
+version themselves. None means
 the client has not learned the version yet and is only legal on those
 exempt requests.
 
@@ -99,10 +103,13 @@ nothing uses Important and every request goes in as Normal.
 
 A module inside server_core, not a crate. Owns the socket id to
 { notify sender, user name } map. The channel carries a TelephoneCommand
-enum: GoPullYourUnsentLetters, and TellTheClientTheDriftVersionChangedThenClose
+enum: GoPullYourUnsentLetters, TellTheClientTheDriftVersionChangedThenClose
 (your drift version is stale; ask the executor for the current one, tell
-the client, close). notify_drift sends the second to every logged-in
-socket except the caller's own; wipe calls it after bumping. The letters
+the client, close) and TellTheClientTheWorldWasResetThenClose (the same,
+but the client is told TheWorldWasReset). notify_drift sends the
+drift-changed one to every logged-in socket except the caller's own; wipe
+calls it after bumping. notify_world_reset sends the reset one to every
+logged-in socket including the caller's, and ResetWorld calls it. The letters
 stay in the db. The telephone has no db knowledge, so it can never take
 the db lock, which fixes the lock order at db-then-telephone. Every
 method talks to one task that owns the map.
@@ -203,6 +210,27 @@ checks both target versions, loops apply_one_letter, bumps
 reconcile_version, commits, then notifies every connected socket except
 the sender's once. apply_one_letter does not open its own transaction;
 the caller owns it.
+
+## ResetWorld
+
+Request::ResetWorld (no payload) is the dev tool that puts the whole
+world back to a known state. allowed_requests/reset_world.rs wipes every
+table, mints a new drift version with reason "the world was reset" and
+drift_solution WipeSelfAndAdoptServer, inserts the three seed pages
+server-side (operations_reset_world::seed_three_pages, the titles and
+bodies hard-copied from the web client's dev_actions::insert_three_pages),
+then calls telephone.notify_world_reset(None). Every connected socket,
+the caller's included, gets TellTheClientTheWorldWasResetThenClose: each
+asks the executor for the current drift version, sends the client
+Response::TheWorldWasReset, and closes. The caller gets its LoginReply
+before the push, because the socket's own notify lands after the reply
+is sent.
+
+Web handles the push by running wipe_local_and_pull_from_server and
+reloading, so it re-registers (the reset deleted registered_users) and
+bootstrap pulls the seeded pages. Android drops the push with a log
+warning and learns about the reset at next login, same as any server
+wipe.
 
 ## Export
 

@@ -8,6 +8,7 @@ pub mod method_read_client_state;
 pub mod method_read_conn_state;
 pub mod method_read_titles;
 pub mod method_reset_everything;
+pub mod method_reset_world;
 pub mod method_reset_to_version_0;
 pub mod method_set_popup_clickable;
 pub mod method_set_port;

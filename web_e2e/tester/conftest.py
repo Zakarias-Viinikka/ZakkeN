@@ -54,19 +54,18 @@ def _no_js_errors_per_test(request):
 
 @pytest.fixture(scope="session")
 def web_app(page, web_app_url):
-    """The page, ready to run tests against. Lands on /custom_port_setting_page,
-    sets the server port, then navigates to / so SetupGuard can do its thing."""
+    """The page, ready to run tests against. Loads the base URL, which the app
+    redirects to /setup, then sets the server port. Registering is left to
+    test_000."""
     from playwright.sync_api import expect
     from support.seconds import seconds
 
     from support.timeouts import ms
     page.set_default_timeout(ms())
     page.goto(web_app_url)
-    from support.timeouts import ms
-    expect(page.locator("text=custom port setting page")).to_be_visible(timeout=ms())
+    from support.setup_page import set_test_port
     port = int(os.environ["SERVER_PORT"])
-    page.evaluate(f"window.dispatchEvent(new CustomEvent('set_port', {{ detail: {port} }}))")
-    page.evaluate("window.dispatchEvent(new CustomEvent('navigate', { detail: '/' }))")
+    set_test_port(page, port)
     page.evaluate(
         f"window.dispatchEvent(new CustomEvent('show_popup', {{ detail: 'connecting to port {port} and registering' }}))"
     )

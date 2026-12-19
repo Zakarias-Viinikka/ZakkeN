@@ -12,6 +12,10 @@ def reset_everything(page: Page) -> None:
     page.evaluate("window.dispatchEvent(new CustomEvent('reset_everything'))")
 
 
+def reset_world(page: Page) -> None:
+    page.evaluate("window.dispatchEvent(new CustomEvent('reset_world'))")
+
+
 def insert_three_pages(page: Page) -> None:
     page.evaluate("window.dispatchEvent(new CustomEvent('insert_three_pages'))")
 

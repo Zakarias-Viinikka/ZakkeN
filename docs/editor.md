@@ -328,8 +328,16 @@ keyword picker, and NewPage, still a todo), internally_shared.rs
 (LinkToExistingPageComp, which searches titles through
 db::reads_wrapper::search::search_page_titles, fts5).
 
-Ctrl+E toggles it. Closing with Ctrl+E puts the caret back with
-focus::at_pos(last_edit...). Picking a page closes the menu and calls
+Ctrl+E toggles it. Whether it is open is a global plex flag,
+`complex_state/special_menu_is_open.rs` (`plexget_special_menu_is_open`,
+`plexset_special_menu_is_open`, `close_special_menu`). The container's Ctrl+E
+listener reads it, opens or closes it, and closes it whenever a menu action
+runs (marker place/clear/copy/cut/delete/group, link, delete group, new
+page), and on container disposal. The components under
+`leptos_components/special_menu/` do not touch the flag themselves; after
+2026-12-19 an action in the keyword list may render its own buttons but the
+closing is still done by the callbacks the container passes in. Closing with
+Ctrl+E puts the caret back with focus::at_pos(last_edit...). Picking a page closes the menu and calls
 main_for_inserting_link_to_existing_page_at_position(open,
 last_edit.block_id, last_edit.position_last_selected, picked.page_id).
 That shows a popup if the block id is empty (click into a block first)
@@ -374,15 +382,18 @@ identical push — the overlay is derived from the whole block list, which
 changes on every keystroke, so without that guard every block would get an
 empty push per character typed anywhere on the page.
 
-The menu is two pieces. `MarkerWidget` is the `KEYWORD_PICKER` entry for
+The menu is one piece. `MarkerWidget` is the `KEYWORD_PICKER` entry for
 "marker", rendered as a widget inside the keyword list instead of a button:
 row one is Marker 1 / Marker 2 always, row two is Clear once any marker
-exists plus the way into `MarkerMenu` once both do. Picking a marker copies
-`last_edit` into the signal, closes the menu and calls `focus::at_pos`, so
-the user can move to the other end and place the second one. `MarkerMenu` is
-the page behind "Marker Menu": Copy / Cut / Delete, disabled while there is
-no selection — two markers at the same place is not a selection, and neither
-is an empty span.
+exists, and once both exist a third row is Copy / Cut / Delete / Group,
+disabled while there is no selection — two markers at the same place is not
+a selection, and neither is an empty span. There is no second page to open
+(until 2026-12-19 there was a "Marker Menu" button leading to a separate
+page; it was removed). Picking a marker copies `last_edit` into the signal,
+closes the menu and calls `focus::at_pos`, so the user can move to the other
+end and place the second one. Every button closes the menu through
+`complex_state/special_menu_is_open.rs`'s `close_special_menu()`, which
+`drag_reorder_container.rs` hands down through the marker callbacks.
 
 The three actions live in
 `bbox_drag_reorder_container/main_for_marker_actions.rs` and edit text the

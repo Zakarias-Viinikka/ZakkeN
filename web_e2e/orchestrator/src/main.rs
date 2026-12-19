@@ -31,7 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|e| format!("could not bind static listener: {e}"))?;
     let static_handle = tokio::spawn(main_for_serving_the_web_app_build(static_listener));
 
-    let web_app_url = format!("http://127.0.0.1:{static_port}/custom_port_setting_page");
+    let web_app_url = format!("http://127.0.0.1:{static_port}/");
     println!("[orchestrator] web app at {web_app_url}");
 
     let extra_args: Vec<String> = std::env::args().skip(1).collect();

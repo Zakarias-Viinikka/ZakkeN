@@ -5,5 +5,6 @@ pub mod operations_key_value;
 pub mod operations_logs;
 pub mod operations_love_letters;
 pub mod operations_pages;
+pub mod operations_reset_world;
 pub mod schema;
 pub mod user_registration;

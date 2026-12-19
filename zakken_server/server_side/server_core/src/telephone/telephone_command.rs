@@ -8,4 +8,7 @@ pub enum TelephoneCommand {
     /// The drift version just changed and this socket is stale. Ask
     /// the executor for the current one, tell the client, then close.
     TellTheClientTheDriftVersionChangedThenClose,
+    /// The whole dataset was reset. Ask the executor for the current
+    /// drift version, tell the client the world was reset, then close.
+    TellTheClientTheWorldWasResetThenClose,
 }

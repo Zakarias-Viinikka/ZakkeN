@@ -11,6 +11,7 @@ pub mod import_pages;
 pub mod login;
 pub mod reconcile_letters;
 pub mod register;
+pub mod reset_world;
 pub mod send_love_letter;
 pub mod wipe_dataset;
 

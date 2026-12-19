@@ -4,12 +4,13 @@ Written 2026-11-30. A map, not a spec. Each test says what it asserts;
 each is a link target so `docs/` and `STORED_AI_CONTEXT.md` can point
 at one name instead of describing a test again.
 
-Status = last run 2026-12-06. Every test in the file passes except
-`test_010`, which is the finding described below. `test_013` (markers)
+Status = last run 2026-12-06, except `test_010`, which was re-run
+2026-12-19 and passes: the fast-typing bug is fixed. `test_013` (markers)
 was added and passes.
 
 `test_010_typing_matrix.py::test_fast_typing_and_enter_keeps_every_block_exactly_the_word`
-is new and **fails**. Typing `hello` then Enter ten times with no pauses
+was added as a failing test and now **passes**: the fast-typing bug is fixed,
+so it is a regression test. Before the fix, typing `hello` then Enter ten times with no pauses
 leaves `['Grocery list', 'Milkhello', ..., 'helloh', 'elloh', 'elloh', ...]`
 instead of ten `hello` blocks. It is the fast-typing corruption, written up
 in `docs/typing_corruption.md` at the repo root; a pass after the fix makes
@@ -49,7 +50,7 @@ further (no path-dep walk at all) and is now identical.
 
 ## Fast typing (2026-12-01)
 
-- `test_010_typing_matrix.py::test_fast_typing_and_enter_keeps_every_block_exactly_the_word` — types `hello` then Enter ten times into "Grocery list" with no pauses, then asserts ten blocks reading exactly `hello` and the seed blocks untouched. `FAILS`. The first `hello` appends into "Milk" (Enter did not split) and the rest come out as fragments. This is the fast-typing class; see `docs/typing_corruption.md`. It uses `two_browser_stage` because the stage fixture is what closes the shared `page`, but only types into Brave.
+- `test_010_typing_matrix.py::test_fast_typing_and_enter_keeps_every_block_exactly_the_word` — types `hello` then Enter ten times into "Grocery list" with no pauses, then asserts ten blocks reading exactly `hello` and the seed blocks untouched. `pass` (fixed; it is a regression test now). Before the fix the first `hello` appended into "Milk" (Enter did not split) and the rest came out as fragments. This is the fast-typing class; see `docs/typing_corruption.md`. It uses `two_browser_stage` because the stage fixture is what closes the shared `page`, but only types into Brave.
 
 ## Single-client harness
 
@@ -81,17 +82,25 @@ All in `test_009_block_editing.py`. These exercise the markdown editor and the d
 
 ## Markers
 
-Both in `test_013_markers.py`, both on the Grocery list seed page, marker 1
+Three in `test_013_markers.py`, all on the Grocery list seed page, marker 1
 at position 2 of "Milk" and marker 2 at position 2 of "Eggs", so the span is
-"lk" then "Eg" across two adjacent blocks.
+"lk" then "Eg" across two adjacent blocks. The actions are clicked straight
+from the special menu's marker widget (`support/markers.py::click_marker_action`
+opens Ctrl+E and clicks Copy/Delete by name); since 2026-12-19 there is no
+separate "Marker Menu" page — the widget shows the selection buttons itself
+once both markers exist. On 2026-12-19 the three tests were failing because
+the helper still clicked the removed "Marker Menu" button; they pass again.
 
 - `test_copy_puts_the_selected_span_on_the_clipboard` — both badges drawn,
   both blocks carry a highlight and "Bread" does not, Copy from the marker
-  menu, success popup, clipboard reads back exactly `"lk\nEg"`, page
+  widget, success popup, clipboard reads back exactly `"lk\nEg"`, page
   unchanged. `pass`.
 - `test_delete_removes_the_selected_span_across_two_blocks` — same setup,
   Delete leaves "Mi" and "gs", both badges gone, block count still 6.
   `pass`.
+- `test_copy_keeps_a_link_inside_the_span_as_raw_syntax` — inserts a link to
+  "Ideas" at the end of "Milk", places the two markers, Copy; clipboard reads
+  `"lk[[PageNav|...]]\nEg"`, raw syntax not the shown title. `pass`.
 
 Cut has no test; it is Copy followed by Delete.
 

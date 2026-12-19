@@ -98,7 +98,12 @@ impl SocketState {
                             }
                         }
                         TelephoneCommand::TellTheClientTheDriftVersionChangedThenClose => {
-                            self.tell_the_client_the_drift_version_changed_then_close(queue)
+                            self.tell_the_client_the_drift_version_changed_then_close(queue, false)
+                                .await;
+                            break;
+                        }
+                        TelephoneCommand::TellTheClientTheWorldWasResetThenClose => {
+                            self.tell_the_client_the_drift_version_changed_then_close(queue, true)
                                 .await;
                             break;
                         }
@@ -235,11 +240,15 @@ impl SocketState {
         true
     }
 
-    /// The telephone told this socket its drift version is stale. Ask
-    /// the executor what the current one is, send the client a message
-    /// saying so, and return. The caller breaks the loop, which closes
-    /// the websocket.
-    async fn tell_the_client_the_drift_version_changed_then_close(&mut self, queue: &QueueManager) {
+    /// The telephone told this socket its drift version is stale, or that
+    /// the whole world was reset (`the_world_was_reset`). Ask the executor
+    /// what the current version is, send the client the matching message,
+    /// and return. The caller breaks the loop, which closes the websocket.
+    async fn tell_the_client_the_drift_version_changed_then_close(
+        &mut self,
+        queue: &QueueManager,
+        the_world_was_reset: bool,
+    ) {
         let Some(bytes) = self
             .make_request_from_the_socket_directly_and_await_reply(
                 Request::GetCurrentDrift,
@@ -287,9 +296,16 @@ impl SocketState {
             }
         };
 
-        let response = Response::TheDriftVersionChanged {
-            drift_version: reply.drift_version,
-            drift_reason: reply.drift_reason,
+        let response = if the_world_was_reset {
+            Response::TheWorldWasReset {
+                drift_version: reply.drift_version,
+                drift_reason: reply.drift_reason,
+            }
+        } else {
+            Response::TheDriftVersionChanged {
+                drift_version: reply.drift_version,
+                drift_reason: reply.drift_reason,
+            }
         };
         let _ = self
             .send_response_to_client(response, "drift-changed")

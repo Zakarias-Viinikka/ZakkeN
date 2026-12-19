@@ -453,3 +453,37 @@ fill in. Not compiled or tested.
 Export runs on the server because the web client has no OS file access
 and a full dataset plus zip can exceed wasm heap; the client asks, the
 server builds, and (when done) the client downloads the result.
+
+## ResetWorld request - 2026-12-19
+
+New `Request::ResetWorld` (no payload), exempt from the drift check like
+`WipeDataset`, added for the web dev panel and web tester. Dispatched in
+`allowed_requests/core.rs` to `allowed_requests/reset_world.rs::reset_world`,
+which locks the db, calls `operations_dataset::wipe_dataset_tables`,
+mints a new drift version with reason "the world was reset" and
+`Some(DriftSolution::WipeSelfAndAdoptServer)`, seeds three pages through
+`operations_reset_world::seed_three_pages`, then calls
+`telephone.notify_world_reset(None)` and replies `LoginReply`.
+
+`operations_reset_world.rs` holds `SEED_PAGES`, the titles and bodies
+hard-copied from the web client's `dev_actions::insert_three_pages`
+("Grocery list", "Work notes", "Ideas"). It is not a logical derivation:
+the e2e tests expect exactly these. Each page is built as a fresh yrs doc
+whose first block is the title and each body line is one more block, then
+inserted with `operations_pages::insert_page` as enabled.
+
+New variants: `TelephoneCommand::TellTheClientTheWorldWasResetThenClose`,
+`telephone::Command::NotifyWorldReset { dont_notify_socket_with_id, reply }`,
+`Telephone::notify_world_reset`, `notifications::notify_world_reset`
+(sends to every logged-in socket, caller's included, unlike `notify_drift`
+which skips the caller), and `Response::TheWorldWasReset { drift_version,
+drift_reason }`. The socket handles the new command in the same helper as
+the drift-changed one (`tell_the_client_the_drift_version_changed_then_close`,
+now taking a `the_world_was_reset: bool`), so it asks the executor for
+`GetCurrentDrift`, sends the matching response, and closes. The router
+forwards `TheWorldWasReset` on the spontaneous channel; web answers it in
+`owner_of_spontaneous_messages_from_server` by running
+`db::dev_actions::wipe_local_and_pull_from_server()` and reloading, and
+Android's `server_link` forwarder logs a warning and drops it.
+
+Not compiled yet as of 2026-12-19.

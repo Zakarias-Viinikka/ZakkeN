@@ -6,7 +6,7 @@ Written 2026-11-01. Fresh AI: this file gives you the e2e picture. The human wil
 
 Three-layer harness for testing `cqrs_state_synchronization/web_interface` against `zakken_server`, plus the test material that verifies the harness is worth something.
 
-- **Orchestrator** (Rust, `orchestrator/`). Builds the server, builds the web app with trunk, picks free ports, wipes the temp db, spawns the server, serves `web_interface/dist` over HTTP, opens the browser at `/custom_port_setting_page`, runs pytest (passing `WEB_APP_URL` and `SERVER_PORT` as env vars), kills the server, exits with pytest's exit code. Never asserts domain facts.
+- **Orchestrator** (Rust, `orchestrator/`). Builds the server, builds the web app with trunk, picks free ports, wipes the temp db, spawns the server, serves `web_interface/dist` over HTTP, runs pytest (passing `WEB_APP_URL`, the plain base URL, and `SERVER_PORT` as env vars), kills the server, exits with pytest's exit code. Never asserts domain facts.
 - **Tester** (`tester/`, Python + pytest + Playwright). Drives the browser. Owns all assertions.
 - **Web app + server** — the real ones, not mocks. The server reads `zzpath` / `zzport` from args; the web app learns the port from an exposed method (below).
 
@@ -16,9 +16,9 @@ Three-layer harness for testing `cqrs_state_synchronization/web_interface` again
 
 The orchestrator picks a free port so `c r` can run twice without "port in use". The port is not in the URL.
 
-The app boots at `/custom_port_setting_page` — a marker route that doesn't auto-redirect. Py fires the exposed `set_port` event with the port number. That writes sessionStorage and flips the connect gate to `AllowedToConnect`. Py then fires the exposed `navigate` event to `/` (SPA route change, no reload). `SetupGuard` redirects to `/setup`. Registration runs. Once `USER_ID` exists, the connect effect fires.
+The app boots at the plain base URL. With no `USER_ID`, `SetupGuard` redirects to `/setup`. The port is a row in the app's `key_value_storage` table (key `server_port`, default 3000), loaded by `init_all` into an in-memory cache. Py waits until the setup page has rendered (`username_input` visible), fires the exposed `set_port` event with the real port, then registers. That step is `support/setup_page.py::set_test_port`, the one place the tester sets the port: the `web_app` fixture and `bring_up_registered` both call it, and no test fires `set_port` itself. Nothing connects to the server until `USER_ID` exists, so the port only has to be set before registering.
 
-The connect effect in `main.rs` waits for four things: `INIT_DONE`, `SESSION_ID`, `USER_ID`, and the gate being `AllowedToConnect`. All are read with `.get()`. An untracked read means the effect fires once and never re-runs — that was a real bug: on a fresh run `USER_ID` becomes `Some` *after* navigation, so the effect never re-fired, and the socket only started on the next full page load.
+Two traps. Never fire `set_port` before the setup page is rendered: `init_all` loads the stored port (or the 3000 default) and can overwrite the tester's value if the event arrives first. And the port row can be lost: `reset_everything` re-saves the current port, so it survives, but `reset_to_version_0` drops every table, so after its reload the port is back at 3000 until `set_test_port` runs again on `/setup` (`bring_up_registered` does that). `read_client_state`'s `port` field is now always the port number as a string, never empty.
 
 Why not the URL: the router drops `?server_port=N` on the first in-app navigation. Anything reading the port later sees only the default (3000). That also "worked" in tests only because every test reloaded with the query string intact — masking both the port bug and the connect-on-fresh-run bug above.
 
@@ -28,11 +28,10 @@ In `zakken_server`: `personal_db_wrapper.rs` reads `zzpath <path>`; `server_core
 
 In `web_interface`:
 
-- `owner_of_interacting_with_server/server_port.rs` — `get_port() -> Option<u16>`, `set_port(n)` writing sessionStorage and flipping the gate.
-- `owner_of_interacting_with_server/connecting_gate.rs` — `Blocked` / `AllowedToConnect`, starts blocked (or allowed if sessionStorage already had a port, so reloads don't reset).
-- `owner_of_interacting_with_server/core.rs` — `connect_to_socket()` guards on the four conditions and `LINK_STARTED`; callable from the connect effect and from the exposed method.
-- `leptos_components/custom_port_setting_page.rs` — the marker route.
-- `leptos_components/setup_guard.rs` — redirect-to-setup component, with `PATHS_THAT_SKIP_SETUP`.
+- `owner_of_interacting_with_server/server_port.rs` — `get_port() -> u16` reads an in-memory `AtomicU16`. `load_port_from_db()` fills it from the `server_port` row in `key_value_storage` during `init_all` (a missing row is created with 3000). Async `set_port(n)` updates the cache first, then saves the row.
+- `owner_of_interacting_with_server/core.rs` — `connect_to_socket()` returns early without a `USER_ID`; callable from the connect effect and from the exposed method.
+- `leptos_components/setup_guard.rs` — redirect-to-setup component: no `USER_ID` and not on `/setup` goes to `/setup`.
+- The old connecting gate, the `/custom_port_setting_page` route and `PATHS_THAT_SKIP_SETUP` are gone.
 - `expose_methods_for_testing/` — four `method_*!()` macros: `show_popup`, `set_port`, `connect_to_socket`, `navigate`. Invoked once from `App`'s component body.
 - `setup_page.rs` — `username_input` and `finish_setup_button` testids.
 
@@ -55,7 +54,7 @@ Fixtures in `conftest.py`:
 
 - `browser` — Chromium, headless if `HEADLESS=1`.
 - `page` — session-scoped, one window for the run. Attaches `load` / `framenavigated` / `console` / `pageerror` listeners and accumulates `js_errors`.
-- `web_app` — session-scoped. `goto(/custom_port_setting_page)`, fire `set_port`, fire `navigate` to `/`, fire a popup. Returns the page.
+- `web_app` — session-scoped. `goto` the base URL (the app redirects to `/setup`), `set_test_port`, fire a popup. Returns the page. Registering is left to `test_000`.
 - `web_app_url` — from `WEB_APP_URL` env var.
 - `pause` — no-op when `HEADLESS=1`.
 - `_no_js_errors_per_test` — autouse. Fails the current test if new JS errors appeared during it. Without this, pytest hides stdout of passing tests, so a panic during a passing test is invisible until a later test fails on the accumulated list.
@@ -64,7 +63,7 @@ Fixtures in `conftest.py`:
 
 `support/seconds.py` — `seconds(n)` converts to Playwright's millisecond timeouts.
 
-`support/setup_page.py` — `on_setup_page`, `setup_page_register(page, name)`.
+`support/setup_page.py` — `on_setup_page`, `set_test_port(page, port=None)` (the one place the test port is set), `setup_page_register(page, name)`.
 
 `support/popup.py` — `popup(page, message)`.
 
@@ -123,9 +122,10 @@ can inspect after the test.
 ### New helpers
 
 `support/setup_page.py` — `bring_up_registered(page, port, name_prefix)`.
-Handles three entry states: `/custom_port_setting_page` (fresh), `/setup`
-(after reset_everything), `/Menu` (already registered). Waits for any
-in-flight reload before deciding which state it is.
+Handles two entry states: `/setup` (fresh context, or after reset_everything
+or reset_to_version_0), where it calls `set_test_port` and then registers,
+and `/Menu` (already registered). Waits for any in-flight reload before
+deciding which state it is.
 
 `support/client_db.py` — `read_titles(page)` (fires `read_titles` window
 event, polls `window.__read_titles__`), `read_client_state(page)` (fires
@@ -462,8 +462,8 @@ targets exists.
 
 The write-up, including the Android equivalent and the decided direction (a
 per-page input queue that every intent goes through), is
-`docs/typing_corruption.md` at the repo root. The fix is not built; do not
-treat the current behaviour as correct.
+`docs/typing_corruption.md` at the repo root. Fixed since: see the
+2026-12-19 update at the end of this file.
 
 Two harness notes. The test uses `two_browser_stage` because the stage
 fixture is what closes the shared `page`, and it only types into Brave.
@@ -589,3 +589,40 @@ one-shot `.count()`. Both retry on the real condition.
 `setup_page.py` still waits on `document.fonts.ready` before clicking the
 setup button. That comment blames the font swap; the font wait was never
 the cause of the headless flake, but it is harmless and was left alone.
+
+## Update - 2026-12-19 (server port is a db row)
+
+The app no longer has the custom port page, the connecting gate or
+`PATHS_THAT_SKIP_SETUP`. The server port is the `server_port` row in
+`key_value_storage` (default 3000), cached in memory by `init_all`.
+
+Tester side: `support/setup_page.py::set_test_port` is the one place the test
+port is set. It waits for `username_input` to be visible (so `init_all` has
+finished and cannot overwrite the port), then fires `set_port` with
+`SERVER_PORT`. The `web_app` fixture and `bring_up_registered` call it. Tests
+never fire `set_port` themselves.
+
+`WEB_APP_URL` is the plain base URL. A fresh context loads it, the app
+redirects to `/setup`, the tester sets the port and registers.
+`reset_everything` keeps the port row. `reset_to_version_0` drops it, so
+test_008 sets the port again through `bring_up_registered` on `/setup`.
+
+### Reset world
+
+`support/test_events.py::reset_world(page)` fires the `reset_world`
+window event, which sends `Request::ResetWorld` to the server. The server
+wipes its dataset, seeds the three pages itself and pushes
+`TheWorldWasReset` to every connected client. The web client answers that
+push by wiping its local pages, blocks, letters and drift version, then
+reloading. It keeps its `user_id` and `server_user_name`, so on the
+reload its saved name is unknown to the wiped server, and login falls
+through to registering the same name again and pulling the three seeded
+pages. The page does not land on /setup; the tester just waits until
+`read_titles` shows the seed titles (the reload is asynchronous). What
+the server does is in `docs/server.md`, the ResetWorld section.
+
+### Fast-typing fix landed (noted 2026-12-19)
+
+The fast-typing corruption from the 2026-12-01 update is fixed in the app.
+`test_010_typing_matrix.py` passes and is now a regression test. The
+2026-12-01 text above describes the bug as it was before the fix.

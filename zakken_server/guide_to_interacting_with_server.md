@@ -14,13 +14,13 @@ It's also the client's responsibility to keep track of duplicate love letters it
 
 ## How to talk to the server — the client's own internals
 
-The client builds a request out of four things. The message id, which is the client's responsibility — a counter that starts at 1 and increases by one for each request. The request variant, which comes from `zakken_server/shared/server_protocol/src/request.rs`. The drift version the client thinks the server is on, which the server compares against its current one on every request except Register, Login, GetCurrentDrift and its own internal pulls. And the payload, which also lives in `request.rs` and is serialized via `.to_payload()`, which comes from `protocol::serialization` in z_db.
+The client builds a request out of four things. The message id, which is the client's responsibility — a counter that starts at 1 and increases by one for each request. The request variant, which comes from `zakken_server/shared/server_protocol/src/request.rs`. The drift version the client thinks the server is on, which the server compares against its current one on every request except Register, Login, GetCurrentDrift, the four reconcile requests, ImportPages, ListExportZips, WipeDataset, ResetWorld and its own internal pulls. And the payload, which also lives in `request.rs` and is serialized via `.to_payload()`, which comes from `protocol::serialization` in z_db.
 
 What replies deserialize into can be found at `zakken_server/shared/server_protocol/src/responses.rs`.
 
 The client doesn't touch the socket itself. It calls `send_request(request, payload)` on the `RouterHandle` from `shared_internals` and awaits the payload that comes back. `Router::new(url, tx_forward_spontaneous_server_message, on_conn_status)` creates the socket connection and returns that handle. The caller passes a channel sender that every spontaneous server push goes into; an owner on the other side of that channel decides what each push means.
 
-Spontaneous messages from the server are a separate thing on the wire — `Response::LoveLetterFromServer`, which carries one letter, the drift version the server is on, and no message id, and `Response::TheDriftVersionChanged`, which carries the new drift version + reason (sent just before the server closes this socket because its dataset was replaced). The router doesn't know what to do with them, so it forwards every spontaneous response into a channel the app supplies when it builds the router. The app matches on the variant there.
+Spontaneous messages from the server are a separate thing on the wire — `Response::LoveLetterFromServer`, which carries one letter, the drift version the server is on, and no message id; `Response::TheDriftVersionChanged`, which carries the new drift version + reason; and `Response::TheWorldWasReset`, which carries the same two fields. The last two are sent just before the server closes this socket because its dataset was replaced; `TheWorldWasReset` is the one a `ResetWorld` causes, and web answers it by wiping its local data and reloading. The router doesn't know what to do with them, so it forwards every spontaneous response into a channel the app supplies when it builds the router. The app matches on the variant there.
 
 ## Reconcile — the client's other three asks
 
@@ -58,6 +58,35 @@ lands first bumps it; the second is refused with
 `DriftVersionMismatch`, its client reloads and starts over. It does
 not bump `drift_version` — other connected clients are not informed or
 disconnected. Each lonewolf client reconciles on its own.
+
+## ResetWorld — wipe everything and reseed
+
+`ResetWorld` takes no payload and is exempt from the drift check like
+`WipeDataset`, because the client asking is stale by definition.
+
+`allowed_requests/reset_world.rs::reset_world` locks the db and does
+three things: wipes every table (`operations_dataset::wipe_dataset_tables`),
+mints a new drift version with reason "the world was reset" and
+`drift_solution = WipeSelfAndAdoptServer`, and inserts the three seed
+pages server-side (`operations_reset_world::seed_three_pages`, hard-copied
+titles and bodies from the web client's `dev_actions::insert_three_pages`).
+It replies with a `LoginReply` carrying the new version, reason and
+solution.
+
+After replying it calls `telephone.notify_world_reset(None)`. Every
+logged-in socket, the caller's included, receives
+`TellTheClientTheWorldWasResetThenClose`: the socket asks the executor for
+the current drift version, sends the client
+`Response::TheWorldWasReset { drift_version, drift_reason }`, and closes.
+The caller gets its reply first because the socket's own notify lands
+after the reply is sent.
+
+On web the spontaneous owner catches `TheWorldWasReset`, runs
+`db::dev_actions::wipe_local_and_pull_from_server()` and reloads; the
+reloaded client re-registers (the reset deleted `registered_users`) and
+bootstrap pulls the seeded pages. Android ignores the push (a warning is
+logged in `server_link`'s spontaneous forwarder) and learns about the
+reset at next login through the drift mismatch, same as any server wipe.
 
 ## Export — the server builds, the client downloads
 

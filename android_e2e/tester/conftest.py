@@ -66,14 +66,12 @@ def web_app_url():
 
 @pytest.fixture(scope="session")
 def web_app(page, web_app_url):
-    from playwright.sync_api import expect
     from support.timeouts import ms
     page.set_default_timeout(ms())
     page.goto(web_app_url)
-    expect(page.locator("text=custom port setting page")).to_be_visible(timeout=ms())
+    from support.setup_page import set_test_port
     port = int(os.environ["SERVER_PORT"])
-    page.evaluate(f"window.dispatchEvent(new CustomEvent('set_port', {{ detail: {port} }}))")
-    page.evaluate("window.dispatchEvent(new CustomEvent('navigate', { detail: '/' }))")
+    set_test_port(page, port)
     return page
 
 

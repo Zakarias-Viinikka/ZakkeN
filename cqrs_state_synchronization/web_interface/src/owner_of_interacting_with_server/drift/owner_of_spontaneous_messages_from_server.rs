@@ -33,6 +33,25 @@ pub fn spawn_owner_of_spontaneous_messages_from_server(
                     };
                     enter_lonewolf(reason);
                 }
+                Response::TheWorldWasReset {
+                    drift_version: _,
+                    drift_reason: _,
+                } => {
+                    // The server wiped the dataset and seeded it. Wipe this
+                    // client the same way the dev panel's "wipe self and adopt
+                    // server" button does, then reload so login registers a
+                    // fresh user and bootstrap pulls the seeded pages.
+                    match crate::db::dev_actions::wipe_local_and_pull_from_server().await {
+                        Ok(()) => {
+                            crate::leptos_components::dev_panel::sidebar_buttons::reload_the_page();
+                        }
+                        Err(e) => {
+                            crate::leptos_components::small_components::popup::show_popup(format!(
+                                "world was reset, but wiping this client failed: {e:?}"
+                            ));
+                        }
+                    }
+                }
                 Response::Reply { .. } => {
                     // Replies never come down this channel.
                 }

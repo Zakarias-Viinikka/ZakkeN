@@ -14,6 +14,11 @@ pub enum Request {
     GetMyUnsentLetters,
     /// client -> server: delete every page and every stored love letter.
     WipeDataset,
+    /// client -> server: wipe every table, mint a new drift version, seed
+    /// the three dev pages, and tell every connected client the world was
+    /// reset so it can wipe itself and adopt the server. Exempt from the
+    /// drift check, like WipeDataset.
+    ResetWorld,
     /// anyone -> server: what drift version is current, and why did it
     /// change. Exempt from the drift check, because asking is how you
     /// find out you were stale.

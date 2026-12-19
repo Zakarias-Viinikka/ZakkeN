@@ -146,6 +146,24 @@ impl Telephone {
         reply_rx.await.unwrap_or(0)
     }
 
+    /// Tell every socket except the one whose id is given that the
+    /// world was reset. Each will ask the executor for the new version,
+    /// tell its client, and close. Returns how many were told.
+    pub async fn notify_world_reset(&self, dont_notify_socket_with_id: Option<u64>) -> usize {
+        let (reply_tx, reply_rx) = oneshot::channel();
+        if self
+            .alert_telephone_manager_to_nudge_tx
+            .send(Command::NotifyWorldReset {
+                dont_notify_socket_with_id,
+                reply: reply_tx,
+            })
+            .is_err()
+        {
+            return 0;
+        }
+        reply_rx.await.unwrap_or(0)
+    }
+
     pub async fn is_connected(&self, user_name: String) -> bool {
         let (reply_tx, reply_rx) = oneshot::channel();
         if self

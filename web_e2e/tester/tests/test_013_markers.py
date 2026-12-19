@@ -30,7 +30,6 @@ from support.fresh_world import fresh_world_with_three_pages
 from support.markers import (
     click_marker_action,
     grant_clipboard,
-    open_marker_menu,
     open_special_menu,
     place_marker,
     read_clipboard,
@@ -96,8 +95,7 @@ def test_copy_puts_the_selected_span_on_the_clipboard(two_browser_stage):
     with announce_result(stage), report_js_errors_on_failure(errors):
         brave = _open_grocery_with_two_markers(stage)
 
-        say_both(stage, "1/3 Ctrl+E, open the marker menu, click Copy")
-        open_marker_menu(brave)
+        say_both(stage, "1/3 Ctrl+E, click Copy in the marker widget")
         click_marker_action(brave, "Copy")
 
         say_both(stage, "2/3 waiting for the app to confirm the copy")
@@ -124,8 +122,7 @@ def test_delete_removes_the_selected_span_across_two_blocks(two_browser_stage):
     with announce_result(stage), report_js_errors_on_failure(errors):
         brave = _open_grocery_with_two_markers(stage)
 
-        say_both(stage, "1/3 Ctrl+E, open the marker menu, click Delete")
-        open_marker_menu(brave)
+        say_both(stage, "1/3 Ctrl+E, click Delete in the marker widget")
         click_marker_action(brave, "Delete")
 
         say_both(stage, "2/3 checking the span is gone from both blocks")
@@ -183,7 +180,6 @@ def test_copy_keeps_a_link_inside_the_span_as_raw_syntax(two_browser_stage):
         place_marker(brave, 2)
 
         say_both(stage, "4/4 Copy, then check the clipboard holds the raw syntax")
-        open_marker_menu(brave)
         click_marker_action(brave, "Copy")
         wait_for_popup(brave, "success", "copied")
 

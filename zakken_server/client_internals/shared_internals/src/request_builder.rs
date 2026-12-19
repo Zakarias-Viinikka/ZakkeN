@@ -6,6 +6,7 @@ use server_protocol::{
 pub enum ClientCommand {
     Export,
     WipeDataset,
+    ResetWorld,
     GetPageFingerprints,
     GetPagesByIds(Vec<String>),
     GetReconcileVersion,
@@ -22,6 +23,7 @@ pub fn build_request(command: ClientCommand) -> (Request, Vec<u8>) {
     match command {
         ClientCommand::Export => (Request::Export, Vec::new()),
         ClientCommand::WipeDataset => build_wipe_dataset_request(),
+        ClientCommand::ResetWorld => (Request::ResetWorld, Vec::new()),
         ClientCommand::GetPageFingerprints => (Request::GetPageFingerprints, Vec::new()),
         ClientCommand::GetPagesByIds(page_ids) => {
             let payload = GetPagesByIdsPayload { page_ids };

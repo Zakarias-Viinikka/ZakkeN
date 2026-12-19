@@ -181,7 +181,29 @@ built on the server's blob.
 Export writes a JSON backup. Import replaces local data from a backup.
 Wipe server empties the server. Adopt makes the server take this
 client's pages byte for byte. Reconcile compares local against server
-page by page and merges.
+page by page and merges. Reset world (dev tool) puts the server back to
+empty plus the three seed pages and makes every connected client wipe
+itself and adopt it.
+
+## Reset world
+
+Request::ResetWorld is the one verb that does not go through lonewolf at
+all. The server wipes every table, mints a new drift version with reason
+"the world was reset" and drift_solution WipeSelfAndAdoptServer, and
+seeds the three seed pages itself (operations_reset_world.rs). It then
+pushes Response::TheWorldWasReset to every logged-in socket, the caller's
+included, and closes each socket.
+
+The web client's spontaneous owner answers TheWorldWasReset by calling
+db::dev_actions::wipe_local_and_pull_from_server() (drops pages, blocks,
+client_love_letter, seen_server_letters and the stored drift version) and
+reloading. The reloaded client has no user id, re-registers (the reset
+deleted registered_users), and bootstrap pulls the seeded pages. Android
+drops the push with a log warning and learns about the reset at next
+login through the drift mismatch, like any server wipe.
+
+Not built: the automatic wipe on drift_solution = WipeSelfAndAdoptServer
+at login. ResetWorld works without it because the push does the wiping.
 
 Wipe, adopt and reconcile all start by setting NeedsReconcile and stay in
 it until they succeed. Destructive verbs only run in the tab that holds

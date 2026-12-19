@@ -68,6 +68,17 @@ pub async fn run(
                     reply,
                 );
             }
+            Command::NotifyWorldReset {
+                dont_notify_socket_with_id,
+                reply,
+            } => {
+                notifications::notify_world_reset(
+                    &mut sockets,
+                    &log_tx,
+                    dont_notify_socket_with_id,
+                    reply,
+                );
+            }
         }
     }
 }

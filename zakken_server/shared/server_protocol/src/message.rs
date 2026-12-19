@@ -37,4 +37,12 @@ pub enum Response {
         drift_version: String,
         drift_reason: String,
     },
+    /// The server telling a connected client the whole dataset was reset:
+    /// wipe local data, adopt the server's. Sent once, right before the
+    /// socket is closed. The client reconnects, logs in fresh, and reacts
+    /// to the reason.
+    TheWorldWasReset {
+        drift_version: String,
+        drift_reason: String,
+    },
 }

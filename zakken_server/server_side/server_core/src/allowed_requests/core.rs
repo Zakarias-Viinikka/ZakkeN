@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use super::{
     ack, get_all_yrs_pages, get_current_drift, get_my_unsent_letters, get_page_fingerprints,
     get_pages_by_ids, get_reconcile_version, import_pages, login, reconcile_letters, register,
-    send_love_letter, wipe_dataset,
+    reset_world, send_love_letter, wipe_dataset,
 };
 
 pub fn err_bytes(e: ServErr) -> Vec<u8> {
@@ -92,6 +92,7 @@ fn refuse_if_the_client_is_on_a_stale_drift_version(
             | Request::ImportPages
             | Request::ListExportZips
             | Request::WipeDataset
+            | Request::ResetWorld
     ) {
         return None;
     }
@@ -187,6 +188,7 @@ pub async fn do_request(
         Request::WipeDataset => {
             wipe_dataset::wipe_dataset(msg_content, state, telephone, socket_id).await
         }
+        Request::ResetWorld => reset_world::reset_world(state, telephone).await,
         Request::GetCurrentDrift => {
             let db_wrapper = match lock_db(state) {
                 Ok(guard) => guard,

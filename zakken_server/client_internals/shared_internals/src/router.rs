@@ -145,7 +145,9 @@ impl Router {
                         let _ = tx.send(payload.0);
                     }
                 }
-                Response::LoveLetterFromServer { .. } | Response::TheDriftVersionChanged { .. } => {
+                Response::LoveLetterFromServer { .. }
+                | Response::TheDriftVersionChanged { .. }
+                | Response::TheWorldWasReset { .. } => {
                     let _ = self
                         .tx_forward_spontaneous_server_message
                         .unbounded_send(response);
@@ -229,7 +231,7 @@ impl RouterHandle {
 mod tests {
     use super::*;
     use futures::executor::block_on;
-    use server_protocol::Request;
+    use server_protocol::{Request, UnsentLetter};
 
     fn reply(id: usize, bytes: Vec<u8>) -> Response {
         Response::Reply {

@@ -43,4 +43,11 @@ pub enum Command {
         dont_notify_socket_with_id: Option<u64>,
         reply: oneshot::Sender<usize>,
     },
+    /// Tell every socket except the one whose id is given that the
+    /// world was reset. Each will send its client the new version and
+    /// reason, then close. The reply carries how many were told.
+    NotifyWorldReset {
+        dont_notify_socket_with_id: Option<u64>,
+        reply: oneshot::Sender<usize>,
+    },
 }

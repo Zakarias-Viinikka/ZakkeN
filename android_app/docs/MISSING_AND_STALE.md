@@ -544,3 +544,13 @@ Two UI fixes that are in the tree (2026-12-12):
   `EditableBlock.onFocused` into caret placement. Every tap focuses a
   block, so with the keyboard up each tap scrolled the page. `PageScroll`
   and `EditableBlock`'s `pageScroll` parameter were deleted 2026-12-18.
+
+## 2026-12-19 web-only ResetWorld and TheWorldWasReset
+
+Added to the server for the web dev panel and web tester:
+
+- `Request::ResetWorld` (no payload, drift-check exempt like `WipeDataset`). The handler wipes every table, mints a new drift version with reason "the world was reset" and `drift_solution = WipeSelfAndAdoptServer`, inserts the three seed pages server-side (hard-copied titles and bodies from the web `insert_three_pages`: "Grocery list", "Work notes", "Ideas"), then tells every connected socket, the caller included, to close with a push. Reply is `LoginReply`.
+- `Response::TheWorldWasReset { drift_version, drift_reason }`: a new spontaneous push the socket sends just before closing. On web the spontaneous owner catches it, runs `db::dev_actions::wipe_local_and_pull_from_server()` and reloads; the reloaded client re-registers (the reset deleted `registered_users`) and bootstrap pulls the three seeded pages.
+- Web only: dev sidebar button "reset world", window event `reset_world` (`expose_methods_for_testing/method_reset_world.rs`), and `reset_world(page)` in `web_e2e/tester/support/test_events.py`.
+
+Android does not handle it: `server_link`'s spontaneous forwarder logs a warning and drops `TheWorldWasReset`, and there is no `resetWorld` method on `ServerLink` (nor `ClientCommand::ResetWorld` use from Android). An Android client that was connected during a reset gets no push handling; it still learns about it at next login through the drift version mismatch, same as any server-side wipe.

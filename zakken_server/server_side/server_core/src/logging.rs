@@ -104,6 +104,7 @@ pub fn request_name(r: &Request) -> &'static str {
         Request::Ack => "acknowledged a letter",
         Request::GetMyUnsentLetters => "asked for its unsent letters",
         Request::WipeDataset => "asked to wipe the dataset",
+        Request::ResetWorld => "asked to reset the world",
         Request::GetCurrentDrift => "asked what the current drift version is",
         Request::GetPageFingerprints => "asked for page fingerprints",
         Request::GetPagesByIds => "asked for specific pages",
