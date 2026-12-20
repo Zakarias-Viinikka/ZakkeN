@@ -140,19 +140,42 @@ fun ViewPage(
         if (!showSpecialMenu) specialMenuStart = null
     }
     // Backstop for "a click is a click": the host WebView is not focusable while
-    // ReceivingInput is off, so nothing on the page should be able to raise the
-    // keyboard. If the IME shows up anyway with the gate closed (and no menu of
-    // ours is the reason), hide it and say so in the log.
+    // The gate follows the IME both ways. ReceivingInput is off -> nothing on the
+    // page should be able to raise the keyboard; if the IME shows up anyway with
+    // the gate closed (and no menu of ours is the reason), hide it and say so in
+    // the log. ReceivingInput is on and the IME goes away (the system back
+    // gesture hides the keyboard without telling the app) -> turn the gate off,
+    // or the flag stays on and the next touch can raise the keyboard natively.
+    // A short settle after the hide keeps a re-attach (a split's restartInput)
+    // from closing the gate while the keyboard is on its way back.
     val imeInsets = WindowInsets.ime
     val imeDensity = LocalDensity.current
     LaunchedEffect(imeInsets, imeDensity) {
+        var wasVisible = imeInsets.getBottom(imeDensity) > 0
         snapshotFlow { imeInsets.getBottom(imeDensity) > 0 }.collect { visible ->
-            if (visible && ReceivingInput.current() == null && !showSpecialMenu && !showBubbleMenu) {
-                android.util.Log.w(
+            if (visible) {
+                wasVisible = true
+                if (ReceivingInput.current() == null && !showSpecialMenu && !showBubbleMenu) {
+                    android.util.Log.w(
+                        "ViewPage",
+                        "ime appeared with the gate closed; hiding it, method=ViewPage, file=MainPages/ViewPage/ViewPage.kt",
+                    )
+                    keyboardController?.hide()
+                }
+                return@collect
+            }
+            if (!wasVisible) return@collect
+            wasVisible = false
+            // Let a keyboard that is only being re-attached (restartInput) come
+            // back before deciding it is gone.
+            kotlinx.coroutines.delay(300)
+            if (!(imeInsets.getBottom(imeDensity) > 0) && ReceivingInput.current() != null) {
+                android.util.Log.i(
                     "ViewPage",
-                    "ime appeared with the gate closed; hiding it, method=ViewPage, file=MainPages/ViewPage/ViewPage.kt",
+                    "ime hidden while the gate was open; turning ReceivingInput off, " +
+                        "method=ViewPage, file=MainPages/ViewPage/ViewPage.kt",
                 )
-                keyboardController?.hide()
+                ReceivingInput.turnOff()
             }
         }
     }

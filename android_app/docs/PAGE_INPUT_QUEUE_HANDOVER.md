@@ -340,6 +340,11 @@ scroll never raises, lowers or otherwise changes the soft keyboard.
   `IME_FLAG_NO_PERSONALIZED_LEARNING`, which makes the IME commit one character
   at a time and never compose. Cost: CJK input (no composing region, no
   candidate conversion).
-- Known limit: if the user hides the keyboard with the system back gesture while
-  `ReceivingInput` is on, the flag stays on, so a hold can raise it natively
-  again until the next click outside.
+- The gate follows the IME both ways (`ViewPage`, a `snapshotFlow` on
+  `WindowInsets.ime`). If the IME appears while the gate is closed and no menu
+  is open, it is hidden. If the IME goes from visible to hidden while the gate
+  is on (the user hid it with the system back gesture, which the app gets no
+  other signal for), `ReceivingInput` is turned off, so the next hold cannot
+  raise the keyboard natively (fixed 2026-12-20 after a phone test). The hide
+  is only acted on after a 300 ms settle so a split's `restartInput` coming
+  back does not close the gate; a visible IME never closes it.
