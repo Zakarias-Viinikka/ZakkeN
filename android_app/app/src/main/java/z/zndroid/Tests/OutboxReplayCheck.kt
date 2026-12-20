@@ -99,6 +99,7 @@ object OutboxReplayCheck {
                         is LoveLetterSketch.MoveGroup -> s.targetPageId == pageId
                         is LoveLetterSketch.DisablePage -> false
                         is LoveLetterSketch.EnablePage -> false
+                        is LoveLetterSketch.ChangeMainMenuStatus -> false
                     }
                 }
 

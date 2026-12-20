@@ -1313,6 +1313,16 @@ sealed class LoveLetter {
         companion object
     }
     
+    data class ChangeMainMenuStatus(
+        val `pageId`: kotlin.String, 
+        val `isMainMenuPage`: kotlin.Boolean) : LoveLetter()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -1385,6 +1395,10 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 FfiConverterSequenceString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterByteArray.read(buf),
+                )
+            12 -> LoveLetter.ChangeMainMenuStatus(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -1492,6 +1506,14 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 + FfiConverterByteArray.allocationSize(value.`snapshotOfEdit`)
             )
         }
+        is LoveLetter.ChangeMainMenuStatus -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`pageId`)
+                + FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
+            )
+        }
     }
 
     override fun write(value: LoveLetter, buf: ByteBuffer) {
@@ -1573,6 +1595,12 @@ public object FfiConverterTypeLoveLetter : FfiConverterRustBuffer<LoveLetter>{
                 FfiConverterSequenceString.write(value.`blockIds`, buf)
                 FfiConverterString.write(value.`targetPageId`, buf)
                 FfiConverterByteArray.write(value.`snapshotOfEdit`, buf)
+                Unit
+            }
+            is LoveLetter.ChangeMainMenuStatus -> {
+                buf.putInt(12)
+                FfiConverterString.write(value.`pageId`, buf)
+                FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -1703,6 +1731,20 @@ sealed class LoveLetterSketch {
         companion object
     }
     
+    /**
+     * No yrs doc involved: the flag lives in two tables, see
+     * `update_pages_is_main_menu_page` and `mark_all_blocks_for_page_main_menu_status`.
+     */
+    data class ChangeMainMenuStatus(
+        val `pageId`: kotlin.String, 
+        val `isMainMenuPage`: kotlin.Boolean) : LoveLetterSketch()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -1766,6 +1808,10 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
             11 -> LoveLetterSketch.MoveGroup(
                 FfiConverterSequenceString.read(buf),
                 FfiConverterString.read(buf),
+                )
+            12 -> LoveLetterSketch.ChangeMainMenuStatus(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -1864,6 +1910,14 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
                 + FfiConverterString.allocationSize(value.`targetPageId`)
             )
         }
+        is LoveLetterSketch.ChangeMainMenuStatus -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`pageId`)
+                + FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
+            )
+        }
     }
 
     override fun write(value: LoveLetterSketch, buf: ByteBuffer) {
@@ -1936,6 +1990,12 @@ public object FfiConverterTypeLoveLetterSketch : FfiConverterRustBuffer<LoveLett
                 buf.putInt(11)
                 FfiConverterSequenceString.write(value.`blockIds`, buf)
                 FfiConverterString.write(value.`targetPageId`, buf)
+                Unit
+            }
+            is LoveLetterSketch.ChangeMainMenuStatus -> {
+                buf.putInt(12)
+                FfiConverterString.write(value.`pageId`, buf)
+                FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

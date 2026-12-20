@@ -11,6 +11,7 @@ import z.zndroid.WriteLock
 import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.db.reads.getPageBlob
 import z.zndroid.db.reads.getPageIsDisabled
+import z.zndroid.db.reads.isMainMenuPage
 import z.zndroid.db.reads.isPageDisabled
 import z.zndroid.executor.*
 
@@ -93,6 +94,68 @@ suspend fun renamePage(pageId: String, newTitle: String): Result<Unit> {
         z.zndroid.sync.owner_of_interacting_with_server.notifyMenuTick()
     }
     return result
+}
+
+/**
+ * Mirror of web's `edit_title`: rewrite the page's title block to `new_title`
+ * with one diff against the page's yrs doc. Used by the menu's title field on
+ * every input. Web's `edit_title_for_page` has no readback; a failure surfaces
+ * as the Result.
+ */
+suspend fun editTitle(pageId: String, newTitle: String): Result<Unit> {
+    val result = runCatching {
+        WriteLock.withLock {
+            DbManager.withTransaction {
+                val sessionId = SessionManager.currentSessionId
+                val userId = StorageAccess.getUserId()
+                val titleId = getBlocksForPageOrdered(pageId).getOrThrow()
+                    .firstOrNull { it.isTitle }?.blockId
+                    ?: throw Exception("Page $pageId has no title block")
+                val blob = getPageBlob(pageId).getOrThrow()
+                val boss = docFromSnapshot(blob, userId, pageId, System.currentTimeMillis().toString())
+                try {
+                    val oldText = boss.readBlock(titleId)
+                        ?: throw Exception("Title block $titleId not present in yrs for page $pageId")
+                    val diff = getDiff(oldText, newTitle)
+                    val editCtx = editBlock(boss, titleId, diff, sessionId)
+                        ?: return@withTransaction
+                    editBlockRequiresThreeDbInserts(editCtx).getOrThrow()
+                    Unit
+                } finally {
+                    boss.destroy()
+                }
+            }.getOrThrow()
+        }
+    }
+    result.onSuccess {
+        kickSend()
+        z.zndroid.sync.owner_of_interacting_with_server.notifyMenuTick()
+    }
+    return result
+}
+
+/**
+ * Mirror of web's `change_main_menu_status`. The flag is not yrs data: it lives
+ * in `pages.is_main_menu_page` and the title row's `is_part_of_main_menu_page`,
+ * and whoever wrote it last decides the value.
+ */
+suspend fun changeMainMenuStatus(pageId: String, inMainMenu: Boolean): Result<Unit> {
+    val didWork = runCatching {
+        WriteLock.withLock {
+            DbManager.withTransaction {
+                if (isMainMenuPage(pageId) == inMainMenu) return@withTransaction false
+                val sessionId = SessionManager.currentSessionId
+                val ctx = changeMainMenuStatus(pageId, inMainMenu, sessionId)
+                changeMainMenuStatusRequiresThreeDbActions(ctx).getOrThrow()
+                true
+            }.getOrThrow()
+        }
+    }.getOrElse { return Result.failure(it) }
+    if (didWork) {
+        kickSend()
+        z.zndroid.sync.owner_of_interacting_with_server.notifyMenuTick()
+    }
+    return Result.success(Unit)
 }
 
 suspend fun enablePage(pageId: String): Result<Unit> {

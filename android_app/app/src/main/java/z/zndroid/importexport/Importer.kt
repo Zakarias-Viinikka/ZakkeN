@@ -3,7 +3,7 @@ package z.zndroid.importexport
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
-import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeNewPage
+import rustlib.data_builder_for_operations_that_need_to_be_correct.createPageFromReceivedSnapshot
 import rustlib.my_yrs_lib.FreezeDocInput
 import rustlib.my_yrs_lib.FrozenBlock
 import rustlib.my_yrs_lib.freezeDoc
@@ -23,7 +23,7 @@ import z.zndroid.db.schema.IncomingLoveLettersTableSchema
 import z.zndroid.db.schema.PagesTableSchema
 import z.zndroid.db.schema.SeenServerLettersTableSchema
 import z.zndroid.editor.OpenPageRegistry
-import z.zndroid.sync.owner_of_interacting_with_server.executePlan
+import z.zndroid.executor.createPageFromReceivedSnapshotRequiresDbActions
 import z.zndroid.sync.owner_of_interacting_with_server.menuTickFlow
 import z.zndroid.sync.owner_of_interacting_with_server.persistNeedsReconcile
 import z.zndroid.sync.owner_of_interacting_with_server.setNeedsReconcileInMemory
@@ -108,9 +108,10 @@ suspend fun importPagesFromExportZip(link: ServerLink, zipPath: String): ImportO
 
 /**
  * Rebuild one imported page as a fresh yrs doc from its blocks (in
- * frac_index order), then write it with the same builder the bootstrap
- * uses. The export does not carry a usable main-menu flag, so every
- * imported page is treated as one, same as web.
+ * frac_index order), then write it with the same received-snapshot builder
+ * and executor the bootstrap path uses (mirror of web's
+ * `apply_one_imported_page`). The export does not carry a usable main-menu
+ * flag, so every imported page is treated as one, same as web.
  */
 private suspend fun rebuildPage(page: ImportedPageInfo, userId: String, now: String) {
     val ordered = page.blocks.sortedBy { it.fracIndex }
@@ -126,8 +127,8 @@ private suspend fun rebuildPage(page: ImportedPageInfo, userId: String, now: Str
     } finally {
         runCatching { boss.destroy() }
     }
-    val plan = buildMergeNewPage(page.pageId, true, snapshot, userId, now)
-    executePlan(plan)
+    val ctx = createPageFromReceivedSnapshot(page.pageId, true, snapshot, userId, now)
+    createPageFromReceivedSnapshotRequiresDbActions(ctx).getOrThrow()
 }
 
 /** Must run inside the import transaction. Mirrors Recovery.wipeTable. */

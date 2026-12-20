@@ -77,6 +77,78 @@ suspend fun enabledPageRequiresThreeDbActions(ctx: EverythingForEnablePage): Res
     }
 }
 
+/** Mirror of web's `change_main_menu_status_requires_three_db_actions`. The flag is not yrs data. */
+suspend fun changeMainMenuStatusRequiresThreeDbActions(
+    ctx: EverythingForChangeMainMenuStatus
+): Result<Unit> {
+    return runCatching {
+        setPageIsMainMenuPage(ctx.pageId, ctx.isMainMenuPage)
+        markTitleBlockForPageMainMenuStatus(ctx.pageId, ctx.isMainMenuPage)
+        insertClientLoveLetter(
+            snapshotOfEdit = ctx.clientLoveLetter.snapshotOfEdit,
+            loveLetterSketch = ctx.clientLoveLetter.loveLetterSketch,
+            sessionId = ctx.clientLoveLetter.sessionId,
+            targetId = ctx.clientLoveLetter.targetId
+        )
+    }
+}
+
+/** Mirror of web's `change_main_menu_status_from_received_letter_requires_db_actions`. */
+suspend fun changeMainMenuStatusFromReceivedLetterRequiresDbActions(
+    ctx: EverythingForChangingMainMenuStatusFromReceivedLetter
+): Result<Unit> {
+    return runCatching {
+        setPageIsMainMenuPage(ctx.pageId, ctx.isMainMenuPage)
+        markTitleBlockForPageMainMenuStatus(ctx.pageId, ctx.isMainMenuPage)
+    }
+}
+
+/** Mirror of web's `disable_page_from_received_letter_requires_db_actions`. */
+suspend fun disablePageFromReceivedLetterRequiresDbActions(
+    ctx: EverythingForDisablingPageFromReceivedLetter
+): Result<Unit> {
+    return runCatching {
+        setPageIsDisabled(ctx.pageId, true)
+        markAllBlocksForPageDisabled(ctx.pageId)
+    }
+}
+
+/** Mirror of web's `enable_page_from_received_letter_requires_db_actions`. */
+suspend fun enablePageFromReceivedLetterRequiresDbActions(
+    ctx: EverythingForEnablingPageFromReceivedLetter
+): Result<Unit> {
+    return runCatching {
+        setPageIsDisabled(ctx.pageId, false)
+        markAllBlocksForPageEnabled(ctx.pageId)
+    }
+}
+
+/** Mirror of web's `create_page_from_received_snapshot_requires_db_actions`. */
+suspend fun createPageFromReceivedSnapshotRequiresDbActions(
+    ctx: EverythingForCreatingPageFromReceivedSnapshot
+): Result<Unit> {
+    return runCatching {
+        insertPageRow(
+            pageId = ctx.pageId,
+            isMainMenuPage = ctx.isMainMenuPage,
+            blobbedPage = ctx.blobbedPage,
+            version = ctx.version
+        )
+    }
+}
+
+/**
+ * Mirror of web's `edit_existing_page_requires_db_actions`: the builder has
+ * already merged the snapshot into the doc; this writes the merged blob.
+ */
+suspend fun editExistingPageRequiresDbActions(
+    ctx: EverythingForEditingExistingPage
+): Result<Unit> {
+    return runCatching {
+        updatePagesBlob(ctx.pageId, ctx.newBlob)
+    }
+}
+
 suspend fun addBlockRequiresThreeDbActions(ctx: EverythingForAddBlock): Result<Unit> {
     return runCatching {
         updatePagesBlob(ctx.pagesUpdate.pageId, ctx.pagesUpdate.yrsBlob)

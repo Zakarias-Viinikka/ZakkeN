@@ -43,6 +43,32 @@ internal suspend fun setPageIsDisabled(pageId: String, disabled: Boolean) {
     )
 }
 
+internal suspend fun setPageIsMainMenuPage(pageId: String, inMainMenu: Boolean) {
+    setColumnWhere(
+        table = PagesTableSchema.TABLE_NAME,
+        keyCol = PagesTableSchema.pageId.name,
+        keyValue = pageId,
+        column = PagesTableSchema.isMainMenuPage.name,
+        newValue = Col.Text(inMainMenu.toString())
+    )
+}
+
+/** Only the page's title row carries the flag; web does the same in `mark_title_block_for_page_main_menu_status`. */
+internal suspend fun markTitleBlockForPageMainMenuStatus(pageId: String, inMainMenu: Boolean) {
+    DbManager.editColInRowWhere(EditColInRowWhereIn(
+        tableName = EveryBlockInExistenceTableSchema.TABLE_NAME,
+        whereClause = SelectArguments.Two(
+            first = SelectArgument.XEqualY(EveryBlockInExistenceTableSchema.isTitle.name, "true"),
+            join = JoinType.AND,
+            second = SelectArgument.XEqualY(
+                EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name, pageId
+            )
+        ),
+        column = EveryBlockInExistenceTableSchema.isPartOfMainMenuPage.name,
+        newValue = Col.Text(inMainMenu.toString())
+    )).getOrThrow()
+}
+
 internal suspend fun insertPageRow(
     pageId: String,
     isMainMenuPage: Boolean,

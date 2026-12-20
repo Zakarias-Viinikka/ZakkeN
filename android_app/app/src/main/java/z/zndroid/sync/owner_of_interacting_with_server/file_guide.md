@@ -7,7 +7,8 @@ Sync with zakken_server. One file per file of web's cqrs_state_synchronization/w
 - Login.kt: login/register, afterLogin, drift version adoption, enterLonewolf.
 - SendLoop.kt: drain client_love_letter oldest-first and send; kickSend wakes it.
 - ReceiveLoop.kt: applies pushed letters, pulls unsent after login, handles TheWorldWasReset. Exposes worldResetTick and menuTickFlow. Entry point for inbound data.
-- ApplyLetter.kt: applies a LoveLetter to yrs plus mirror; merge into open page under EditingLock. Never writes client_love_letter.
+- ApplyLetter.kt: applies a LoveLetter to yrs plus mirror; one builder + executor per letter kind; merge into open page under EditingLock. Never writes client_love_letter.
+- MirrorFix.kt: port of web's diff/check_diff.rs and fix_if_mismatch.rs. fixIfMismatch rebuilds a page's every_block_in_existence rows from its yrs doc after a received merge when the two disagree.
 - SeenLetters.kt: dedupe set plus seen_server_letters persistence.
 - SpontaneousInbox.kt: Channels from the Rust callback thread to the coroutine loops (drift changed, world was reset).
 - SyncListener.kt: LinkListener implementation, forwards Rust callbacks to SpontaneousInbox.

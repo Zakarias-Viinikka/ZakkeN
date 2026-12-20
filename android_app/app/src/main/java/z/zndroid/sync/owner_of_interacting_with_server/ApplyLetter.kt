@@ -1,22 +1,17 @@
 package z.zndroid.sync.owner_of_interacting_with_server
 
-import rustlib.data_builder_for_operations_that_need_to_be_correct.ExistingBlock
-import rustlib.data_builder_for_operations_that_need_to_be_correct.MergePlan
-import rustlib.data_builder_for_operations_that_need_to_be_correct.ReconcileOp
-import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeBlob
-import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeDisable
-import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeEnable
-import rustlib.data_builder_for_operations_that_need_to_be_correct.buildMergeNewPage
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import rustlib.data_builder_for_operations_that_need_to_be_correct.changeMainMenuStatusFromReceivedLetter
+import rustlib.data_builder_for_operations_that_need_to_be_correct.createPageFromReceivedSnapshot
+import rustlib.data_builder_for_operations_that_need_to_be_correct.disablePageFromReceivedLetter
+import rustlib.data_builder_for_operations_that_need_to_be_correct.editExistingPage
+import rustlib.data_builder_for_operations_that_need_to_be_correct.enablePageFromReceivedLetter
 import rustlib.love_letter.LoveLetter
-import z.zndroid.complex_state.withEditingLock
-import z.zndroid.components.GlobalPopupManager
-import z.zndroid.editor.OpenPageRegistry
-import z.zndroid.editor.PageSession
+import rustlib.my_yrs_lib.BossOfYrs
 import rustlib.my_yrs_lib.docFromSnapshot
 import uniffi.protocol.GetDataIn
 import uniffi.protocol.SelectArgument
@@ -24,20 +19,19 @@ import uniffi.protocol.SelectArguments
 import z.zndroid.DbManager
 import z.zndroid.Storage.StorageAccess
 import z.zndroid.WriteLock
+import z.zndroid.complex_state.withEditingLock
+import z.zndroid.components.GlobalPopupManager
 import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.db.reads.getPageBlob
 import z.zndroid.db.reads.isMainMenuPage
 import z.zndroid.db.schema.PagesTableSchema
-import z.zndroid.executor.deleteEveryBlockRow
-import z.zndroid.executor.insertBlockRow
-import z.zndroid.executor.insertPageRow
-import z.zndroid.executor.markAllBlocksForPageDisabled
-import z.zndroid.executor.markAllBlocksForPageEnabled
-import z.zndroid.executor.setPageIsDisabled
-import z.zndroid.executor.updateBlockContent
-import z.zndroid.executor.updateBlockFrac
-import z.zndroid.executor.updateBlockMeta
-import z.zndroid.executor.updatePagesBlob
+import z.zndroid.editor.OpenPageRegistry
+import z.zndroid.editor.PageSession
+import z.zndroid.executor.changeMainMenuStatusFromReceivedLetterRequiresDbActions
+import z.zndroid.executor.createPageFromReceivedSnapshotRequiresDbActions
+import z.zndroid.executor.disablePageFromReceivedLetterRequiresDbActions
+import z.zndroid.executor.editExistingPageRequiresDbActions
+import z.zndroid.executor.enablePageFromReceivedLetterRequiresDbActions
 
 internal sealed class ApplyResult {
     object Applied : ApplyResult()
@@ -50,6 +44,9 @@ internal sealed class ApplyResult {
  * client_love_letter: received letters must not echo back to the server.
  * Throws on any db / yrs failure (the whole transaction rolls back).
  * The `when` has no else, so a new LoveLetter variant stops the build here.
+ *
+ * Mirrors web's `main_for_applying_love_letter_from_server_to_app.rs`: one
+ * builder + executor per letter kind (the old merge-plan layer is gone).
  */
 internal suspend fun applyLetter(letter: LoveLetter): ApplyResult {
     if (!syncMayRun()) return ApplyResult.Gated
@@ -61,13 +58,33 @@ internal suspend fun applyLetter(letter: LoveLetter): ApplyResult {
         is LoveLetter.CreateNewBlockWithId -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.MoveBlock -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.RemoveBlock -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
-        // The three group letters carry a snapshot like the block letters do;
-        // the rows arrive through the merge plan like any other insert.
         is LoveLetter.CreateGroup -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.RemoveGroup -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.MoveGroup -> applyBlob(letter.targetPageId, letter.snapshotOfEdit)
         is LoveLetter.DisablePage -> applyPageDisabledChange(letter.pageId, true)
         is LoveLetter.EnablePage -> applyPageDisabledChange(letter.pageId, false)
+        is LoveLetter.ChangeMainMenuStatus ->
+            applyMainMenuStatusChange(letter.pageId, letter.isMainMenuPage)
+    }
+}
+
+/**
+ * Mirror of web's `apply_main_menu_status_change`: page must exist, then two
+ * table writes under syncMayRun. No yrs doc involved, and nothing is open-page
+ * refreshed (the flag is not block text).
+ */
+private suspend fun applyMainMenuStatusChange(
+    pageId: String,
+    isMainMenuPage: Boolean,
+): ApplyResult = inWriteTx<ApplyResult> {
+    if (!syncMayRun()) {
+        ApplyResult.Gated
+    } else if (!pageExists(pageId)) {
+        ApplyResult.UnknownPage(pageId)
+    } else {
+        val ctx = changeMainMenuStatusFromReceivedLetter(pageId, isMainMenuPage)
+        changeMainMenuStatusFromReceivedLetterRequiresDbActions(ctx).getOrThrow()
+        ApplyResult.Applied
     }
 }
 
@@ -162,14 +179,18 @@ private suspend fun createNewPageLocked(
     } else if (pageExists(pageId)) {
         mergeBlobInTx(pageId, snapshot, merge)
     } else {
-        val plan = buildMergeNewPage(
-            pageId,
-            isMainMenuPage,
-            snapshot,
-            StorageAccess.getUserId(),
-            System.currentTimeMillis().toString()
-        )
-        executePlan(plan)
+        val userId = StorageAccess.getUserId()
+        val time = System.currentTimeMillis().toString()
+        val ctx = createPageFromReceivedSnapshot(pageId, isMainMenuPage, snapshot, userId, time)
+        createPageFromReceivedSnapshotRequiresDbActions(ctx).getOrThrow()
+        // The builder made its own throwaway doc; this one is kept for the
+        // mirror check and then destroyed.
+        val boss = docFromSnapshot(snapshot, userId, pageId, time)
+        try {
+            fixIfMismatch(pageId, isMainMenuPage, boss)
+        } finally {
+            boss.destroy()
+        }
         ApplyResult.Applied
     }
 }
@@ -181,8 +202,13 @@ private suspend fun applyPageDisabledChange(pageId: String, disabled: Boolean): 
         } else if (!pageExists(pageId)) {
             ApplyResult.UnknownPage(pageId)
         } else {
-            val plan = if (disabled) buildMergeDisable(pageId) else buildMergeEnable(pageId)
-            executePlan(plan)
+            if (disabled) {
+                val ctx = disablePageFromReceivedLetter(pageId)
+                disablePageFromReceivedLetterRequiresDbActions(ctx).getOrThrow()
+            } else {
+                val ctx = enablePageFromReceivedLetter(pageId)
+                enablePageFromReceivedLetterRequiresDbActions(ctx).getOrThrow()
+            }
             if (OpenPageRegistry.get(pageId) != null) {
                 if (disabled) {
                     GlobalPopupManager.showError(
@@ -198,36 +224,46 @@ private suspend fun applyPageDisabledChange(pageId: String, disabled: Boolean): 
         }
     }
 
-/** Must run inside inWriteTx. */
+/**
+ * Must run inside inWriteTx. Merges the snapshot into the page's yrs doc via
+ * web's `edit_existing_page` builder, writes the blob, and rebuilds the
+ * mirror from the doc if it disagrees.
+ */
 private suspend fun mergeBlobInTx(
     pageId: String,
     snapshot: ByteArray,
     merge: LiveDocMerge?,
 ): ApplyResult {
     if (!pageExists(pageId)) return ApplyResult.UnknownPage(pageId)
-    val existing = getBlocksForPageOrdered(pageId).getOrThrow().map {
-        ExistingBlock(it.blockId, it.content, it.fracPosition, it.isTitle, it.meta)
-    }
     val isMain = isMainMenuPage(pageId)
     val open = OpenPageRegistry.get(pageId)
-    val plan = if (open != null) {
+    if (open != null) {
         // Recorded BEFORE the merge: from here on the doc may be ahead of the db,
-        // including when buildMergeBlob itself throws half way through.
+        // including when editExistingPage itself throws half way through.
         merge?.session = open
-        // Merge into the open page's live doc, like web's pick_boss_for_page.
-        buildMergeBlob(pageId, snapshot, existing, isMain, open.boss)
+        applyEditExistingPage(pageId, snapshot, isMain, open.boss)
     } else {
         val userId = StorageAccess.getUserId()
         val blob = getPageBlob(pageId).getOrThrow()
         val boss = docFromSnapshot(blob, userId, pageId, System.currentTimeMillis().toString())
         try {
-            buildMergeBlob(pageId, snapshot, existing, isMain, boss)
+            applyEditExistingPage(pageId, snapshot, isMain, boss)
         } finally {
             boss.destroy()
         }
     }
-    executePlan(plan)
     return ApplyResult.Applied
+}
+
+private suspend fun applyEditExistingPage(
+    pageId: String,
+    snapshot: ByteArray,
+    isMainMenuPage: Boolean,
+    boss: BossOfYrs,
+) {
+    val ctx = editExistingPage(pageId, snapshot, isMainMenuPage, boss)
+    editExistingPageRequiresDbActions(ctx).getOrThrow()
+    fixIfMismatch(pageId, isMainMenuPage, boss)
 }
 
 private suspend fun pageExists(pageId: String): Boolean {
@@ -258,51 +294,6 @@ private suspend fun refreshOpenPage(pageId: String) {
         throw e
     } catch (e: Exception) {
         Log.w("SyncApply", "refresh open page $pageId failed", e)
-    }
-}
-
-/**
- * Kotlin side of web's apply_merge_plan. Must run inside inWriteTx.
- *
- * `internal` (not `private`) because import needs it: import builds fresh
- * pages via `buildMergeNewPage` — same builder the bootstrap path uses —
- * and writes them out here. Import must NOT go through [applyLetter], which
- * would refuse to run because [syncMayRun] is false during an import.
- */
-internal suspend fun executePlan(plan: MergePlan) {
-    val newPage = plan.isNewPage
-    val blob = plan.newBlob
-    if (newPage != null) {
-        val b = blob ?: throw IllegalStateException("merge plan for new page ${plan.pageId} has no blob")
-        insertPageRow(plan.pageId, newPage.isMainMenuPage, b, newPage.version)
-    } else if (blob != null) {
-        updatePagesBlob(plan.pageId, blob)
-    }
-
-    if (plan.setPageDisabled) {
-        setPageIsDisabled(plan.pageId, true)
-        markAllBlocksForPageDisabled(plan.pageId)
-    } else if (plan.setPageEnabled) {
-        setPageIsDisabled(plan.pageId, false)
-        markAllBlocksForPageEnabled(plan.pageId)
-    }
-
-    for (op in plan.reconcile) {
-        when (op) {
-            is ReconcileOp.Insert -> insertBlockRow(
-                op.isTitle,
-                plan.isMainMenuPage,
-                op.content,
-                op.blockId,
-                plan.pageId,
-                op.fracPosition,
-                op.meta
-            )
-            is ReconcileOp.UpdateContent -> updateBlockContent(op.blockId, op.newContent)
-            is ReconcileOp.UpdateMeta -> updateBlockMeta(op.blockId, op.newMeta)
-            is ReconcileOp.UpdateFrac -> updateBlockFrac(op.blockId, op.newFracPosition)
-            is ReconcileOp.Delete -> deleteEveryBlockRow(op.blockId, plan.pageId)
-        }
     }
 }
 

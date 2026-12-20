@@ -58,6 +58,7 @@ object OutboxIntegrityCheck {
                     is LoveLetterSketch.DisablePage -> sketch.pageId
                     is LoveLetterSketch.EnablePage -> sketch.pageId
                     is LoveLetterSketch.CreateNewPage -> sketch.pageId
+                    is LoveLetterSketch.ChangeMainMenuStatus -> sketch.pageId
                 }
                 val isCreateNewPage = sketch is LoveLetterSketch.CreateNewPage
                 if (!existingPages.contains(targetPageId) && !isCreateNewPage) {

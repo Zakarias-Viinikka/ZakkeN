@@ -685,27 +685,31 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_add_block(
     ): Int
-    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_blob(
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_change_main_menu_status(
     ): Int
-    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_disable(
-    ): Int
-    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_enable(
-    ): Int
-    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_new_page(
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_change_main_menu_status_from_received_letter(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_create_group(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_create_page(
     ): Int
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_create_page_from_received_snapshot(
+    ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_delete_block(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_disable_page(
+    ): Int
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_disable_page_from_received_letter(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_edit_block(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_edit_block_meta(
     ): Int
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_edit_existing_page(
+    ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_enable_page(
+    ): Int
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_enable_page_from_received_letter(
     ): Int
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_move_block(
     ): Int
@@ -732,27 +736,31 @@ internal object UniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_add_block(`yrs`: Long,`blockContent`: RustBuffer.ByValue,`blockMetaData`: RustBuffer.ByValue,`position`: RustBufferPositionToInsert.ByValue,`isPartOfMainMenuPage`: Byte,`sessionId`: RustBuffer.ByValue,`insertWithExistingBlockId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_blob(`pageId`: RustBuffer.ByValue,`snapshotOfEdit`: RustBuffer.ByValue,`existingBlocks`: RustBuffer.ByValue,`isMainMenuPage`: Byte,`boss`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_change_main_menu_status(`pageId`: RustBuffer.ByValue,`isMainMenuPage`: Byte,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_disable(`pageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_enable(`pageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_new_page(`pageId`: RustBuffer.ByValue,`isMainMenuPage`: Byte,`snapshotOfEdit`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,`time`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_change_main_menu_status_from_received_letter(`pageId`: RustBuffer.ByValue,`isMainMenuPage`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_create_group(`yrs`: Long,`groupStartBlockId`: RustBuffer.ByValue,`groupEndBlockId`: RustBuffer.ByValue,`groupStartPosition`: RustBufferPositionToInsert.ByValue,`groupEndPosition`: RustBufferPositionToInsert.ByValue,`groupStartMeta`: RustBuffer.ByValue,`groupEndMeta`: RustBuffer.ByValue,`isPartOfMainMenuPage`: Byte,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_create_page(`isMainMenuPage`: Byte,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_create_page_from_received_snapshot(`pageId`: RustBuffer.ByValue,`isMainMenuPage`: Byte,`snapshotOfEdit`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,`time`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_delete_block(`yrs`: Long,`blockId`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_disable_page(`pageId`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_disable_page_from_received_letter(`pageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_edit_block(`yrs`: Long,`blockId`: RustBuffer.ByValue,`diff`: RustBufferDiffResult.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_edit_block_meta(`yrs`: Long,`blockId`: RustBuffer.ByValue,`newMeta`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_edit_existing_page(`pageId`: RustBuffer.ByValue,`snapshotOfEdit`: RustBuffer.ByValue,`isMainMenuPage`: Byte,`boss`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_enable_page(`pageId`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_enable_page_from_received_letter(`pageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_move_block(`yrs`: Long,`blockId`: RustBuffer.ByValue,`blockIdOfAbove`: RustBuffer.ByValue,`blockIdOfBelow`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -882,16 +890,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_add_block() and 0xFFFF) != 37911) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_blob() and 0xFFFF) != 40443) {
+    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_change_main_menu_status() and 0xFFFF) != 3006) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_disable() and 0xFFFF) != 21961) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_enable() and 0xFFFF) != 39155) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_build_merge_new_page() and 0xFFFF) != 29478) {
+    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_change_main_menu_status_from_received_letter() and 0xFFFF) != 56019) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_create_group() and 0xFFFF) != 14161) {
@@ -900,10 +902,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_create_page() and 0xFFFF) != 62539) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_create_page_from_received_snapshot() and 0xFFFF) != 62991) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_delete_block() and 0xFFFF) != 28677) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_disable_page() and 0xFFFF) != 27819) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_disable_page_from_received_letter() and 0xFFFF) != 11630) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_edit_block() and 0xFFFF) != 42568) {
@@ -912,7 +920,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_edit_block_meta() and 0xFFFF) != 27675) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_edit_existing_page() and 0xFFFF) != 27508) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_enable_page() and 0xFFFF) != 46794) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_enable_page_from_received_letter() and 0xFFFF) != 29157) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_data_builder_for_operations_that_need_to_be_correct_checksum_func_move_block() and 0xFFFF) != 11624) {
@@ -1347,6 +1361,87 @@ public object FfiConverterTypeEverythingForAddBlock: FfiConverterRustBuffer<Ever
 
 
 
+data class EverythingForChangeMainMenuStatus (
+    var `pageId`: kotlin.String
+    , 
+    var `isMainMenuPage`: kotlin.Boolean
+    , 
+    var `clientLoveLetter`: ClientLoveLetterInsertCtx
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEverythingForChangeMainMenuStatus: FfiConverterRustBuffer<EverythingForChangeMainMenuStatus> {
+    override fun read(buf: ByteBuffer): EverythingForChangeMainMenuStatus {
+        return EverythingForChangeMainMenuStatus(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeClientLoveLetterInsertCtx.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EverythingForChangeMainMenuStatus) = (
+            FfiConverterString.allocationSize(value.`pageId`) +
+            FfiConverterBoolean.allocationSize(value.`isMainMenuPage`) +
+            FfiConverterTypeClientLoveLetterInsertCtx.allocationSize(value.`clientLoveLetter`)
+    )
+
+    override fun write(value: EverythingForChangeMainMenuStatus, buf: ByteBuffer) {
+            FfiConverterString.write(value.`pageId`, buf)
+            FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
+            FfiConverterTypeClientLoveLetterInsertCtx.write(value.`clientLoveLetter`, buf)
+    }
+}
+
+
+
+data class EverythingForChangingMainMenuStatusFromReceivedLetter (
+    var `pageId`: kotlin.String
+    , 
+    var `isMainMenuPage`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEverythingForChangingMainMenuStatusFromReceivedLetter: FfiConverterRustBuffer<EverythingForChangingMainMenuStatusFromReceivedLetter> {
+    override fun read(buf: ByteBuffer): EverythingForChangingMainMenuStatusFromReceivedLetter {
+        return EverythingForChangingMainMenuStatusFromReceivedLetter(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EverythingForChangingMainMenuStatusFromReceivedLetter) = (
+            FfiConverterString.allocationSize(value.`pageId`) +
+            FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
+    )
+
+    override fun write(value: EverythingForChangingMainMenuStatusFromReceivedLetter, buf: ByteBuffer) {
+            FfiConverterString.write(value.`pageId`, buf)
+            FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
+    }
+}
+
+
+
 data class EverythingForCreateGroup (
     var `pagesUpdate`: PagesUpdateCtx
     , 
@@ -1390,6 +1485,54 @@ public object FfiConverterTypeEverythingForCreateGroup: FfiConverterRustBuffer<E
             FfiConverterTypeEveryBlockInExistenceInsertCtx.write(value.`groupStartInsert`, buf)
             FfiConverterTypeEveryBlockInExistenceInsertCtx.write(value.`groupEndInsert`, buf)
             FfiConverterTypeClientLoveLetterInsertCtx.write(value.`clientLoveLetter`, buf)
+    }
+}
+
+
+
+data class EverythingForCreatingPageFromReceivedSnapshot (
+    var `pageId`: kotlin.String
+    , 
+    var `blobbedPage`: kotlin.ByteArray
+    , 
+    var `version`: kotlin.ByteArray
+    , 
+    var `isMainMenuPage`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEverythingForCreatingPageFromReceivedSnapshot: FfiConverterRustBuffer<EverythingForCreatingPageFromReceivedSnapshot> {
+    override fun read(buf: ByteBuffer): EverythingForCreatingPageFromReceivedSnapshot {
+        return EverythingForCreatingPageFromReceivedSnapshot(
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EverythingForCreatingPageFromReceivedSnapshot) = (
+            FfiConverterString.allocationSize(value.`pageId`) +
+            FfiConverterByteArray.allocationSize(value.`blobbedPage`) +
+            FfiConverterByteArray.allocationSize(value.`version`) +
+            FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
+    )
+
+    override fun write(value: EverythingForCreatingPageFromReceivedSnapshot, buf: ByteBuffer) {
+            FfiConverterString.write(value.`pageId`, buf)
+            FfiConverterByteArray.write(value.`blobbedPage`, buf)
+            FfiConverterByteArray.write(value.`version`, buf)
+            FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
     }
 }
 
@@ -1471,6 +1614,39 @@ public object FfiConverterTypeEverythingForDisablePage: FfiConverterRustBuffer<E
     override fun write(value: EverythingForDisablePage, buf: ByteBuffer) {
             FfiConverterString.write(value.`pageId`, buf)
             FfiConverterTypeClientLoveLetterInsertCtx.write(value.`clientLoveLetter`, buf)
+    }
+}
+
+
+
+data class EverythingForDisablingPageFromReceivedLetter (
+    var `pageId`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEverythingForDisablingPageFromReceivedLetter: FfiConverterRustBuffer<EverythingForDisablingPageFromReceivedLetter> {
+    override fun read(buf: ByteBuffer): EverythingForDisablingPageFromReceivedLetter {
+        return EverythingForDisablingPageFromReceivedLetter(
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EverythingForDisablingPageFromReceivedLetter) = (
+            FfiConverterString.allocationSize(value.`pageId`)
+    )
+
+    override fun write(value: EverythingForDisablingPageFromReceivedLetter, buf: ByteBuffer) {
+            FfiConverterString.write(value.`pageId`, buf)
     }
 }
 
@@ -1567,6 +1743,49 @@ public object FfiConverterTypeEverythingForEditBlockMeta: FfiConverterRustBuffer
 
 
 
+data class EverythingForEditingExistingPage (
+    var `pageId`: kotlin.String
+    , 
+    var `newBlob`: kotlin.ByteArray
+    , 
+    var `isMainMenuPage`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEverythingForEditingExistingPage: FfiConverterRustBuffer<EverythingForEditingExistingPage> {
+    override fun read(buf: ByteBuffer): EverythingForEditingExistingPage {
+        return EverythingForEditingExistingPage(
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EverythingForEditingExistingPage) = (
+            FfiConverterString.allocationSize(value.`pageId`) +
+            FfiConverterByteArray.allocationSize(value.`newBlob`) +
+            FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
+    )
+
+    override fun write(value: EverythingForEditingExistingPage, buf: ByteBuffer) {
+            FfiConverterString.write(value.`pageId`, buf)
+            FfiConverterByteArray.write(value.`newBlob`, buf)
+            FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
+    }
+}
+
+
+
 data class EverythingForEnablePage (
     var `pageId`: kotlin.String
     , 
@@ -1600,6 +1819,39 @@ public object FfiConverterTypeEverythingForEnablePage: FfiConverterRustBuffer<Ev
     override fun write(value: EverythingForEnablePage, buf: ByteBuffer) {
             FfiConverterString.write(value.`pageId`, buf)
             FfiConverterTypeClientLoveLetterInsertCtx.write(value.`clientLoveLetter`, buf)
+    }
+}
+
+
+
+data class EverythingForEnablingPageFromReceivedLetter (
+    var `pageId`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEverythingForEnablingPageFromReceivedLetter: FfiConverterRustBuffer<EverythingForEnablingPageFromReceivedLetter> {
+    override fun read(buf: ByteBuffer): EverythingForEnablingPageFromReceivedLetter {
+        return EverythingForEnablingPageFromReceivedLetter(
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EverythingForEnablingPageFromReceivedLetter) = (
+            FfiConverterString.allocationSize(value.`pageId`)
+    )
+
+    override fun write(value: EverythingForEnablingPageFromReceivedLetter, buf: ByteBuffer) {
+            FfiConverterString.write(value.`pageId`, buf)
     }
 }
 
@@ -1790,185 +2042,6 @@ public object FfiConverterTypeEverythingToInsertForNewPage: FfiConverterRustBuff
 
 
 
-data class ExistingBlock (
-    var `blockId`: kotlin.String
-    , 
-    var `content`: kotlin.String
-    , 
-    var `fracPosition`: kotlin.String
-    , 
-    var `isTitle`: kotlin.Boolean
-    , 
-    var `meta`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeExistingBlock: FfiConverterRustBuffer<ExistingBlock> {
-    override fun read(buf: ByteBuffer): ExistingBlock {
-        return ExistingBlock(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ExistingBlock) = (
-            FfiConverterString.allocationSize(value.`blockId`) +
-            FfiConverterString.allocationSize(value.`content`) +
-            FfiConverterString.allocationSize(value.`fracPosition`) +
-            FfiConverterBoolean.allocationSize(value.`isTitle`) +
-            FfiConverterString.allocationSize(value.`meta`)
-    )
-
-    override fun write(value: ExistingBlock, buf: ByteBuffer) {
-            FfiConverterString.write(value.`blockId`, buf)
-            FfiConverterString.write(value.`content`, buf)
-            FfiConverterString.write(value.`fracPosition`, buf)
-            FfiConverterBoolean.write(value.`isTitle`, buf)
-            FfiConverterString.write(value.`meta`, buf)
-    }
-}
-
-
-
-data class FinalBlock (
-    var `blockId`: kotlin.String
-    , 
-    var `content`: kotlin.String
-    , 
-    var `isTitle`: kotlin.Boolean
-    , 
-    var `meta`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFinalBlock: FfiConverterRustBuffer<FinalBlock> {
-    override fun read(buf: ByteBuffer): FinalBlock {
-        return FinalBlock(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FinalBlock) = (
-            FfiConverterString.allocationSize(value.`blockId`) +
-            FfiConverterString.allocationSize(value.`content`) +
-            FfiConverterBoolean.allocationSize(value.`isTitle`) +
-            FfiConverterString.allocationSize(value.`meta`)
-    )
-
-    override fun write(value: FinalBlock, buf: ByteBuffer) {
-            FfiConverterString.write(value.`blockId`, buf)
-            FfiConverterString.write(value.`content`, buf)
-            FfiConverterBoolean.write(value.`isTitle`, buf)
-            FfiConverterString.write(value.`meta`, buf)
-    }
-}
-
-
-
-data class MergePlan (
-    var `pageId`: kotlin.String
-    , 
-    var `newBlob`: kotlin.ByteArray?
-    , 
-    var `setPageDisabled`: kotlin.Boolean
-    , 
-    /**
-     * Sibling of `set_page_disabled`, because a bool cannot also mean "write
-     * false" while its false means "touch nothing". Enabling sets this and
-     * leaves `set_page_disabled` at false.
-     */
-    var `setPageEnabled`: kotlin.Boolean
-    , 
-    var `isNewPage`: NewPageInfo?
-    , 
-    var `reconcile`: List<ReconcileOp>
-    , 
-    var `finalBlocks`: List<FinalBlock>
-    , 
-    var `changed`: kotlin.Boolean
-    , 
-    var `isMainMenuPage`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMergePlan: FfiConverterRustBuffer<MergePlan> {
-    override fun read(buf: ByteBuffer): MergePlan {
-        return MergePlan(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalByteArray.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalTypeNewPageInfo.read(buf),
-            FfiConverterSequenceTypeReconcileOp.read(buf),
-            FfiConverterSequenceTypeFinalBlock.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MergePlan) = (
-            FfiConverterString.allocationSize(value.`pageId`) +
-            FfiConverterOptionalByteArray.allocationSize(value.`newBlob`) +
-            FfiConverterBoolean.allocationSize(value.`setPageDisabled`) +
-            FfiConverterBoolean.allocationSize(value.`setPageEnabled`) +
-            FfiConverterOptionalTypeNewPageInfo.allocationSize(value.`isNewPage`) +
-            FfiConverterSequenceTypeReconcileOp.allocationSize(value.`reconcile`) +
-            FfiConverterSequenceTypeFinalBlock.allocationSize(value.`finalBlocks`) +
-            FfiConverterBoolean.allocationSize(value.`changed`) +
-            FfiConverterBoolean.allocationSize(value.`isMainMenuPage`)
-    )
-
-    override fun write(value: MergePlan, buf: ByteBuffer) {
-            FfiConverterString.write(value.`pageId`, buf)
-            FfiConverterOptionalByteArray.write(value.`newBlob`, buf)
-            FfiConverterBoolean.write(value.`setPageDisabled`, buf)
-            FfiConverterBoolean.write(value.`setPageEnabled`, buf)
-            FfiConverterOptionalTypeNewPageInfo.write(value.`isNewPage`, buf)
-            FfiConverterSequenceTypeReconcileOp.write(value.`reconcile`, buf)
-            FfiConverterSequenceTypeFinalBlock.write(value.`finalBlocks`, buf)
-            FfiConverterBoolean.write(value.`changed`, buf)
-            FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
-    }
-}
-
-
-
 data class MoveGroupFrac (
     var `blockId`: kotlin.String
     , 
@@ -2002,44 +2075,6 @@ public object FfiConverterTypeMoveGroupFrac: FfiConverterRustBuffer<MoveGroupFra
     override fun write(value: MoveGroupFrac, buf: ByteBuffer) {
             FfiConverterString.write(value.`blockId`, buf)
             FfiConverterString.write(value.`newFracPosition`, buf)
-    }
-}
-
-
-
-data class NewPageInfo (
-    var `isMainMenuPage`: kotlin.Boolean
-    , 
-    var `version`: kotlin.ByteArray
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNewPageInfo: FfiConverterRustBuffer<NewPageInfo> {
-    override fun read(buf: ByteBuffer): NewPageInfo {
-        return NewPageInfo(
-            FfiConverterBoolean.read(buf),
-            FfiConverterByteArray.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: NewPageInfo) = (
-            FfiConverterBoolean.allocationSize(value.`isMainMenuPage`) +
-            FfiConverterByteArray.allocationSize(value.`version`)
-    )
-
-    override fun write(value: NewPageInfo, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`isMainMenuPage`, buf)
-            FfiConverterByteArray.write(value.`version`, buf)
     }
 }
 
@@ -2303,189 +2338,6 @@ public object FfiConverterTypeBuilderErr : FfiConverterRustBuffer<BuilderErr> {
 
 
 
-sealed class ReconcileOp {
-    
-    data class Insert(
-        val `blockId`: kotlin.String, 
-        val `content`: kotlin.String, 
-        val `fracPosition`: kotlin.String, 
-        val `isTitle`: kotlin.Boolean, 
-        val `meta`: kotlin.String) : ReconcileOp()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class UpdateContent(
-        val `blockId`: kotlin.String, 
-        val `newContent`: kotlin.String) : ReconcileOp()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class UpdateMeta(
-        val `blockId`: kotlin.String, 
-        val `newMeta`: kotlin.String) : ReconcileOp()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class UpdateFrac(
-        val `blockId`: kotlin.String, 
-        val `newFracPosition`: kotlin.String) : ReconcileOp()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Delete(
-        val `blockId`: kotlin.String) : ReconcileOp()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeReconcileOp : FfiConverterRustBuffer<ReconcileOp>{
-    override fun read(buf: ByteBuffer): ReconcileOp {
-        return when(buf.getInt()) {
-            1 -> ReconcileOp.Insert(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterString.read(buf),
-                )
-            2 -> ReconcileOp.UpdateContent(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                )
-            3 -> ReconcileOp.UpdateMeta(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                )
-            4 -> ReconcileOp.UpdateFrac(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                )
-            5 -> ReconcileOp.Delete(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ReconcileOp): ULong = when(value) {
-        is ReconcileOp.Insert -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`blockId`)
-                + FfiConverterString.allocationSize(value.`content`)
-                + FfiConverterString.allocationSize(value.`fracPosition`)
-                + FfiConverterBoolean.allocationSize(value.`isTitle`)
-                + FfiConverterString.allocationSize(value.`meta`)
-            )
-        }
-        is ReconcileOp.UpdateContent -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`blockId`)
-                + FfiConverterString.allocationSize(value.`newContent`)
-            )
-        }
-        is ReconcileOp.UpdateMeta -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`blockId`)
-                + FfiConverterString.allocationSize(value.`newMeta`)
-            )
-        }
-        is ReconcileOp.UpdateFrac -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`blockId`)
-                + FfiConverterString.allocationSize(value.`newFracPosition`)
-            )
-        }
-        is ReconcileOp.Delete -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`blockId`)
-            )
-        }
-    }
-
-    override fun write(value: ReconcileOp, buf: ByteBuffer) {
-        when(value) {
-            is ReconcileOp.Insert -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`blockId`, buf)
-                FfiConverterString.write(value.`content`, buf)
-                FfiConverterString.write(value.`fracPosition`, buf)
-                FfiConverterBoolean.write(value.`isTitle`, buf)
-                FfiConverterString.write(value.`meta`, buf)
-                Unit
-            }
-            is ReconcileOp.UpdateContent -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`blockId`, buf)
-                FfiConverterString.write(value.`newContent`, buf)
-                Unit
-            }
-            is ReconcileOp.UpdateMeta -> {
-                buf.putInt(3)
-                FfiConverterString.write(value.`blockId`, buf)
-                FfiConverterString.write(value.`newMeta`, buf)
-                Unit
-            }
-            is ReconcileOp.UpdateFrac -> {
-                buf.putInt(4)
-                FfiConverterString.write(value.`blockId`, buf)
-                FfiConverterString.write(value.`newFracPosition`, buf)
-                Unit
-            }
-            is ReconcileOp.Delete -> {
-                buf.putInt(5)
-                FfiConverterString.write(value.`blockId`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
 
 /**
  * @suppress
@@ -2512,38 +2364,6 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
-    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterByteArray.read(buf)
-    }
-
-    override fun allocationSize(value: kotlin.ByteArray?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterByteArray.allocationSize(value)
-        }
-    }
-
-    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterByteArray.write(value, buf)
         }
     }
 }
@@ -2618,38 +2438,6 @@ public object FfiConverterOptionalTypeEverythingForEditBlockMeta: FfiConverterRu
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeNewPageInfo: FfiConverterRustBuffer<NewPageInfo?> {
-    override fun read(buf: ByteBuffer): NewPageInfo? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeNewPageInfo.read(buf)
-    }
-
-    override fun allocationSize(value: NewPageInfo?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeNewPageInfo.allocationSize(value)
-        }
-    }
-
-    override fun write(value: NewPageInfo?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeNewPageInfo.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -2668,62 +2456,6 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeExistingBlock: FfiConverterRustBuffer<List<ExistingBlock>> {
-    override fun read(buf: ByteBuffer): List<ExistingBlock> {
-        val len = buf.getInt()
-        return List<ExistingBlock>(len) {
-            FfiConverterTypeExistingBlock.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<ExistingBlock>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeExistingBlock.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<ExistingBlock>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeExistingBlock.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeFinalBlock: FfiConverterRustBuffer<List<FinalBlock>> {
-    override fun read(buf: ByteBuffer): List<FinalBlock> {
-        val len = buf.getInt()
-        return List<FinalBlock>(len) {
-            FfiConverterTypeFinalBlock.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FinalBlock>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFinalBlock.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FinalBlock>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFinalBlock.write(it, buf)
         }
     }
 }
@@ -2759,34 +2491,6 @@ public object FfiConverterSequenceTypeMoveGroupFrac: FfiConverterRustBuffer<List
 
 
 
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeReconcileOp: FfiConverterRustBuffer<List<ReconcileOp>> {
-    override fun read(buf: ByteBuffer): List<ReconcileOp> {
-        val len = buf.getInt()
-        return List<ReconcileOp>(len) {
-            FfiConverterTypeReconcileOp.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<ReconcileOp>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeReconcileOp.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<ReconcileOp>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeReconcileOp.write(it, buf)
-        }
-    }
-}
-
-
-
-
 
 
     @Throws(BuilderErr::class) fun `addBlock`(`yrs`: BossOfYrs, `blockContent`: kotlin.String, `blockMetaData`: kotlin.String, `position`: PositionToInsert, `isPartOfMainMenuPage`: kotlin.Boolean, `sessionId`: kotlin.String, `insertWithExistingBlockId`: kotlin.String?): EverythingForAddBlock {
@@ -2807,57 +2511,28 @@ public object FfiConverterSequenceTypeReconcileOp: FfiConverterRustBuffer<List<R
     }
     
 
-    @Throws(BuilderErr::class) fun `buildMergeBlob`(`pageId`: kotlin.String, `snapshotOfEdit`: kotlin.ByteArray, `existingBlocks`: List<ExistingBlock>, `isMainMenuPage`: kotlin.Boolean, `boss`: BossOfYrs): MergePlan {
-            return FfiConverterTypeMergePlan.lift(
+    @Throws(BuilderErr::class) fun `changeMainMenuStatus`(`pageId`: kotlin.String, `isMainMenuPage`: kotlin.Boolean, `sessionId`: kotlin.String): EverythingForChangeMainMenuStatus {
+            return FfiConverterTypeEverythingForChangeMainMenuStatus.lift(
     uniffiRustCallWithError(BuilderErr) { _status ->
-    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_blob(
-    
-        
-        FfiConverterString.lower(`pageId`),
-        FfiConverterByteArray.lower(`snapshotOfEdit`),
-        FfiConverterSequenceTypeExistingBlock.lower(`existingBlocks`),
-        FfiConverterBoolean.lower(`isMainMenuPage`),
-        FfiConverterTypeBossOfYrs.lower(`boss`),_status)
-}
-    )
-    }
-    
-
-    @Throws(BuilderErr::class) fun `buildMergeDisable`(`pageId`: kotlin.String): MergePlan {
-            return FfiConverterTypeMergePlan.lift(
-    uniffiRustCallWithError(BuilderErr) { _status ->
-    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_disable(
-    
-        
-        FfiConverterString.lower(`pageId`),_status)
-}
-    )
-    }
-    
-
-    @Throws(BuilderErr::class) fun `buildMergeEnable`(`pageId`: kotlin.String): MergePlan {
-            return FfiConverterTypeMergePlan.lift(
-    uniffiRustCallWithError(BuilderErr) { _status ->
-    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_enable(
-    
-        
-        FfiConverterString.lower(`pageId`),_status)
-}
-    )
-    }
-    
-
-    @Throws(BuilderErr::class) fun `buildMergeNewPage`(`pageId`: kotlin.String, `isMainMenuPage`: kotlin.Boolean, `snapshotOfEdit`: kotlin.ByteArray, `userId`: kotlin.String, `time`: kotlin.String): MergePlan {
-            return FfiConverterTypeMergePlan.lift(
-    uniffiRustCallWithError(BuilderErr) { _status ->
-    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_build_merge_new_page(
+    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_change_main_menu_status(
     
         
         FfiConverterString.lower(`pageId`),
         FfiConverterBoolean.lower(`isMainMenuPage`),
-        FfiConverterByteArray.lower(`snapshotOfEdit`),
-        FfiConverterString.lower(`userId`),
-        FfiConverterString.lower(`time`),_status)
+        FfiConverterString.lower(`sessionId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(BuilderErr::class) fun `changeMainMenuStatusFromReceivedLetter`(`pageId`: kotlin.String, `isMainMenuPage`: kotlin.Boolean): EverythingForChangingMainMenuStatusFromReceivedLetter {
+            return FfiConverterTypeEverythingForChangingMainMenuStatusFromReceivedLetter.lift(
+    uniffiRustCallWithError(BuilderErr) { _status ->
+    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_change_main_menu_status_from_received_letter(
+    
+        
+        FfiConverterString.lower(`pageId`),
+        FfiConverterBoolean.lower(`isMainMenuPage`),_status)
 }
     )
     }
@@ -2896,6 +2571,22 @@ public object FfiConverterSequenceTypeReconcileOp: FfiConverterRustBuffer<List<R
     }
     
 
+    @Throws(BuilderErr::class) fun `createPageFromReceivedSnapshot`(`pageId`: kotlin.String, `isMainMenuPage`: kotlin.Boolean, `snapshotOfEdit`: kotlin.ByteArray, `userId`: kotlin.String, `time`: kotlin.String): EverythingForCreatingPageFromReceivedSnapshot {
+            return FfiConverterTypeEverythingForCreatingPageFromReceivedSnapshot.lift(
+    uniffiRustCallWithError(BuilderErr) { _status ->
+    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_create_page_from_received_snapshot(
+    
+        
+        FfiConverterString.lower(`pageId`),
+        FfiConverterBoolean.lower(`isMainMenuPage`),
+        FfiConverterByteArray.lower(`snapshotOfEdit`),
+        FfiConverterString.lower(`userId`),
+        FfiConverterString.lower(`time`),_status)
+}
+    )
+    }
+    
+
     @Throws(BuilderErr::class) fun `deleteBlock`(`yrs`: BossOfYrs, `blockId`: kotlin.String, `sessionId`: kotlin.String): EverythingForDeleteBlock {
             return FfiConverterTypeEverythingForDeleteBlock.lift(
     uniffiRustCallWithError(BuilderErr) { _status ->
@@ -2918,6 +2609,18 @@ public object FfiConverterSequenceTypeReconcileOp: FfiConverterRustBuffer<List<R
         
         FfiConverterString.lower(`pageId`),
         FfiConverterString.lower(`sessionId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(BuilderErr::class) fun `disablePageFromReceivedLetter`(`pageId`: kotlin.String): EverythingForDisablingPageFromReceivedLetter {
+            return FfiConverterTypeEverythingForDisablingPageFromReceivedLetter.lift(
+    uniffiRustCallWithError(BuilderErr) { _status ->
+    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_disable_page_from_received_letter(
+    
+        
+        FfiConverterString.lower(`pageId`),_status)
 }
     )
     }
@@ -2953,6 +2656,21 @@ public object FfiConverterSequenceTypeReconcileOp: FfiConverterRustBuffer<List<R
     }
     
 
+    @Throws(BuilderErr::class) fun `editExistingPage`(`pageId`: kotlin.String, `snapshotOfEdit`: kotlin.ByteArray, `isMainMenuPage`: kotlin.Boolean, `boss`: BossOfYrs): EverythingForEditingExistingPage {
+            return FfiConverterTypeEverythingForEditingExistingPage.lift(
+    uniffiRustCallWithError(BuilderErr) { _status ->
+    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_edit_existing_page(
+    
+        
+        FfiConverterString.lower(`pageId`),
+        FfiConverterByteArray.lower(`snapshotOfEdit`),
+        FfiConverterBoolean.lower(`isMainMenuPage`),
+        FfiConverterTypeBossOfYrs.lower(`boss`),_status)
+}
+    )
+    }
+    
+
     @Throws(BuilderErr::class) fun `enablePage`(`pageId`: kotlin.String, `sessionId`: kotlin.String): EverythingForEnablePage {
             return FfiConverterTypeEverythingForEnablePage.lift(
     uniffiRustCallWithError(BuilderErr) { _status ->
@@ -2961,6 +2679,18 @@ public object FfiConverterSequenceTypeReconcileOp: FfiConverterRustBuffer<List<R
         
         FfiConverterString.lower(`pageId`),
         FfiConverterString.lower(`sessionId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(BuilderErr::class) fun `enablePageFromReceivedLetter`(`pageId`: kotlin.String): EverythingForEnablingPageFromReceivedLetter {
+            return FfiConverterTypeEverythingForEnablingPageFromReceivedLetter.lift(
+    uniffiRustCallWithError(BuilderErr) { _status ->
+    UniffiLib.uniffi_data_builder_for_operations_that_need_to_be_correct_fn_func_enable_page_from_received_letter(
+    
+        
+        FfiConverterString.lower(`pageId`),_status)
 }
     )
     }

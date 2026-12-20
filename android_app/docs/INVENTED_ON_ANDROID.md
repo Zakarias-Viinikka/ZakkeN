@@ -493,3 +493,19 @@ Android: `input_capture.js` has `setClaimReportedKeysEvenWhileComposing`, expose
 Reference location: `cqrs_state_synchronization/web_interface/markdown_js/src/input_capture.js`, `markdown_js/src/editor.js`, `android_app/app/src/main/java/z/zndroid/markdown_conversion/cm.kt`. Detail in `PAGE_INPUT_QUEUE_HANDOVER.md` ("IME composition").
 
 To verify: `-k test_010` ten times (10/10 as of 2026-12-20). Residual risk: claiming Enter during a real soft-keyboard composition cannot be tested on the emulator; try Enter mid-word on a phone with the real keyboard. Soft keyboards send an empty `e.code`, so the fallback does not claim their events.
+
+## 2026-12-20 Edit-page menu opens by holding the title (supersedes the 2026-11-30 pen button)
+
+Web's edit-page popup (`EditTitleMenu`: title field, "Remove from menu", "Delete page", "Cancel") opens by clicking the pen button on a menu row. Android has no pen: tapping a nav row's title opens the page, and holding the title opens the same popup (`MainPages/EditPageMenu.kt`). The eye button is untouched. The 2026-11-30 pen button and `RenameDialog` are gone; `actions/renamePage` still exists for the dev/e2e `rename_page` command, while the popup's title field calls `actions/editTitle` (web's `edit_title`) on every input.
+
+Everything else in the popup mirrors web: "Remove from menu" calls `changeMainMenuStatus(pageId, false)` and "Delete page" calls `disablePage` (no drop animation there, just the plain disable).
+
+Reference location: `android_app/app/src/main/java/z/zndroid/MainPages/NavRow.kt`, `MainPages/EditPageMenu.kt`, `MainPages/NavPage.kt`; web `web_interface/src/leptos_components/action_buttons/`.
+
+To verify: hold a nav title; the popup opens with the title prefilled, typing renames the page, Remove from menu drops it from the list, Delete page hides it.
+
+## 2026-12-20 Received letters: per-letter builders, fix_if_mismatch
+
+Web commit bcc1098 removed the Rust merge-plan layer (`build_merge_*`, `execute_plan`). Android's `ApplyLetter.kt` now uses the same per-letter builders and executors as web (`editExistingPage`, `createPageFromReceivedSnapshot`, `disable/enablePageFromReceivedLetter`, `changeMainMenuStatusFromReceivedLetter`), and ports web's `diff/check_diff.rs` + `diff/fix_if_mismatch.rs` as `sync/.../MirrorFix.kt::fixIfMismatch`, which rebuilds a page's mirror rows from the yrs doc when they disagree after a merge. `Importer.rebuildPage` uses `createPageFromReceivedSnapshot` too.
+
+To verify: `-k test_001` (web edit into open Android page) and the full suite (15 passed, 2026-12-20).

@@ -3,7 +3,9 @@ package z.zndroid.MainPages
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -46,21 +47,24 @@ import kotlin.math.roundToInt
 private const val HIDE_DELAY_MS = 1500L
 
 /**
- * One main-menu row: clickable title + eye. Eye press = hide the page (disablePage;
- * data stays). Sequence: eye closes (480 ms) and row dims; after HIDE_DELAY_MS the row
- * plays the lab's drop (DeletingBlockLab Drop variant: lift 200 ms, then 300 ms fall
- * with 3 deg tilt from bottom-left, fade from 135 ms, 120 ms pause, 120 ms height
- * collapse); then [onHide] runs the real disable. Pressing the eye again before the drop
- * starts cancels. If [onHide] returns false the row springs back.
+ * One main-menu row: title + eye. Tapping the title opens the page; holding it opens
+ * the edit-page menu ([onLongPress]) — Android's way in, where web uses the pen
+ * button. Eye press = hide the page (disablePage; data stays). Sequence: eye closes
+ * (480 ms) and row dims; after HIDE_DELAY_MS the row plays the lab's drop
+ * (DeletingBlockLab Drop variant: lift 200 ms, then 300 ms fall with 3 deg tilt from
+ * bottom-left, fade from 135 ms, 120 ms pause, 120 ms height collapse); then [onHide]
+ * runs the real disable. Pressing the eye again before the drop starts cancels. If
+ * [onHide] returns false the row springs back.
  *
  * e2e contract: eye content-desc is "Hide <title>" (flows.py hides pages with it).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NavRow(
     info: MenuPageRow,
     showDivider: Boolean,
     onOpen: () -> Unit,
-    onEditTitle: () -> Unit,
+    onLongPress: () -> Unit,
     onHide: suspend () -> Boolean,
 ) {
     val reduced = LocalReducedMotion.current
@@ -123,7 +127,11 @@ fun NavRow(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(role = Role.Button) { onOpen() }
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClick = { if (!pressed) onOpen() },
+                        onLongClick = { if (!pressed) onLongPress() },
+                    )
                     .padding(vertical = 10.dp, horizontal = 4.dp)
             ) {
                 Text(
@@ -136,10 +144,6 @@ fun NavRow(
                     }
                 )
             }
-            PenButton(
-                description = "Rename ${info.title}",
-                onClick = { if (!pressed) onEditTitle() },
-            )
             EyeButton(
                 closed = pressed,
                 description = "Hide ${info.title}",
@@ -196,45 +200,4 @@ private fun EyeButton(
     }
 }
 
-/**
- * Canvas pen icon: slim shaft, pointed tip, tilted -45° so it heads up-right.
- * Same line weight and colour as [EyeButton] so the two sit beside each other
- * without a style break. Role.Button + content-desc "Rename <title>" so the
- * e2e harness and a screen reader can find it.
- */
-@Composable
-private fun PenButton(
-    description: String,
-    onClick: () -> Unit,
-) {
-    val colors = LocalFeelColors.current
-    Box(
-        Modifier
-            .size(48.dp)
-            .clickable(role = Role.Button) { onClick() }
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(24.dp)) {
-            val stroke = 1.6f * density
-            rotate(-45f) {
-                val cx = size.width / 2f
-                val w = size.width * 0.22f
-                val h = size.height * 0.7f
-                val top = size.height / 2f - h / 2f
-                val bottom = size.height / 2f + h / 2f
-                val tipHeight = h * 0.22f
-                drawLine(colors.fgDim, Offset(cx - w / 2f, top), Offset(cx - w / 2f, bottom - tipHeight), stroke)
-                drawLine(colors.fgDim, Offset(cx + w / 2f, top), Offset(cx + w / 2f, bottom - tipHeight), stroke)
-                drawLine(colors.fgDim, Offset(cx - w / 2f, top), Offset(cx + w / 2f, top), stroke)
-                val tip = Path().apply {
-                    moveTo(cx - w / 2f, bottom - tipHeight)
-                    lineTo(cx, bottom)
-                    lineTo(cx + w / 2f, bottom - tipHeight)
-                    close()
-                }
-                drawPath(tip, color = colors.fgDim, style = Stroke(width = stroke))
-            }
-        }
-    }
-}
+
