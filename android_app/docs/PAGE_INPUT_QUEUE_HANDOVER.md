@@ -10,6 +10,10 @@ failed-merge recovery. Updated 2026-12-13 for atomic reads and caret placement,
 idle — see `INVENTED_ON_ANDROID.md` and the 2026-12-13 entry in
 `cqrs_state_synchronization/AI_UPDATES_THIS_DOC_EVERY_SESSION.md`.
 
+Updated 2026-12-20: the composing-key switch and the orphan line break (the
+2026-12-13 paragraph below said the line break was always a duplicate; it is
+not when the keydown was skipped). See the "IME composition" section.
+
 Read it with
 `docs/typing_corruption.md` and, for the rules written platform-neutrally,
 `cqrs_state_synchronization/web_interface/src/complex_state/page_input_queue/queued_input.rs`.
@@ -190,12 +194,45 @@ true for the rest of a burst, and gating on it left half the letters native.
 newline for an Enter keydown `onWindowKeydown` skipped because it read the key
 as composing; left native it landed in a block outside the queue, and a newline
 inside a block moves where the next Enter splits, so the letter after it went
-into a block that already held one. Enter's real split comes from the key path,
-so that default was a duplicate.
+into a block that already held one. (2026-12-20) That default is a duplicate
+only when the Enter keydown was claimed. When the keydown was skipped (the
+browser marked it composing, `isComposing` or keyCode 229) the line break is
+the only copy of that Enter, and preventing it is how the Enter vanished —
+`test_010_enter_then_letter.py` lost one Enter about half the time. The fix is
+an Android-only switch in `input_capture.js`,
+`cmBridge.setClaimReportedKeysEvenWhileComposing(true)`, off by default so web
+is unchanged; `cm.kt`'s `onPageFinished` turns it on just before
+`setInputCaptureEnabled(true)`. With it on:
+
+- A keydown for a `REPORTED_KEYS` key is claimed before the composing check.
+  The logical key is `e.key` if it is a reported key, otherwise `e.code` mapped
+  (Enter/NumpadEnter, Backspace, Delete, arrows, Home, End) when `e.key` is
+  `Process`/`Unidentified`/empty or keyCode 229. A printable letter read as
+  composing is still left to the IME.
+- The editor id falls back, when the event target has no editor id and is not
+  an input/textarea/contenteditable, to the last editor id a handler saw that
+  is still in the document (focus in limbo during a split).
+- `insertLineBreak`, `insertParagraph` and an `insertText` whose data holds a
+  newline are always prevented, even while composing. One credit flag says an
+  Enter keydown was claimed and its native default has not arrived: the next
+  newline is its duplicate and is dropped. Without the credit, a newline is an
+  Enter whose keydown the browser never gave us, and becomes a `key_press`
+  Enter. The credit is cleared by any keydown, any keyup, any other
+  `beforeinput`, any pointerdown. Event order decides it, never a timer.
+
+Residual risk: this cannot be tested against a real soft keyboard on the
+emulator. On a phone the split may happen while the IME still holds a
+composing region, and the editor snapshot may not yet contain uncommitted
+composing text; try Enter mid-word on the phone. Soft keyboards send an empty
+`e.code`, so the code fallback will not claim their events, which limits the
+exposure to keydowns that already say `key=Enter`.
 
 **Instrumenting the listener changes the result.** A `console.log` per
 `beforeinput` crosses the JS bridge and slows the loop enough to make a timing
 test pass. Count events in JS and dump the counters once per Enter instead.
+The 2026-12-20 Enter hunt used an in-page ring buffer drained from Kotlin on
+`QueueWentIdle` (temporary, removed after the fix); that is the way to trace
+capture without perturbing it.
 
 Dead keys produce no event of either kind. Undo/redo, paste, cut, select-all
 and dragging stay native.

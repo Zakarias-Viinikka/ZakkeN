@@ -26570,6 +26570,9 @@
 
   // src/input_capture.js
   var enabled = false;
+  var claimReportedKeysWhileComposing = false;
+  var enterClaimedAwaitingNativeDefault = false;
+  var lastSeenEditorIds = [];
   var REPORTED_KEYS = /* @__PURE__ */ new Set([
     "Enter",
     "Backspace",
@@ -26595,6 +26598,62 @@
     const el = target.closest("[data-cm-editor-id]");
     return el ? el.getAttribute("data-cm-editor-id") : null;
   }
+  function rememberEditorId(id2) {
+    if (!id2) return;
+    const i = lastSeenEditorIds.indexOf(id2);
+    if (i >= 0) lastSeenEditorIds.splice(i, 1);
+    lastSeenEditorIds.push(id2);
+    if (lastSeenEditorIds.length > 20) lastSeenEditorIds.shift();
+  }
+  function isAnotherEditableTarget(target) {
+    if (!(target instanceof Element)) return false;
+    if (target.closest("input, textarea, select")) return true;
+    const editable2 = target.closest("[contenteditable]");
+    if (!editable2) return false;
+    const value = editable2.getAttribute("contenteditable");
+    return value !== "false";
+  }
+  function editorIsStillInDocument(id2) {
+    const els = document.querySelectorAll("[data-cm-editor-id]");
+    for (let i = 0; i < els.length; i++) {
+      if (els[i].getAttribute("data-cm-editor-id") === id2) return true;
+    }
+    return false;
+  }
+  function resolveEditorId(target) {
+    const direct = editorIdFor(target);
+    if (direct) {
+      rememberEditorId(direct);
+      return direct;
+    }
+    if (!claimReportedKeysWhileComposing) return null;
+    if (isAnotherEditableTarget(target)) return null;
+    for (let i = lastSeenEditorIds.length - 1; i >= 0; i--) {
+      if (editorIsStillInDocument(lastSeenEditorIds[i])) {
+        return lastSeenEditorIds[i];
+      }
+    }
+    return null;
+  }
+  var CODE_TO_REPORTED_KEY = {
+    Enter: "Enter",
+    NumpadEnter: "Enter",
+    Backspace: "Backspace",
+    Delete: "Delete",
+    ArrowUp: "ArrowUp",
+    ArrowDown: "ArrowDown",
+    ArrowLeft: "ArrowLeft",
+    ArrowRight: "ArrowRight",
+    Home: "Home",
+    End: "End"
+  };
+  function logicalReportedKeyFor(e) {
+    if (REPORTED_KEYS.has(e.key)) return e.key;
+    if (e.key === "Process" || e.key === "Unidentified" || !e.key || e.keyCode === 229) {
+      return CODE_TO_REPORTED_KEY[e.code] || null;
+    }
+    return null;
+  }
   function dispatchInput(detail) {
     window.dispatchEvent(
       new CustomEvent("cm_input", { detail: JSON.stringify(detail) })
@@ -26602,9 +26661,30 @@
   }
   function onWindowKeydown(e) {
     if (!enabled) return;
-    if (e.isComposing || e.keyCode === 229) return;
-    const id2 = editorIdFor(e.target);
+    enterClaimedAwaitingNativeDefault = false;
+    const id2 = resolveEditorId(e.target);
+    const composingKey = e.isComposing || e.keyCode === 229;
+    if (composingKey && !claimReportedKeysWhileComposing) return;
     if (!id2) return;
+    if (claimReportedKeysWhileComposing) {
+      const logicalKey = logicalReportedKeyFor(e);
+      if (logicalKey !== null) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (logicalKey === "Enter") enterClaimedAwaitingNativeDefault = true;
+        dispatchInput({
+          kind: "key_press",
+          id: id2,
+          key: logicalKey,
+          shift: e.shiftKey,
+          ctrl: e.ctrlKey,
+          alt: e.altKey,
+          meta: e.metaKey
+        });
+        return;
+      }
+      if (composingKey) return;
+    }
     const text = typedTextFor(e);
     if (text !== null) {
       e.preventDefault();
@@ -26615,6 +26695,7 @@
     if (REPORTED_KEYS.has(e.key)) {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (e.key === "Enter") enterClaimedAwaitingNativeDefault = true;
       dispatchInput({
         kind: "key_press",
         id: id2,
@@ -26626,14 +26707,44 @@
       });
     }
   }
+  function onWindowKeyup(e) {
+    if (!enabled) return;
+    enterClaimedAwaitingNativeDefault = false;
+  }
   function onWindowPointerdown(e) {
     if (!enabled) return;
+    enterClaimedAwaitingNativeDefault = false;
     const id2 = editorIdFor(e.target);
     if (!id2) return;
     dispatchInput({ kind: "pointer_down", id: id2 });
   }
   function onWindowBeforeinput(e) {
     if (!enabled) return;
+    const id2 = resolveEditorId(e.target);
+    if (claimReportedKeysWhileComposing) {
+      const isNewline = e.inputType === "insertLineBreak" || e.inputType === "insertParagraph" || e.inputType === "insertText" && typeof e.data === "string" && e.data.indexOf("\n") >= 0;
+      if (isNewline) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (enterClaimedAwaitingNativeDefault) {
+          enterClaimedAwaitingNativeDefault = false;
+          return;
+        }
+        if (id2) {
+          dispatchInput({
+            kind: "key_press",
+            id: id2,
+            key: "Enter",
+            shift: false,
+            ctrl: false,
+            alt: false,
+            meta: false
+          });
+        }
+        return;
+      }
+      enterClaimedAwaitingNativeDefault = false;
+    }
     if (e.isComposing) return;
     if (e.inputType === "insertLineBreak") {
       e.preventDefault();
@@ -26642,7 +26753,6 @@
     }
     if (e.inputType !== "insertText") return;
     if (!e.data) return;
-    const id2 = editorIdFor(e.target);
     if (!id2) return;
     e.preventDefault();
     e.stopPropagation();
@@ -26653,6 +26763,7 @@
     if (attached) return;
     attached = true;
     window.addEventListener("keydown", onWindowKeydown, true);
+    window.addEventListener("keyup", onWindowKeyup, true);
     window.addEventListener("pointerdown", onWindowPointerdown, true);
     window.addEventListener("beforeinput", onWindowBeforeinput, true);
     window.addEventListener("compositionstart", () => {
@@ -26668,6 +26779,10 @@
   }
   function setInputCaptureEnabled(value) {
     enabled = !!value;
+  }
+  function setClaimReportedKeysEvenWhileComposing(value) {
+    claimReportedKeysWhileComposing = !!value;
+    if (!claimReportedKeysWhileComposing) enterClaimedAwaitingNativeDefault = false;
   }
   function inputCaptureIsEnabled() {
     return enabled;
@@ -26906,6 +27021,13 @@
     },
     setInputCaptureEnabled(value) {
       setInputCaptureEnabled(!!value);
+    },
+    // Android-only: claim reported keys (Enter, Backspace, ...) even when the
+    // browser marks the keydown composing, fall back to the last editor id, and
+    // turn a line break whose keydown was skipped into an Enter. Off by default;
+    // cm.kt turns it on right before setInputCaptureEnabled(true).
+    setClaimReportedKeysEvenWhileComposing(value) {
+      setClaimReportedKeysEvenWhileComposing(!!value);
     },
     getSnapshot(id2) {
       const rec = editors.get(id2);

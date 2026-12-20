@@ -6,6 +6,27 @@
 // (preventDefault + stopImmediatePropagation) so CodeMirror never sees them
 // directly; the executor replays each one when its target block is ready.
 //
+// Android-only switch: cmBridge.setClaimReportedKeysEvenWhileComposing(true).
+// Off by default, so web is unchanged and never turns it on. Android turns it
+// on in cm.kt's onPageFinished, right before setInputCaptureEnabled(true):
+// an IME burst can leave the browser marking an Enter keydown as composing,
+// and the plain path skipped it and then prevented the native line break, so
+// that Enter vanished. With the switch on:
+// - a whitelisted key (Enter, Backspace, ...) is claimed even when the browser
+//   says the keydown is composing (isComposing or keyCode 229), using e.key if
+//   it is a reported key and otherwise the physical e.code; a printable letter
+//   read as composing is still left to the IME;
+// - the editor id falls back to the last editor a handler saw and that is
+//   still in the document, when the event's target is not some other editable
+//   element (focus in limbo during a split);
+// - insertLineBreak / insertParagraph / a newline insertText are always
+//   prevented, even while composing. If an Enter keydown was just claimed, the
+//   line break is that Enter's native duplicate and is dropped (one credit,
+//   cleared by the next keydown, keyup, other beforeinput or pointerdown); if
+//   not, the Enter reached the page only as a line break, and is turned into a
+//   key_press Enter. This is the only copy of an Enter whose keydown the
+//   browser skipped as composing.
+//
 // Why this exists: fast typing plus Enter corrupts text because input arrives
 // before the block or caret it applies to exists. The queue turns the storm
 // into an ordered stream. This file is the capture half.
@@ -41,6 +62,13 @@
 // queue's scope).
 
 let enabled = false;
+let claimReportedKeysWhileComposing = false;
+// One credit: an Enter keydown was claimed and its native default (the line
+// break beforeinput) has not arrived yet. Event order decides, never a timer.
+let enterClaimedAwaitingNativeDefault = false;
+// Editor ids any capture handler has seen, most recent last. Used by the
+// switch's id fallback when the event target is in DOM-focus limbo.
+const lastSeenEditorIds = [];
 
 const REPORTED_KEYS = new Set([
   "Enter",
@@ -83,6 +111,81 @@ function editorIdFor(target) {
   return el ? el.getAttribute("data-cm-editor-id") : null;
 }
 
+// Editor ids any capture handler has resolved, most recent last. Only read by
+// the switch's fallback, when the event target is in DOM-focus limbo during a
+// split (focus landed on body, not in any block's editor).
+function rememberEditorId(id) {
+  if (!id) return;
+  const i = lastSeenEditorIds.indexOf(id);
+  if (i >= 0) lastSeenEditorIds.splice(i, 1);
+  lastSeenEditorIds.push(id);
+  if (lastSeenEditorIds.length > 20) lastSeenEditorIds.shift();
+}
+
+// True when the target is some other editable thing (an input, a textarea, or
+// a contenteditable that is not one of our editors' DOM). The fallback must
+// not steal that element's keys.
+function isAnotherEditableTarget(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest("input, textarea, select")) return true;
+  const editable = target.closest("[contenteditable]");
+  if (!editable) return false;
+  const value = editable.getAttribute("contenteditable");
+  return value !== "false";
+}
+
+function editorIsStillInDocument(id) {
+  const els = document.querySelectorAll("[data-cm-editor-id]");
+  for (let i = 0; i < els.length; i++) {
+    if (els[i].getAttribute("data-cm-editor-id") === id) return true;
+  }
+  return false;
+}
+
+// The target's editor id. With the switch on and no id on the target, falls
+// back to the last editor a handler saw that is still in the document.
+function resolveEditorId(target) {
+  const direct = editorIdFor(target);
+  if (direct) {
+    rememberEditorId(direct);
+    return direct;
+  }
+  if (!claimReportedKeysWhileComposing) return null;
+  if (isAnotherEditableTarget(target)) return null;
+  for (let i = lastSeenEditorIds.length - 1; i >= 0; i--) {
+    if (editorIsStillInDocument(lastSeenEditorIds[i])) {
+      return lastSeenEditorIds[i];
+    }
+  }
+  return null;
+}
+
+// Physical e.code to the logical key, for keydowns whose e.key is unusable
+// ("Process", "Unidentified", empty) or that the browser marks composing.
+const CODE_TO_REPORTED_KEY = {
+  Enter: "Enter",
+  NumpadEnter: "Enter",
+  Backspace: "Backspace",
+  Delete: "Delete",
+  ArrowUp: "ArrowUp",
+  ArrowDown: "ArrowDown",
+  ArrowLeft: "ArrowLeft",
+  ArrowRight: "ArrowRight",
+  Home: "Home",
+  End: "End",
+};
+
+// A reported key from e.key, or from e.code when e.key is unusable or the
+// keydown is composing. Null for anything not in REPORTED_KEYS (a letter
+// read as composing stays with the IME).
+function logicalReportedKeyFor(e) {
+  if (REPORTED_KEYS.has(e.key)) return e.key;
+  if (e.key === "Process" || e.key === "Unidentified" || !e.key || e.keyCode === 229) {
+    return CODE_TO_REPORTED_KEY[e.code] || null;
+  }
+  return null;
+}
+
 function dispatchInput(detail) {
   window.dispatchEvent(
     new CustomEvent("cm_input", { detail: JSON.stringify(detail) })
@@ -91,9 +194,36 @@ function dispatchInput(detail) {
 
 function onWindowKeydown(e) {
   if (!enabled) return;
-  if (e.isComposing || e.keyCode === 229) return;
-  const id = editorIdFor(e.target);
+  // Any keydown ends the loan of the credit: the next line break is not the
+  // native default of an earlier claimed Enter.
+  enterClaimedAwaitingNativeDefault = false;
+  const id = resolveEditorId(e.target);
+  const composingKey = e.isComposing || e.keyCode === 229;
+  if (composingKey && !claimReportedKeysWhileComposing) return;
   if (!id) return;
+
+  if (claimReportedKeysWhileComposing) {
+    const logicalKey = logicalReportedKeyFor(e);
+    if (logicalKey !== null) {
+      // Claimed before the composing check: the browser saying the keydown is
+      // composing must not lose an Enter/Backspace/... that we can replay.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (logicalKey === "Enter") enterClaimedAwaitingNativeDefault = true;
+      dispatchInput({
+        kind: "key_press",
+        id,
+        key: logicalKey,
+        shift: e.shiftKey,
+        ctrl: e.ctrlKey,
+        alt: e.altKey,
+        meta: e.metaKey,
+      });
+      return;
+    }
+    // A printable letter read as composing stays with the IME, as before.
+    if (composingKey) return;
+  }
 
   const text = typedTextFor(e);
   if (text !== null) {
@@ -106,6 +236,7 @@ function onWindowKeydown(e) {
   if (REPORTED_KEYS.has(e.key)) {
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (e.key === "Enter") enterClaimedAwaitingNativeDefault = true;
     dispatchInput({
       kind: "key_press",
       id,
@@ -118,8 +249,14 @@ function onWindowKeydown(e) {
   }
 }
 
+function onWindowKeyup(e) {
+  if (!enabled) return;
+  enterClaimedAwaitingNativeDefault = false;
+}
+
 function onWindowPointerdown(e) {
   if (!enabled) return;
+  enterClaimedAwaitingNativeDefault = false;
   const id = editorIdFor(e.target);
   if (!id) return;
   // Do NOT preventDefault: the browser's own mousedown focus/selection work
@@ -145,6 +282,39 @@ function onWindowPointerdown(e) {
 // `insertLineBreak` is prevented too, see below.
 function onWindowBeforeinput(e) {
   if (!enabled) return;
+  const id = resolveEditorId(e.target);
+  if (claimReportedKeysWhileComposing) {
+    const isNewline =
+      e.inputType === "insertLineBreak" ||
+      e.inputType === "insertParagraph" ||
+      (e.inputType === "insertText" && typeof e.data === "string" && e.data.indexOf("\n") >= 0);
+    if (isNewline) {
+      // Always prevented, composing or not: a native newline is never the
+      // queue's. Either it is the default of an Enter keydown just claimed
+      // (the credit says so, and this is its duplicate), or the Enter reached
+      // the page ONLY as a line break (its keydown was unreadable) and this is
+      // the one and only copy: turn it into a key_press Enter.
+      e.preventDefault();
+      e.stopPropagation();
+      if (enterClaimedAwaitingNativeDefault) {
+        enterClaimedAwaitingNativeDefault = false;
+        return;
+      }
+      if (id) {
+        dispatchInput({
+          kind: "key_press",
+          id,
+          key: "Enter",
+          shift: false,
+          ctrl: false,
+          alt: false,
+          meta: false,
+        });
+      }
+      return;
+    }
+    enterClaimedAwaitingNativeDefault = false;
+  }
   if (e.isComposing) return;
   // The browser's own newline for an Enter keydown that `onWindowKeydown` did
   // not claim (it skips keydowns it reads as composing). Left native it lands in
@@ -160,7 +330,6 @@ function onWindowBeforeinput(e) {
   }
   if (e.inputType !== "insertText") return;
   if (!e.data) return;
-  const id = editorIdFor(e.target);
   if (!id) return;
   e.preventDefault();
   // CodeMirror handles beforeinput on its own contenteditable. Capture runs
@@ -175,6 +344,7 @@ export function attachInputCapture() {
   if (attached) return;
   attached = true;
   window.addEventListener("keydown", onWindowKeydown, true);
+  window.addEventListener("keyup", onWindowKeyup, true);
   window.addEventListener("pointerdown", onWindowPointerdown, true);
   window.addEventListener("beforeinput", onWindowBeforeinput, true);
   window.addEventListener("compositionstart", () => { composing = true; }, true);
@@ -191,6 +361,14 @@ export function dispatchEditorReportedText(id, text, caret) {
 
 export function setInputCaptureEnabled(value) {
   enabled = !!value;
+}
+
+// Android-only switch, off by default so web is unchanged. See the header
+// comment: claim reported keys even while the browser says composing,
+// fall back to the last editor id, and turn an orphan line break into Enter.
+export function setClaimReportedKeysEvenWhileComposing(value) {
+  claimReportedKeysWhileComposing = !!value;
+  if (!claimReportedKeysWhileComposing) enterClaimedAwaitingNativeDefault = false;
 }
 
 export function inputCaptureIsEnabled() {

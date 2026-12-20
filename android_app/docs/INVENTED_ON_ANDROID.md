@@ -485,3 +485,11 @@ Mirror of web, recorded here because the pieces otherwise read like an Android-o
 Reference location: `MainPages/ViewPage/EditableBlock.kt`, `db/reads/Reads.kt`, `markdown_conversion/main_for_on_link_click/page_nav.kt`; web `cqrs_state_synchronization/web_interface/src/markdown_conversion/markdown_conversion.rs`.
 
 To verify: `-k test_020` passes (2026-12-19): a typed `[[PageNav|<id>]]` draws the target page's title.
+
+## 2026-12-20 Claim reported keys even while composing (Android switch in input_capture.js)
+
+Android: `input_capture.js` has `setClaimReportedKeysEvenWhileComposing`, exposed as `cmBridge.setClaimReportedKeysEvenWhileComposing`. Off by default; `cm.kt`'s `onPageFinished` turns it on right before `setInputCaptureEnabled(true)`. With it on, a whitelisted keydown is claimed even when the browser marks it composing (isComposing or keyCode 229), using `e.key` or, when that is unusable, the physical `e.code`; an orphan `insertLineBreak` / `insertParagraph` / newline `insertText` becomes an Enter `key_press` unless a just-claimed Enter's one-credit flag says it is that Enter's native duplicate; the editor id falls back to the last editor still in the document. Why: an IME burst can leave Enter's keydown marked composing, and the old path skipped the keydown and prevented the line break, losing the Enter (test_010). Web leaves the switch off and is unchanged.
+
+Reference location: `cqrs_state_synchronization/web_interface/markdown_js/src/input_capture.js`, `markdown_js/src/editor.js`, `android_app/app/src/main/java/z/zndroid/markdown_conversion/cm.kt`. Detail in `PAGE_INPUT_QUEUE_HANDOVER.md` ("IME composition").
+
+To verify: `-k test_010` ten times (10/10 as of 2026-12-20). Residual risk: claiming Enter during a real soft-keyboard composition cannot be tested on the emulator; try Enter mid-word on a phone with the real keyboard. Soft keyboards send an empty `e.code`, so the fallback does not claim their events.

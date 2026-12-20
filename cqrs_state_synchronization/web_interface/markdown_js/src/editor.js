@@ -21,6 +21,7 @@ import {
   attachInputCapture,
   dispatchEditorReportedText,
   inputCaptureIsEnabled,
+  setClaimReportedKeysEvenWhileComposing as setClaimComposingKeys,
   setInputCaptureEnabled as setCaptureEnabled,
 } from "./input_capture.js";
 
@@ -100,8 +101,9 @@ function minimalDiff(a, b) {
 //
 // Once window-level capture is on (input_capture.js), the queue owns every key
 // and this keymap returns before reporting: only one of the two may report a
-// key, or it would be queued twice. Android never turns capture on, so Android
-// still gets its key reports from here.
+// key, or it would be queued twice. Android turns capture on from cm.kt's
+// onPageFinished, so Android reports through capture; this keymap is what web
+// and any capture-off page still use.
 const REPORTED_KEYS = ["ArrowUp", "ArrowDown", "Enter", "Backspace", "Delete"];
 
 function keyReporter(id) {
@@ -319,6 +321,14 @@ window.cmBridge = {
 
   setInputCaptureEnabled(value) {
     setCaptureEnabled(!!value);
+  },
+
+  // Android-only: claim reported keys (Enter, Backspace, ...) even when the
+  // browser marks the keydown composing, fall back to the last editor id, and
+  // turn a line break whose keydown was skipped into an Enter. Off by default;
+  // cm.kt turns it on right before setInputCaptureEnabled(true).
+  setClaimReportedKeysEvenWhileComposing(value) {
+    setClaimComposingKeys(!!value);
   },
 
   getSnapshot(id) {

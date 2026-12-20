@@ -173,7 +173,15 @@ object Cm {
                 super.onPageFinished(view, url)
                 // One JS context for the whole page, so capture is turned on once.
                 // A key swallowed by it is replayed by the executor later.
-                view?.evaluateJavascript("cmBridge.setInputCaptureEnabled(true)", null)
+                // The composing-key switch goes first: Android needs structural
+                // keys claimed even when the browser marks the keydown composing
+                // (an IME burst leaves isComposing set and the Enter was lost).
+                // Web leaves the switch off.
+                view?.evaluateJavascript(
+                    "cmBridge.setClaimReportedKeysEvenWhileComposing(true);" +
+                        "cmBridge.setInputCaptureEnabled(true)",
+                    null,
+                )
                 val ops = synchronized(hostLock) {
                     hostLoaded = true
                     val copy = hostPending.toList()
@@ -621,8 +629,21 @@ object Cm {
          */
         @JavascriptInterface
         fun postInput(detailJson: String) {
-            val raw = parseRawInput(detailJson) ?: return
-            val handler = inputHandlers[rawEditorId(raw)] ?: return
+            // Both returns below are silent drops otherwise: the input was
+            // captured and claimed in the page, so losing it here loses a key.
+            val raw = parseRawInput(detailJson)
+            if (raw == null) return // parseRawInput logged the err_msg
+            val editorId = rawEditorId(raw)
+            val handler = inputHandlers[editorId]
+            if (handler == null) {
+                Log.e(
+                    TAG,
+                    "err_msg=captured ${raw::class.simpleName} for editor $editorId has no " +
+                        "input handler, so it was dropped, method=postInput, " +
+                        "file=markdown_conversion/cm.kt",
+                )
+                return
+            }
             try {
                 handler(raw)
             } catch (e: Throwable) {

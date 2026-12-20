@@ -1,3 +1,30 @@
+Sunday, 20 December 2026 (an Enter that arrived while composing no longer vanishes)
+====================================================================================
+
+`android_e2e/tester/tests/test_010_enter_then_letter.py` failed about half the
+time with one Enter missing. A traced failing run: 12 physical Enters, 15
+keydowns (11 claimed, 4 skipped as composing). Three of the skipped ones got a
+follow-up `code=Enter` keydown that was claimed, so their Enter survived; the
+fourth was skipped by the composing check, its `insertLineBreak` was prevented
+by `onWindowBeforeinput`, and no follow-up keydown came. Handled by (a) in the
+table: the loss was in capture.
+
+Fix: an Android-only switch in `input_capture.js`,
+`cmBridge.setClaimReportedKeysEvenWhileComposing(true)`, off by default so web
+is unchanged, turned on from `cm.kt`'s `onPageFinished` just before
+`setInputCaptureEnabled(true)`. With it on, a `REPORTED_KEYS` keydown is
+claimed before the composing check (logical key from `e.key`, else `e.code`);
+the editor id falls back to the last editor seen still in the document when
+the target is not another editable; `insertLineBreak`/`insertParagraph`/newline
+`insertText` are always prevented and either dropped as the duplicate of a
+just-claimed Enter (one credit flag cleared by the next keydown, keyup, other
+beforeinput or pointerdown, event order not timers) or converted into an Enter
+`key_press` when no keydown was claimed. Detail in
+`android_app/docs/PAGE_INPUT_QUEUE_HANDOVER.md` and `INVENTED_ON_ANDROID.md`.
+`postInput` now logs an err_msg for the two returns that used to be silent.
+
+Result: test_010 10/10 on the final build; full Android suite 15 passed.
+
 Tuesday, 14 December 2026 (groups feature, web client)
 ======================================================
 
