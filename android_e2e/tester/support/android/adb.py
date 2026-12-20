@@ -62,7 +62,7 @@ def shell(command, timeout=None, check=True):
     if not parts:
         raise AdbError("empty shell command")
     first = parts[0]
-    allowed_first = ("am", "pm", "pidof", "run-as", "input")
+    allowed_first = ("am", "pm", "pidof", "run-as", "input", "dumpsys")
     if first not in allowed_first:
         raise AdbError(
             f"adb shell command {command!r} starts with {first!r}, which is not whitelisted "
@@ -75,6 +75,12 @@ def shell(command, timeout=None, check=True):
             )
     out = _run(["shell", command], timeout=timeout, check=check).stdout
     return out.replace("\r\n", "\n").strip()
+
+
+def ime_shown():
+    """True when the soft keyboard is up (read from dumpsys input_method)."""
+    out = _run(["shell", "dumpsys input_method"]).stdout
+    return "mInputShown=true" in out
 
 
 def approved_ui_dump():

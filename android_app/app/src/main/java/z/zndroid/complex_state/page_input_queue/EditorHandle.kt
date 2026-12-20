@@ -144,9 +144,16 @@ class EditorHandle(
             // caret was just placed in (2026-12-13 device bug). The WebView is
             // shared by every block, so in the steady state it already has focus
             // and this does nothing.
+            // While the keyboard gate is off the host WebView is deliberately not
+            // focusable (ImeGatedWebView); a caller that wants focus turns the
+            // gate on first, which is what makes the WebView take it.
+            if (ReceivingInput.current() == null) return@post
             if (webView.hasFocus()) return@post
             webView.requestFocus()
             webView.requestFocusFromTouch()
+            // The gate may have opened just before focus arrived (a structural
+            // turnOn); ask for the keyboard now that the WebView has focus.
+            (webView as? z.zndroid.markdown_conversion.ImeGatedWebView)?.showImeIfReceiving()
         }
     }
 

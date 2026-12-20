@@ -97,6 +97,70 @@ object E2eTapAndMenuCommands {
         return JSONObject().put("label", label).put("x", cx.toDouble()).put("y", cy.toDouble())
     }
 
+    // ---- hold / drag -----------------------------------------------------
+
+    /** A finger goes down on the block, stays put for hold_ms, lifts. Not a click. */
+    suspend fun hold(args: JSONObject): JSONObject {
+        val blockId = args.optString("block_id", "")
+        if (blockId.isEmpty()) throw CommandFailure("bad_args", "hold needs block_id")
+        val webView = E2eEditorRegistry.find(blockId)
+            ?: throw CommandFailure("editor_not_open", "block $blockId has no live editor; is its page open?")
+        val fraction = args.optDouble("fraction", 0.6).coerceIn(0.0, 1.0)
+        val holdMs = args.optLong("hold_ms", 800L).coerceIn(100L, 5000L)
+        val (x, y) = windowPoint(webView, fraction, blockId)
+        withContext(Dispatchers.Main) {
+            val root = webView.rootView
+            val t0 = SystemClock.uptimeMillis()
+            dispatchTouch(root, t0, t0, MotionEvent.ACTION_DOWN, x, y)
+            waitUntilUptime(t0 + holdMs)
+            dispatchTouch(root, t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y)
+            delay(500)
+        }
+        return JSONObject().put("x", x.toDouble()).put("y", y.toDouble()).put("hold_ms", holdMs)
+    }
+
+    /** A finger goes down on the block, slides dy pixels (negative = up, scrolls the page down), lifts. Not a click. */
+    suspend fun drag(args: JSONObject): JSONObject {
+        val blockId = args.optString("block_id", "")
+        if (blockId.isEmpty()) throw CommandFailure("bad_args", "drag needs block_id")
+        val webView = E2eEditorRegistry.find(blockId)
+            ?: throw CommandFailure("editor_not_open", "block $blockId has no live editor; is its page open?")
+        val fraction = args.optDouble("fraction", 0.6).coerceIn(0.0, 1.0)
+        val dy = args.optDouble("dy", -500.0).toFloat()
+        val durationMs = args.optLong("duration_ms", 600L).coerceIn(50L, 5000L)
+        val steps = args.optInt("steps", 12).coerceIn(1, 100)
+        val (x, y) = windowPoint(webView, fraction, blockId)
+        withContext(Dispatchers.Main) {
+            val root = webView.rootView
+            val t0 = SystemClock.uptimeMillis()
+            dispatchTouch(root, t0, t0, MotionEvent.ACTION_DOWN, x, y)
+            for (i in 1..steps) {
+                waitUntilUptime(t0 + durationMs * i / steps)
+                dispatchTouch(
+                    root, t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE,
+                    x, y + dy * i / steps
+                )
+            }
+            dispatchTouch(root, t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y + dy)
+            delay(500)
+        }
+        return JSONObject().put("x", x.toDouble()).put("y", y.toDouble()).put("dy", dy.toDouble())
+    }
+
+    // ---- receiving_input (test hook) -------------------------------------
+
+    /** Test hook: turn the keyboard gate off, or on for block_id. */
+    suspend fun receivingInput(args: JSONObject): JSONObject {
+        val blockId = args.optString("block_id", "")
+        if (blockId.isEmpty()) {
+            z.zndroid.complex_state.page_input_queue.ReceivingInput.turnOff()
+        } else {
+            z.zndroid.complex_state.page_input_queue.ReceivingInput.turnOn(blockId)
+        }
+        delay(300)
+        return JSONObject().put("receiving", z.zndroid.complex_state.page_input_queue.ReceivingInput.current() ?: JSONObject.NULL)
+    }
+
     // ---- clipboard_text --------------------------------------------------
 
     /** The clipboard text as the app would read it back. */
@@ -197,6 +261,52 @@ object E2eTapAndMenuCommands {
             .put("x", tapX.toDouble())
             .put("y", tapY.toDouble())
             .put("selection", selJson)
+    }
+
+    /** Window-pixel point at `fraction` along the block's editor text. */
+    private suspend fun windowPoint(webView: WebView, fraction: Double, blockId: String): Pair<Float, Float> {
+        val script = """
+            (function () {
+              var box = document.querySelector('[data-block-id="' + ${JSONObject.quote(blockId)} + '"]');
+              if (!box) return "";
+              var line = box.querySelector('.cm-line');
+              if (!line) return "";
+              var r = line.getBoundingClientRect();
+              if (r.width <= 0 || r.height <= 0) return "";
+              var tr = r;
+              try {
+                var range = document.createRange();
+                range.selectNodeContents(line);
+                var rr = range.getBoundingClientRect();
+                if (rr.width > 0) tr = rr;
+              } catch (e) {}
+              var x = tr.left + tr.width * $fraction;
+              var y = r.top + r.height / 2;
+              return x + "," + y + "," + window.devicePixelRatio;
+            })()
+        """.trimIndent()
+        val parts = evalJs(webView, script)?.trim('"')?.split(",") ?: emptyList()
+        if (parts.size != 3) {
+            throw CommandFailure("not_ready", "block $blockId has no laid-out line to tap")
+        }
+        val cssX = parts[0].toDoubleOrNull()
+        val cssY = parts[1].toDoubleOrNull()
+        val dpr = parts[2].toDoubleOrNull()
+        if (cssX == null || cssY == null || dpr == null) {
+            throw CommandFailure("not_ready", "block $blockId gave no tap point: ${parts.joinToString(",")}")
+        }
+        var px = 0f
+        var py = 0f
+        withContext(Dispatchers.Main) {
+            val root = webView.rootView
+            val locWeb = IntArray(2)
+            webView.getLocationInWindow(locWeb)
+            val locRoot = IntArray(2)
+            root.getLocationInWindow(locRoot)
+            px = (locWeb[0] - locRoot[0]) + (cssX * dpr).toFloat()
+            py = (locWeb[1] - locRoot[1]) + (cssY * dpr).toFloat()
+        }
+        return px to py
     }
 
     private suspend fun evalJs(webView: WebView, script: String): String? =

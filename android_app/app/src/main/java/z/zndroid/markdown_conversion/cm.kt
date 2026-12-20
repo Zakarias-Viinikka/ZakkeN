@@ -681,9 +681,21 @@ object Cm {
                     return false
                 }
                 "tap" -> {
-                    // Tapping a block is what says the keyboard is receiving for
-                    // it. Nothing else decides that; see ReceivingInput.
+                    // A CLICK on a block (editor_host.html's click classifier: short,
+                    // no movement) is what says the keyboard is receiving for it.
+                    // Touching, holding or dragging never gets here. See
+                    // ReceivingInput; the host WebView is an ImeGatedWebView.
                     ReceivingInput.turnOn(id)
+                    mainHandler.post {
+                        // turnOn above (an off->on flip) queued imeGateOpened on the
+                        // WebView ahead of this, so the WebView is focusable and has
+                        // Android focus by now. Make sure the keyboard is up, and put
+                        // DOM focus back in the tapped block: the page was unfocused
+                        // during the tap, and gaining Android focus can hand DOM
+                        // focus to the page's first node.
+                        (hostWebView as? ImeGatedWebView)?.showImeIfReceiving()
+                        focusKeepCaret(id)
+                    }
                     return false
                 }
                 "tap_outside" -> {

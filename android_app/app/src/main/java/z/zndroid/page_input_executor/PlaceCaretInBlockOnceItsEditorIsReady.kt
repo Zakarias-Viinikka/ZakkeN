@@ -113,8 +113,14 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
     // reach the IME, so the split's destination turns it on too. Nothing else
     // does: a block becoming ready, a remote merge and a reconcile all leave the
     // keyboard alone.
-    ReceivingInput.turnOn(blockId)
+    // Order matters now that the host WebView is only focusable while the gate
+    // is on: turnOn queues imeGateOpened, which takes Android focus. CodeMirror's
+    // DOM focus has to be set BEFORE that, or the WebView gaining focus runs its
+    // own caret placement / hands DOM focus to the title (the 2026-11-25 caret
+    // twitch, back as lost letters after a split). Same order on the wire as
+    // before the focus gating: CM focus, Android focus, CM focus again.
     handle.focusKeepCaret()
+    ReceivingInput.turnOn(blockId)
     handle.requestAndroidFocus()
     // A WebView that had to take Android focus moves DOM focus to the page's
     // first focusable element. This call goes through the same post queue as the

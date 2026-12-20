@@ -212,6 +212,34 @@ class AndroidApp:
             args["hold_ms"] = int(hold_ms)
         return self.cmd("double_tap", _timeout=_DEFAULT_STEPS_BUDGET_SECS, **args)
 
+    def hold(self, block_id, fraction=0.6, hold_ms=800):
+        """A finger down on the block, stays hold_ms, lifts. Not a click."""
+        return self.cmd(
+            "hold",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            block_id=block_id,
+            fraction=float(fraction),
+            hold_ms=int(hold_ms),
+        )
+
+    def drag(self, block_id, fraction=0.6, dy=-500, duration_ms=600):
+        """A finger down on the block, slides dy pixels (negative = up), lifts. Not a click."""
+        return self.cmd(
+            "drag",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            block_id=block_id,
+            fraction=float(fraction),
+            dy=int(dy),
+            duration_ms=int(duration_ms),
+        )
+
+    def receiving_input(self, block_id=None):
+        """Test hook: turn the keyboard gate off, or on for a block."""
+        args = {}
+        if block_id is not None:
+            args["block_id"] = block_id
+        return self.cmd("receiving_input", **args)
+
     def press_menu_button(self, label, after_ms=None):
         """Press a button of the special menu with a real touch at its on-screen
         box, dispatched into the window from inside the app, so the button's own

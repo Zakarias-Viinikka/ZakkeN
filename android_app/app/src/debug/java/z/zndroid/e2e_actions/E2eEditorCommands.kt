@@ -12,6 +12,8 @@ import z.zndroid.db.reads.getBlocksForPageOrdered
 import z.zndroid.markdown_conversion.Cm
 import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.OpenPageRegistry
+import z.zndroid.complex_state.page_input_queue.ReceivingInput
+import z.zndroid.markdown_conversion.ImeGatedWebView
 
 /**
  * Debug-only. The e2e commands that wait for the editor or read its state:
@@ -138,8 +140,23 @@ object E2eEditorCommands {
         withContext(Dispatchers.Main) {
             if (offset >= 0) Cm.setSelection(blockId, offset, offset)
             Cm.focusKeepCaret(blockId)
-            webView.requestFocus()
-            webView.requestFocusFromTouch()
+            // A headless session has no click, so this hook is the click: it turns
+            // the keyboard gate on for the block. The host WebView is not
+            // focusable while the gate is off, so without this it can never take
+            // Android focus. The focus request is posted so it runs after the
+            // queued focusKeepCaret above (CM focus first, Android focus second),
+            // and CM focus is asked for once more behind it.
+            ReceivingInput.turnOn(blockId)
+            val gated = webView as? ImeGatedWebView
+            webView.post {
+                if (gated != null) {
+                    gated.imeGateOpened()
+                } else {
+                    webView.requestFocus()
+                    webView.requestFocusFromTouch()
+                }
+            }
+            Cm.focusKeepCaret(blockId)
         }
         val budgetMs = args.optLong("timeout_ms", E2eActionRunner.STEP_TIMEOUT_MS)
         val deadline = System.currentTimeMillis() + budgetMs

@@ -302,3 +302,44 @@ shows once per process.
 Difference from web: web drops only the doc, so the rows and the caret stay.
 Android rebuilds the whole session, so the page shows its loading state and the
 caret and scroll position are lost.
+
+## The keyboard opens on a click, not on a touch (2026-12-20)
+
+Rule: "a click is a click; if not click, don't click." A hold, a drag or a
+scroll never raises, lowers or otherwise changes the soft keyboard.
+
+- Click detection lives in ONE place, `assets/markdown_web_output/editor_host.html`
+  (the click classifier above the double-tap guard): primary pointer, at most 12 px
+  of movement, pointerup within 500 ms. `pointercancel` (the browser's scroll) is
+  not a click. A click on an editor reports `tap`; outside every block it reports
+  `tap_outside`; on the page's own controls (:: handle, group toggle, bubble) or a
+  block's padding it reports nothing. An editor click is applied 300 ms after
+  lift and a new touch in that window cancels it (double tap = special menu).
+- `input_capture.js` is unchanged (web unchanged). Its `pointer_down` item still
+  sets `current_target` and restores Android focus, but `ApplyUserPointedAtEditor`
+  no longer calls `ReceivingInput.turnOn`.
+- The WebView cannot raise the IME by itself any more: the host is an
+  `ImeGatedWebView` that is NOT FOCUSABLE (and not focusable in touch mode)
+  while `ReceivingInput.current()` is null, and its `onCreateInputConnection`
+  returns null as a second line. A null input connection alone was not enough:
+  Chromium raises the IME on any touch it can focus (2026-12-20, test_021).
+  `ReceivingInput.onChange` (off<->on only) makes it focusable, takes Android
+  focus, `restartInput` and shows the keyboard; off makes it non-focusable
+  (drops focus) and hides. Structural placement (split, merge, arrows, fresh
+  page) still calls `turnOn` and still raises the keyboard. `ViewPage` hides the
+  IME if insets show it while the gate is closed and no menu is open.
+- The keyboard must not compose (2026-12-20, `ImeGatedWebView.onCreateInputConnection`):
+  the IME re-attaches on every focus move (a split's caret placement focuses the
+  new block) and the stock WebEditText input type starts a composing region
+  (`compositionstart`) with no key pressed. `cm_bridge.js` leaves composing input
+  to the browser, so letters that arrive while its `composing` flag is set are
+  not captured and land wherever focus is when the IME commits them (test_008:
+  every word after an Enter had only its first letter, the rest landed a block
+  late). `outAttrs.inputType` is set to `TYPE_CLASS_TEXT |
+  TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | TYPE_TEXT_FLAG_NO_SUGGESTIONS` and
+  `IME_FLAG_NO_PERSONALIZED_LEARNING`, which makes the IME commit one character
+  at a time and never compose. Cost: CJK input (no composing region, no
+  candidate conversion).
+- Known limit: if the user hides the keyboard with the system back gesture while
+  `ReceivingInput` is on, the flag stays on, so a hold can raise it natively
+  again until the next click outside.

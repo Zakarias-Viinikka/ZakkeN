@@ -98,6 +98,9 @@ class E2eReceiver : BroadcastReceiver() {
         // the app (the live suite may not use `adb shell input tap`).
         "tap" -> success(E2eTapAndMenuCommands.tap(args))
         "double_tap" -> success(E2eTapAndMenuCommands.doubleTap(args))
+        "hold" -> success(E2eTapAndMenuCommands.hold(args))
+        "drag" -> success(E2eTapAndMenuCommands.drag(args))
+        "receiving_input" -> success(E2eTapAndMenuCommands.receivingInput(args))
         "press_menu_button" -> success(E2eTapAndMenuCommands.pressMenuButton(args))
         "clipboard_text" -> success(E2eTapAndMenuCommands.clipboardText(appContext))
 
@@ -198,6 +201,9 @@ class E2eReceiver : BroadcastReceiver() {
             "run_dev_check",
             "tap",
             "double_tap",
+            "hold",
+            "drag",
+            "receiving_input",
             "press_menu_button",
         )
 
@@ -224,6 +230,9 @@ class E2eReceiver : BroadcastReceiver() {
             "run_dev_check",
             "tap",
             "double_tap",
+            "hold",
+            "drag",
+            "receiving_input",
             "press_menu_button",
         )
     }

@@ -154,26 +154,113 @@
     if (consumed) ev.preventDefault();
   });
 
-  // Android-only: a tap that lands nowhere near a block turns the keyboard off.
-  // That is the only thing this reports; a tap ON a block is already reported by
-  // input_capture.js as a `pointer_down` item, and the executor is where a tap
-  // becomes "the keyboard receives for this block" (see ReceivingInput.kt).
+
+  // Android-only: the ONE place that decides whether a touch is a click.
+  // "A click is a click; if not click, don't click."
+  //
+  // A touch is a click only when it is the primary pointer, stays within
+  // CLICK_SLOP_PX of where it went down, and lifts (pointerup) within
+  // CLICK_MAX_MS. A hold, a drag or scroll (the browser ends those with
+  // pointercancel) and a second finger are NOT clicks and report NOTHING: no
+  // tap, no tap_outside, so the keyboard is left exactly as it was.
+  //
+  // What a click reports depends on where it landed:
+  //   on a block's editor      -> "tap" {id}: keyboard on for that block
+  //   on no block at all       -> "tap_outside": keyboard off
+  //   on the page's own controls (:: handle, group toggle, bubble) or on a
+  //   block's padding          -> nothing: the keyboard stays as it is
+  //
+  // A click on an editor is applied DOUBLE_TAP_WINDOW_MS after the finger lifts,
+  // and any new touch inside that window cancels it and drops the second tap
+  // too, so a double tap (the special menu's gesture) changes nothing here.
+  // A click outside every block is applied at once.
   //
   // Capture phase, and it does NOT preventDefault: the editor still places its
-  // own caret and keeps its own selection. Only a TOUCH pointer counts; a mouse
-  // or a stylus never raises a soft keyboard.
-  document.addEventListener("pointerdown", function (ev) {
+  // own caret and keeps its own selection. Only a TOUCH or pen pointer counts.
+  // The keyboard itself is gated natively (ImeGatedWebView), so nothing the
+  // browser does with a touch can raise it; this only reports clicks.
+  var CLICK_SLOP_PX = 12;
+  var CLICK_MAX_MS = 500;
+  var clickGesture = null;       // the touch being tracked, or null
+  var pendingClickTimer = null;  // an editor click waiting out the double-tap window
+
+  function reportToKotlin(kind, id) {
     if (!window.CmHost) return;
-    if (ev.pointerType !== "touch" && ev.pointerType !== "pen") return;
-    var target = ev.target;
-    var box = (target && target.closest) ? target.closest(".zk-block") : null;
-    if (box) return;
-    // The bubble is the drag UI, not "outside": touching it must not turn the
-    // keyboard off.
-    if (target && target.closest && target.closest(".zk-bubble")) return;
     try {
-      window.CmHost.postEvent(JSON.stringify({ kind: "tap_outside", id: "" }));
+      window.CmHost.postEvent(JSON.stringify({ kind: kind, id: id }));
     } catch (e) { /* logged in Kotlin */ }
+  }
+
+  function whereTheTouchLanded(target) {
+    if (!target || !target.closest) return { kind: "outside", id: "" };
+    if (target.closest(".zk-bubble, .zk-handle, .zk-group-toggle")) {
+      return { kind: "chrome", id: "" };
+    }
+    var box = target.closest(".zk-block");
+    if (!box) return { kind: "outside", id: "" };
+    if (target.closest(".zk-editor")) {
+      var blockId = box.getAttribute("data-block-id") || "";
+      if (blockId) return { kind: "editor", id: blockId };
+    }
+    // Inside a block but not on its text (padding, a group edge): nothing.
+    return { kind: "chrome", id: "" };
+  }
+
+  function clickDistance(gesture, ev) {
+    var dx = ev.clientX - gesture.x;
+    var dy = ev.clientY - gesture.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  document.addEventListener("pointerdown", function (ev) {
+    if (ev.pointerType !== "touch" && ev.pointerType !== "pen") return;
+    if (!ev.isPrimary) { clickGesture = null; return; }  // a second finger is not a click
+    // Any new touch inside the double-tap window cancels the pending click and
+    // is itself dropped.
+    var dropped = pendingClickTimer !== null;
+    if (dropped) {
+      clearTimeout(pendingClickTimer);
+      pendingClickTimer = null;
+    }
+    var where = whereTheTouchLanded(ev.target);
+    clickGesture = {
+      pointerId: ev.pointerId,
+      x: ev.clientX,
+      y: ev.clientY,
+      t: ev.timeStamp,
+      kind: where.kind,
+      id: where.id,
+      moved: false,
+      dropped: dropped
+    };
+  }, true);
+
+  document.addEventListener("pointermove", function (ev) {
+    var g = clickGesture;
+    if (!g || ev.pointerId !== g.pointerId || g.moved) return;
+    if (clickDistance(g, ev) > CLICK_SLOP_PX) g.moved = true;
+  }, true);
+
+  document.addEventListener("pointercancel", function (ev) {
+    if (clickGesture && ev.pointerId === clickGesture.pointerId) clickGesture = null;
+  }, true);
+
+  document.addEventListener("pointerup", function (ev) {
+    var g = clickGesture;
+    if (!g || ev.pointerId !== g.pointerId) return;
+    clickGesture = null;
+    if (g.moved || g.dropped) return;
+    if (clickDistance(g, ev) > CLICK_SLOP_PX) return;
+    if (ev.timeStamp - g.t >= CLICK_MAX_MS) return;  // a hold, not a click
+    if (g.kind === "outside") {
+      reportToKotlin("tap_outside", "");
+    } else if (g.kind === "editor") {
+      var id = g.id;
+      pendingClickTimer = setTimeout(function () {
+        pendingClickTimer = null;
+        reportToKotlin("tap", id);
+      }, DOUBLE_TAP_WINDOW_MS);
+    }
   }, true);
 
   // Android-only: the capture half of the page input queue. "cm_input" carries
@@ -190,9 +277,10 @@
   // cancels whatever the speed.
   // The special menu's own double-tap detector (Compose, interceptDoubleTap) is
   // untouched: it still sees both taps and opens the menu. Only the pointer_down
-  // item is held back, because that item is what turns ReceivingInput on and
-  // restores Android focus. Everything else (typed text, keys) goes straight
-  // through.
+  // item is held back, because that item sets the executor's target and restores
+  // Android focus. It does NOT turn the keyboard on: only a confirmed click does
+  // (the click classifier above, which waits out this same window). Everything
+  // else (typed text, keys) goes straight through.
   var DOUBLE_TAP_WINDOW_MS = 300;
   var pendingTapTimer = null;
   // Selection of each tapped block as it was BEFORE the tap moved it, so a

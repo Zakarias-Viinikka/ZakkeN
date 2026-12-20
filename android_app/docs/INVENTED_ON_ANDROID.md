@@ -509,3 +509,17 @@ To verify: hold a nav title; the popup opens with the title prefilled, typing re
 Web commit bcc1098 removed the Rust merge-plan layer (`build_merge_*`, `execute_plan`). Android's `ApplyLetter.kt` now uses the same per-letter builders and executors as web (`editExistingPage`, `createPageFromReceivedSnapshot`, `disable/enablePageFromReceivedLetter`, `changeMainMenuStatusFromReceivedLetter`), and ports web's `diff/check_diff.rs` + `diff/fix_if_mismatch.rs` as `sync/.../MirrorFix.kt::fixIfMismatch`, which rebuilds a page's mirror rows from the yrs doc when they disagree after a merge. `Importer.rebuildPage` uses `createPageFromReceivedSnapshot` too.
 
 To verify: `-k test_001` (web edit into open Android page) and the full suite (15 passed, 2026-12-20).
+
+## 2026-12-20 Soft keyboard opens on a click only, and never composes
+
+Android: the soft keyboard is gated by `ReceivingInput` (block id or null). The host WebView is an `ImeGatedWebView` that is non-focusable (and non-focusable in touch mode) while the gate is closed, and returns a null input connection; `ReceivingInput.onChange` makes it focusable, takes Android focus, `restartInput`s and shows the IME (or drops focus and hides it). Click detection is one place: `editor_host.html`'s click classifier (primary pointer, at most 12 px, at most 500 ms, `pointercancel` = not a click). An editor click reports `tap` 300 ms after lift (a new touch in that window cancels it); `tap_outside` turns the gate off; chrome and block padding report nothing. `Cm`'s `tap` handler turns the gate on, then `showImeIfReceiving` + `focusKeepCaret`. Structural caret placement still turns it on. `ViewPage` hides the IME if insets show it while the gate is closed and no menu is open. Detail in `PAGE_INPUT_QUEUE_HANDOVER.md` ("The keyboard opens on a click, not on a touch").
+
+Android also stops the IME composing: `ImeGatedWebView.onCreateInputConnection` sets `inputType` to `TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | TYPE_TEXT_FLAG_NO_SUGGESTIONS` (plus `IME_FLAG_NO_PERSONALIZED_LEARNING`). Without it the IME starts a composing region on every focus change (a split's new block) and `cm_bridge.js` leaves composing input to the browser, so letters land a block late (test_008). Cost: CJK input loses composing and candidate conversion.
+
+Debug e2e hooks: `hold`, `drag`, `receiving_input` in `E2eTapAndMenuCommands`, `adb.py` `ime_shown()` via `dumpsys`, and `focus_block` calls `ReceivingInput.turnOn` + `imeGateOpened` (a headless caller has no click). Test: `test_021_keyboard_on_click.py`.
+
+Web: none. One page, one focus owner, the browser raises its own keyboard and lets it compose.
+
+Reference location: `android_app/app/src/main/assets/markdown_web_output/editor_host.html` (click classifier), `markdown_conversion/ImeGatedWebView.kt`, `PageEditorHost.kt`, `cm.kt` (`tap`), `complex_state/page_input_queue/ReceivingInput.kt`, `MainPages/ViewPage/ViewPage.kt` (IME backstop).
+
+To verify: `-k test_021` (hold and drag never change the IME, tap raises it, drag with keyboard up keeps it up) and the full suite 16/16 (2026-12-20). Residual risk: a real soft keyboard on a phone may still honour `restartInput` differently; CJK input is not supported while the keyboard is attached to the editor.

@@ -47,6 +47,10 @@ import z.zndroid.db.reads.isMainMenuPage
 import z.zndroid.editor.OpenPageRegistry
 import z.zndroid.editor.PageSession
 import z.zndroid.complex_state.page_input_queue.focusAtPos
+import z.zndroid.complex_state.page_input_queue.ReceivingInput
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.platform.LocalDensity
 import z.zndroid.complex_state.page_input_queue.focusAtStart
 import z.zndroid.log.PageLoadTiming
 import z.zndroid.log.ViewPageLogs
@@ -134,6 +138,23 @@ fun ViewPage(
     }
     LaunchedEffect(showSpecialMenu) {
         if (!showSpecialMenu) specialMenuStart = null
+    }
+    // Backstop for "a click is a click": the host WebView is not focusable while
+    // ReceivingInput is off, so nothing on the page should be able to raise the
+    // keyboard. If the IME shows up anyway with the gate closed (and no menu of
+    // ours is the reason), hide it and say so in the log.
+    val imeInsets = WindowInsets.ime
+    val imeDensity = LocalDensity.current
+    LaunchedEffect(imeInsets, imeDensity) {
+        snapshotFlow { imeInsets.getBottom(imeDensity) > 0 }.collect { visible ->
+            if (visible && ReceivingInput.current() == null && !showSpecialMenu && !showBubbleMenu) {
+                android.util.Log.w(
+                    "ViewPage",
+                    "ime appeared with the gate closed; hiding it, method=ViewPage, file=MainPages/ViewPage/ViewPage.kt",
+                )
+                keyboardController?.hide()
+            }
+        }
     }
     fun leavePage() {
         if (isLeaving) return
