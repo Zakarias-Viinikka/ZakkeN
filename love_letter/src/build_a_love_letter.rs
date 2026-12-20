@@ -90,5 +90,12 @@ pub fn build_a_love_letter(love_letter: LoveLetterSketch, snapshot_of_edit: Vec<
             target_page_id,
             snapshot_of_edit,
         },
+        LoveLetterSketch::ChangeMainMenuStatus {
+            page_id,
+            is_main_menu_page,
+        } => LoveLetter::ChangeMainMenuStatus {
+            page_id,
+            is_main_menu_page,
+        },
     }
 }

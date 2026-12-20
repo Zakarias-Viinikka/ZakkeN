@@ -17,6 +17,9 @@ use my_yrs_lib::yrs_wrapper::PositionToInsert;
 use text_diff::diff_logic::DiffResult;
 
 use crate::add_block::{EverythingForAddBlock, add_block as real_add_block};
+use crate::change_main_menu_status::{
+    EverythingForChangeMainMenuStatus, change_main_menu_status as real_change_main_menu_status,
+};
 use crate::create_group::{EverythingForCreateGroup, create_group as real_create_group};
 use crate::create_page::{EverythingToInsertForNewPage, create_page as real_create_page};
 use crate::delete_block::{EverythingForDeleteBlock, delete_block as real_delete_block};
@@ -191,17 +194,39 @@ pub fn enable_page(
 }
 
 #[uniffi::export]
-pub fn build_merge_blob(
+pub fn change_main_menu_status(
+    page_id: String,
+    is_main_menu_page: bool,
+    session_id: String,
+) -> Result<EverythingForChangeMainMenuStatus, BuilderErr> {
+    real_change_main_menu_status(page_id, is_main_menu_page, session_id).map_err(Into::into)
+}
+
+#[uniffi::export]
+pub fn change_main_menu_status_from_received_letter(
+    page_id: String,
+    is_main_menu_page: bool,
+) -> Result<
+    crate::receiving_love_letter_ops::EverythingForChangingMainMenuStatusFromReceivedLetter,
+    BuilderErr,
+> {
+    crate::receiving_love_letter_ops::change_main_menu_status_from_received_letter(
+        page_id,
+        is_main_menu_page,
+    )
+    .map_err(Into::into)
+}
+
+#[uniffi::export]
+pub fn edit_existing_page(
     page_id: String,
     snapshot_of_edit: Vec<u8>,
-    existing_blocks: Vec<crate::merge_page::ExistingBlock>,
     is_main_menu_page: bool,
     boss: Arc<BossOfYrs>,
-) -> Result<crate::merge_page::MergePlan, BuilderErr> {
-    crate::merge_page::build_merge_blob(
+) -> Result<crate::receiving_love_letter_ops::EverythingForEditingExistingPage, BuilderErr> {
+    crate::receiving_love_letter_ops::edit_existing_page(
         page_id,
         snapshot_of_edit,
-        existing_blocks,
         is_main_menu_page,
         boss,
     )
@@ -209,24 +234,24 @@ pub fn build_merge_blob(
 }
 
 #[uniffi::export]
-pub fn build_merge_disable(page_id: String) -> Result<crate::merge_page::MergePlan, BuilderErr> {
-    crate::merge_page::build_merge_disable(page_id).map_err(Into::into)
+pub fn disable_page_from_received_letter(page_id: String) -> Result<crate::receiving_love_letter_ops::EverythingForDisablingPageFromReceivedLetter, BuilderErr> {
+    crate::receiving_love_letter_ops::disable_page_from_received_letter(page_id).map_err(Into::into)
 }
 
 #[uniffi::export]
-pub fn build_merge_enable(page_id: String) -> Result<crate::merge_page::MergePlan, BuilderErr> {
-    crate::merge_page::build_merge_enable(page_id).map_err(Into::into)
+pub fn enable_page_from_received_letter(page_id: String) -> Result<crate::receiving_love_letter_ops::EverythingForEnablingPageFromReceivedLetter, BuilderErr> {
+    crate::receiving_love_letter_ops::enable_page_from_received_letter(page_id).map_err(Into::into)
 }
 
 #[uniffi::export]
-pub fn build_merge_new_page(
+pub fn create_page_from_received_snapshot(
     page_id: String,
     is_main_menu_page: bool,
     snapshot_of_edit: Vec<u8>,
     user_id: String,
     time: String,
-) -> Result<crate::merge_page::MergePlan, BuilderErr> {
-    crate::merge_page::build_merge_new_page(
+) -> Result<crate::receiving_love_letter_ops::EverythingForCreatingPageFromReceivedSnapshot, BuilderErr> {
+    crate::receiving_love_letter_ops::create_page_from_received_snapshot(
         page_id,
         is_main_menu_page,
         snapshot_of_edit,

@@ -34,9 +34,13 @@ frac_position strings.
 
 love_letter - the contract between client and server.
 LoveLetterSketch is the intent (EditBlock, CreateNewBlock, RemoveBlock,
-DisablePage, CreateNewPage); LoveLetter is the same plus a
-snapshot_of_edit blob, except DisablePage, which carries only the
-page_id because the disabled flag is one text column now.
+DisablePage, CreateNewPage, ChangeMainMenuStatus); LoveLetter is the
+same plus a snapshot_of_edit blob, except DisablePage and
+ChangeMainMenuStatus, which carry only their text columns and no
+snapshot. ChangeMainMenuStatus carries page_id and is_main_menu_page:
+the menu flag is not yrs data, it lives in pages.is_main_menu_page and
+every_block_in_existence.is_part_of_main_menu_page on the title row (the
+client writes both, the server only its pages row).
 build_a_love_letter combines the two. CreateNewPage
 carries is_main_menu_page in both shapes, because the server needs it
 to write the page row and the letter is the only place it can come

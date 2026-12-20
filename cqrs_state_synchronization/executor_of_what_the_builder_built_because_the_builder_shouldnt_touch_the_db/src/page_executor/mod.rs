@@ -1,11 +1,20 @@
-mod merge_plan;
+mod change_main_menu_status_from_received_letter;
+mod create_page_from_received_snapshot;
+mod disable_page_from_received_letter;
+mod enable_page_from_received_letter;
+mod edit_existing_page;
 mod operations;
 mod table_writes_internals;
 mod transaction;
 
-pub use merge_plan::apply_merge_plan;
+pub use change_main_menu_status_from_received_letter::change_main_menu_status_from_received_letter_requires_db_actions;
+pub use create_page_from_received_snapshot::create_page_from_received_snapshot_requires_db_actions;
+pub use disable_page_from_received_letter::disable_page_from_received_letter_requires_db_actions;
+pub use enable_page_from_received_letter::enable_page_from_received_letter_requires_db_actions;
+pub use edit_existing_page::edit_existing_page_requires_db_actions;
 pub use operations::{
-    add_block_requires_three_db_actions, create_group_requires_three_db_actions,
+    add_block_requires_three_db_actions, change_main_menu_status_requires_three_db_actions,
+    create_group_requires_three_db_actions,
     delete_block_requires_three_db_actions, disabled_page_requires_three_db_actions,
     edit_block_meta_requires_three_db_actions, edit_block_requires_three_db_inserts,
     enabled_page_requires_three_db_actions,

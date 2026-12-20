@@ -8,8 +8,8 @@ use data_builder_for_operations_that_need_to_be_correct::{
 use error_stuff::CqrsErr;
 use protocol::error::DbError;
 use protocol::payload::{
-    DeleteRowWhereIn, GetSingleColIn, InsertDataAndGetColIn, InsertDataIn, JoinType,
-    SelectArgument, SelectArguments,
+    DeleteRowWhereIn, EditColInRowWhereIn, GetSingleColIn, InsertDataAndGetColIn, InsertDataIn,
+    JoinType, SelectArgument, SelectArguments,
 };
 use protocol::row_col::Col;
 use protocol::schema_helper::DestructDbReturnCol;
@@ -152,6 +152,36 @@ pub async fn mark_all_blocks_for_page_enabled(page_id: String) -> Result<(), Cqr
         Col::Text("false".to_string()),
     )
     .await
+}
+
+/// Only the title row. `get_all_menu_pages` and `get_all_disabled_pages` both
+/// filter on `is_title = true`, so the other rows' copy is never read.
+pub async fn mark_title_block_for_page_main_menu_status(
+    page_id: String,
+    is_main_menu_page: bool,
+) -> Result<(), CqrsErr> {
+    db_helper::edit_col_in_row_where(EditColInRowWhereIn {
+        table_name: tbl_every_block_in_existence::TABLE_NAME.to_string(),
+        where_clause: SelectArguments::Two {
+            first: SelectArgument::XEqualY {
+                x: tbl_every_block_in_existence::IS_TITLE.name.to_string(),
+                y: "true".to_string(),
+            },
+            join: JoinType::And,
+            second: SelectArgument::XEqualY {
+                x: tbl_every_block_in_existence::ID_OF_PAGE_I_BELONG_TO
+                    .name
+                    .to_string(),
+                y: page_id,
+            },
+        },
+        column: tbl_every_block_in_existence::IS_PART_OF_MAIN_MENU_PAGE
+            .name
+            .to_string(),
+        new_value: Col::Text(is_main_menu_page.to_string()),
+    })
+    .await?;
+    Ok(())
 }
 
 pub async fn insert_block_row(

@@ -3,7 +3,7 @@ pub mod dev_panel;
 pub mod disabled_pages;
 pub mod imp_or_export;
 pub mod main_content;
-pub mod menu;
+pub mod main_menu;
 pub mod navigation_owner;
 pub mod new_page_popup;
 pub mod reconcile_page;

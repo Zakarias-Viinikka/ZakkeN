@@ -43,3 +43,17 @@ pub async fn update_pages_status(page_id: String, page_is_disabled: bool) -> Res
     )
     .await
 }
+
+pub async fn update_pages_is_main_menu_page(
+    page_id: String,
+    is_main_menu_page: bool,
+) -> Result<(), CqrsErr> {
+    set_column_where(
+        tbl_pages::TABLE_NAME,
+        tbl_pages::PAGE_ID.name,
+        page_id,
+        tbl_pages::IS_MAIN_MENU_PAGE.name,
+        Col::Text(is_main_menu_page.to_string()),
+    )
+    .await
+}

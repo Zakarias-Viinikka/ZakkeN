@@ -1,6 +1,7 @@
 use data_builder_for_operations_that_need_to_be_correct::{
     EverythingForAddBlock, EverythingForCreateGroup, EverythingForDeleteBlock,
-    EverythingForDisablePage, EverythingForEditBlock, EverythingForEditBlockMeta,
+    EverythingForChangeMainMenuStatus, EverythingForDisablePage, EverythingForEditBlock,
+    EverythingForEditBlockMeta,
     EverythingForEnablePage, EverythingForMoveBlock, EverythingForMoveGroup,
     EverythingForRemoveGroup, EverythingToInsertForNewPage,
 };
@@ -8,12 +9,13 @@ use error_stuff::CqrsErr;
 
 use super::table_writes_internals::every_block::{
     delete_every_block_row, insert_into_every_block_in_existence, insert_single_every_block_row,
-    mark_all_blocks_for_page_disabled, mark_all_blocks_for_page_enabled, update_block_frac_position,
+    mark_all_blocks_for_page_disabled, mark_all_blocks_for_page_enabled,
+    mark_title_block_for_page_main_menu_status, update_block_frac_position,
     update_every_block_content, update_every_block_meta,
 };
 use super::table_writes_internals::love_letter::insert_into_client_love_letter;
 use super::table_writes_internals::pages::{
-    insert_into_pages, update_pages_blob, update_pages_status,
+    insert_into_pages, update_pages_blob, update_pages_is_main_menu_page, update_pages_status,
 };
 use super::transaction::run_in_transaction;
 
@@ -70,6 +72,24 @@ pub async fn enabled_page_requires_three_db_actions(
     run_in_transaction(|| async move {
         update_pages_status(page_id, false).await?;
         mark_all_blocks_for_page_enabled(page_id_for_mark).await?;
+        insert_into_client_love_letter(client_love_letter).await?;
+        Ok(())
+    })
+    .await
+}
+
+pub async fn change_main_menu_status_requires_three_db_actions(
+    everything_to_change: EverythingForChangeMainMenuStatus,
+) -> Result<(), CqrsErr> {
+    let EverythingForChangeMainMenuStatus {
+        page_id,
+        is_main_menu_page,
+        client_love_letter,
+    } = everything_to_change;
+    let page_id_for_mark = page_id.clone();
+    run_in_transaction(|| async move {
+        update_pages_is_main_menu_page(page_id, is_main_menu_page).await?;
+        mark_title_block_for_page_main_menu_status(page_id_for_mark, is_main_menu_page).await?;
         insert_into_client_love_letter(client_love_letter).await?;
         Ok(())
     })

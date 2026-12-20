@@ -1,5 +1,6 @@
 #[macro_use]
 pub mod db;
+pub mod diff;
 pub mod leptos_components;
 
 pub fn get_time() -> String {

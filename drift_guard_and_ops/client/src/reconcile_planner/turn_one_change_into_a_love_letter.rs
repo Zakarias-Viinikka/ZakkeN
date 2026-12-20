@@ -60,6 +60,7 @@ pub(crate) fn edit_to_love_letter(
         ),
         LoveLetterSketch::DisablePage { .. }
         | LoveLetterSketch::EnablePage { .. }
+        | LoveLetterSketch::ChangeMainMenuStatus { .. }
         | LoveLetterSketch::CreateNewPage { .. }
         | LoveLetterSketch::CreateGroup { .. }
         | LoveLetterSketch::RemoveGroup { .. }

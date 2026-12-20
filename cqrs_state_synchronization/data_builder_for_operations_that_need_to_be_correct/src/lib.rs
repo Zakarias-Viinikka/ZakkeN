@@ -1,6 +1,7 @@
 uniffi::setup_scaffolding!();
 
 pub mod add_block;
+pub mod change_main_menu_status;
 pub mod create_group;
 pub mod create_page;
 pub mod delete_block;
@@ -16,6 +17,9 @@ pub mod shared;
 pub mod uniffi_exports;
 
 pub use add_block::{EveryBlockInExistenceInsertCtx, EverythingForAddBlock, add_block};
+pub use change_main_menu_status::{
+    EverythingForChangeMainMenuStatus, change_main_menu_status,
+};
 pub use create_page::{
     BlocksToInsertCtx, EverythingToInsertForNewPage, NormalBlock, PagesInsertCtx, TitleBlock,
     create_page,
@@ -31,8 +35,12 @@ pub use move_block::{EverythingForMoveBlock, move_block};
 pub use move_group::{EverythingForMoveGroup, MoveGroupFrac, move_group};
 pub use shared::{ClientLoveLetterInsertCtx, PagesUpdateCtx};
 
-pub mod merge_page;
-pub use merge_page::{
-    ExistingBlock, FinalBlock, MergePlan, NewPageInfo, ReconcileOp, build_merge_blob,
-    build_merge_disable, build_merge_enable, build_merge_new_page,
+pub mod receiving_love_letter_ops;
+pub use receiving_love_letter_ops::{
+    EverythingForChangingMainMenuStatusFromReceivedLetter,
+    EverythingForCreatingPageFromReceivedSnapshot,
+    EverythingForDisablingPageFromReceivedLetter, EverythingForEnablingPageFromReceivedLetter,
+    EverythingForEditingExistingPage, change_main_menu_status_from_received_letter,
+    create_page_from_received_snapshot, disable_page_from_received_letter, edit_existing_page,
+    enable_page_from_received_letter,
 };

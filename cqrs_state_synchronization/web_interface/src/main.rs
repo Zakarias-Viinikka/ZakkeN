@@ -12,7 +12,7 @@ use web_interface::expose_methods_main;
 use web_interface::leptos_components::disabled_pages::DisabledPagesPage;
 use web_interface::leptos_components::imp_or_export::ImpOrExport;
 use web_interface::leptos_components::main_content::MainContent;
-use web_interface::leptos_components::menu::MainMenu;
+use web_interface::leptos_components::main_menu::MainMenu;
 use web_interface::leptos_components::navigation_owner::NavigationOwner;
 use web_interface::leptos_components::reconcile_page::ReconcilePage;
 use web_interface::leptos_components::setup_guard::SetupGuard;

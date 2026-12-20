@@ -51,8 +51,10 @@ character diff. CreateNewPage inserts a row, and merges instead if the
 page already exists. Everything else loads the page's blob, merges the
 snapshot in through BossOfYrs::merge_with_snapshot, and saves.
 DisablePage is the exception: pages.page_status became the text column
-page_is_disabled, so it writes "true" and merges nothing. It
-deliberately does not call cqrs's builder.
+page_is_disabled, so it writes "true" and merges nothing.
+ChangeMainMenuStatus is the same kind: it writes the pages row's
+is_main_menu_page and merges nothing (the server keeps no per-block
+rows). Neither deliberately calls cqrs's builder.
 
 ## server_protocol
 

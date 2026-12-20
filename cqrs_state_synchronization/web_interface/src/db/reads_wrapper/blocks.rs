@@ -1,7 +1,14 @@
 use client_table_blueprints::tbl_every_block_in_existence::{
     self, CONTENT, FRAC_POSITION, ID_OF_PAGE_I_BELONG_TO, IS_TITLE, META, MY_ID_AS_GIVEN_BY_YRS,
 };
-use data_builder_for_operations_that_need_to_be_correct::ExistingBlock;
+#[derive(Clone)]
+pub struct ExistingBlock {
+    pub block_id: String,
+    pub content: String,
+    pub frac_position: String,
+    pub is_title: bool,
+    pub meta: String,
+}
 use protocol::error::DbError;
 use protocol::payload::*;
 use protocol::row_col::{Col, Row};

@@ -1,10 +1,17 @@
 use std::sync::Arc;
 
 use data_builder_for_operations_that_need_to_be_correct::{
-    FinalBlock, build_merge_blob, build_merge_disable, build_merge_enable, build_merge_new_page,
+    edit_existing_page, disable_page_from_received_letter, enable_page_from_received_letter, create_page_from_received_snapshot,
+    change_main_menu_status_from_received_letter,
 };
 use error_stuff::CqrsErr;
-use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db::page_executor::apply_merge_plan;
+use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db::page_executor::{
+    create_page_from_received_snapshot_requires_db_actions,
+    disable_page_from_received_letter_requires_db_actions,
+    enable_page_from_received_letter_requires_db_actions,
+    edit_existing_page_requires_db_actions,
+    change_main_menu_status_from_received_letter_requires_db_actions,
+};
 use leptos::prelude::{GetUntracked, Set};
 use love_letter::LoveLetter;
 use my_yrs_lib::BossOfYrs;
@@ -12,7 +19,9 @@ use protocol::error::DbError;
 
 use crate::complex_state::{Block, batcher_handle};
 use crate::db::cached_ids::{self, try_current_user_id};
-use crate::db::reads_wrapper::{blocks as reads_blocks, pages as reads_pages};
+use crate::diff::check_diff::BlockFromYrsDoc;
+use crate::diff::fix_if_mismatch::fix_if_mismatch;
+use crate::db::reads_wrapper::pages as reads_pages;
 use crate::page_state::OpenPages;
 
 pub enum ApplyError {
@@ -101,7 +110,40 @@ pub async fn apply_letter(open: OpenPages, letter: LoveLetter) -> Result<ApplyOu
         LoveLetter::EnablePage { page_id } => {
             apply_page_disabled_change(open, page_id, false).await
         }
+        LoveLetter::ChangeMainMenuStatus {
+            page_id,
+            is_main_menu_page,
+        } => apply_main_menu_status_change(page_id, is_main_menu_page).await,
     }
+}
+
+async fn apply_main_menu_status_change(
+    page_id: String,
+    is_main_menu_page: bool,
+) -> Result<ApplyOutcome, ApplyError> {
+    let exists = reads_pages::page_exists(page_id.clone()).await?;
+    if !exists {
+        return Err(ApplyError::UnknownPage(page_id));
+    }
+
+    let pid_for_plan = page_id.clone();
+    let result = batcher_handle::run_exclusive(move || async move {
+        if !crate::owner_of_interacting_with_server::sync_may_run() {
+            return Ok(None);
+        }
+        let ctx = change_main_menu_status_from_received_letter(pid_for_plan, is_main_menu_page)?;
+        change_main_menu_status_from_received_letter_requires_db_actions(ctx).await?;
+        Ok(Some(()))
+    })
+    .await?;
+    if result.is_none() {
+        return Err(ApplyError::Gated);
+    }
+
+    Ok(ApplyOutcome {
+        page_id,
+        changed: true,
+    })
 }
 
 async fn apply_blob(
@@ -112,8 +154,6 @@ async fn apply_blob(
     let Some(boss) = pick_boss_for_page(open, &page_id).await? else {
         return Err(ApplyError::UnknownPage(page_id));
     };
-
-    let existing_blocks = reads_blocks::get_existing_blocks_for_page(page_id.clone()).await?;
 
     let is_main_menu_page = reads_pages::is_main_menu_page(page_id.clone()).await?;
 
@@ -133,15 +173,14 @@ async fn apply_blob(
         // the queued diff would then apply to text it was not computed for.
         crate::complex_state::editing_lock::plexset_editing_locked(true);
         let result = async {
-            let plan = build_merge_blob(
-                pid_for_plan,
+            let ctx = edit_existing_page(
+                pid_for_plan.clone(),
                 snapshot_of_edit,
-                existing_blocks,
                 is_main_menu_page,
-                boss,
+                boss.clone(),
             )?;
-            let final_out = plan.final_blocks.clone();
-            apply_merge_plan(plan).await?;
+            edit_existing_page_requires_db_actions(ctx).await?;
+            let final_out = fix_if_mismatch(pid_for_plan, is_main_menu_page, &boss).await?;
             Ok(Some(refresh_open_page_if_matches(
                 open,
                 &pid_for_refresh,
@@ -183,15 +222,24 @@ async fn apply_new_page(
         if !crate::owner_of_interacting_with_server::sync_may_run() {
             return Ok(None);
         }
-        let plan = build_merge_new_page(
-            pid_for_plan,
+        let boss = Arc::new(
+            my_yrs_lib::doc_from_snapshot(
+                snapshot_of_edit.clone(),
+                user_id.clone(),
+                pid_for_plan.clone(),
+                time.clone(),
+            )
+            .map_err(CqrsErr::YrsErrorContainer)?,
+        );
+        let ctx = create_page_from_received_snapshot(
+            pid_for_plan.clone(),
             is_main_menu_page,
             snapshot_of_edit,
             user_id,
             time,
         )?;
-        let final_out = plan.final_blocks.clone();
-        apply_merge_plan(plan).await?;
+        create_page_from_received_snapshot_requires_db_actions(ctx).await?;
+        let final_out = fix_if_mismatch(pid_for_plan, is_main_menu_page, &boss).await?;
         Ok(Some(final_out))
     })
     .await?;
@@ -223,12 +271,13 @@ async fn apply_page_disabled_change(
         if !crate::owner_of_interacting_with_server::sync_may_run() {
             return Ok(None);
         }
-        let plan = if disabled {
-            build_merge_disable(pid_for_plan)?
+        if disabled {
+            let ctx = disable_page_from_received_letter(pid_for_plan)?;
+            disable_page_from_received_letter_requires_db_actions(ctx).await?;
         } else {
-            build_merge_enable(pid_for_plan)?
-        };
-        apply_merge_plan(plan).await?;
+            let ctx = enable_page_from_received_letter(pid_for_plan)?;
+            enable_page_from_received_letter_requires_db_actions(ctx).await?;
+        }
         Ok(Some(()))
     })
     .await?;
@@ -254,7 +303,7 @@ async fn apply_page_disabled_change(
 fn refresh_open_page_if_matches(
     open: OpenPages,
     page_id: &str,
-    final_blocks: Vec<FinalBlock>,
+    final_blocks: Vec<BlockFromYrsDoc>,
 ) -> bool {
     if open.page1.page_id.get_untracked() != page_id {
         return false;

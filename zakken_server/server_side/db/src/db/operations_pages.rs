@@ -227,6 +227,22 @@ pub fn update_page_blob(
     })
 }
 
+pub fn update_page_is_main_menu_page(
+    liver: &LiveForever,
+    page_id: &str,
+    is_main_menu_page: bool,
+) -> Result<(), DbError> {
+    liver.edit_col_in_row_where(EditColInRowWhereIn {
+        table_name: tbl_pages::TABLE_NAME.to_string(),
+        where_clause: SelectArguments::Single(SelectArgument::XEqualY {
+            x: tbl_pages::PAGE_ID.name.to_string(),
+            y: page_id.to_string(),
+        }),
+        column: tbl_pages::IS_MAIN_MENU_PAGE.name.to_string(),
+        new_value: Col::Text(is_main_menu_page.to_string()),
+    })
+}
+
 pub fn update_page_status(
     liver: &LiveForever,
     page_id: &str,

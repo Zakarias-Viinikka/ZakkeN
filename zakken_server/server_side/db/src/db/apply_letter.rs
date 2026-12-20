@@ -69,6 +69,11 @@ pub fn apply_letter(liver: &LiveForever, letter: LoveLetter) -> Result<(), DbErr
         LoveLetter::DisablePage { page_id } => disable_page(liver, page_id),
 
         LoveLetter::EnablePage { page_id } => enable_page(liver, page_id),
+
+        LoveLetter::ChangeMainMenuStatus {
+            page_id,
+            is_main_menu_page,
+        } => change_main_menu_status(liver, page_id, is_main_menu_page),
     }
 }
 
@@ -150,4 +155,15 @@ fn enable_page(liver: &LiveForever, page_id: String) -> Result<(), DbError> {
         return Err(DbError::IllegalInput(format!("no such page: '{page_id}'")));
     }
     operations_pages::update_page_status(liver, &page_id, "false".to_string())
+}
+
+fn change_main_menu_status(
+    liver: &LiveForever,
+    page_id: String,
+    is_main_menu_page: bool,
+) -> Result<(), DbError> {
+    if !operations_pages::page_exists(liver, &page_id)? {
+        return Err(DbError::IllegalInput(format!("no such page: '{page_id}'")));
+    }
+    operations_pages::update_page_is_main_menu_page(liver, &page_id, is_main_menu_page)
 }

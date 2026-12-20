@@ -1,9 +1,12 @@
+use crate::leptos_components::action_buttons::edit_title_menu::EditTitleMenu;
+use crate::leptos_components::new_page_popup::NewPagePopup;
 use crate::{
     complex_state::LocalPages,
     db::reads_wrapper::menu::get_all_menu_pages,
     leptos_components::{
         action_buttons::{
-            disable_page_button::DisablePageButton, edit_title_button::EditTitleButton,
+            disable_page_button::DisablePageButton, edit_title_button::EditMenu,
+            edit_title_button::EditTitleButton,
         },
         dev_panel::sidebar::SidebarContainer,
         search_bar::SearchBar,
@@ -15,14 +18,17 @@ use leptos::{logging::log, prelude::*, reactive::spawn_local};
 use leptos_meta::Stylesheet;
 use leptos_router::components::A;
 
-use crate::leptos_components::new_page_popup::NewPagePopup;
-
 #[component]
 pub fn MainMenu() -> impl IntoView {
     let (local_pages, local_pages_set) = create_local_pages();
     let new_page_open = RwSignal::new(false);
     let close_new_page = Callback::new(move |_: ()| new_page_open.set(false));
     let scv = RwSignal::new(false);
+    let edit_menu = RwSignal::new(EditMenu {
+        title: None,
+        page_id: None,
+        visible: false,
+    });
     view! {
 
 
@@ -46,7 +52,11 @@ pub fn MainMenu() -> impl IntoView {
                 let(list_item)
             >
                 <div class="select_page_to_go_to" style="display: flex; align-items: center; gap: 8px;">
-                    <EditTitleButton />
+                    <EditTitleButton
+                        edit_menu=edit_menu
+                        page_id=list_item.page_id.clone()
+                        title=list_item.title.clone()
+                    />
                     <A href=format!("/MainContent/{}", list_item.page_id)>
                         <button class="title_button">
                             <span>
@@ -61,6 +71,11 @@ pub fn MainMenu() -> impl IntoView {
                 </div>
             </For>
         </div>
+        {move || view! {
+            <Show when=move || edit_menu.get().visible>
+                <EditTitleMenu edit_menu=edit_menu />
+            </Show>
+        }}
         {move || {
             if !new_page_open.get() {
                 return None;

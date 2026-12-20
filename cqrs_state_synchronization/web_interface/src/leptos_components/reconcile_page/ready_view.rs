@@ -37,6 +37,10 @@ pub fn summary_of_one_love_letter(l: &LoveLetter) -> String {
         LoveLetter::DisablePage { page_id, .. } => format!("DisablePage({page_id})"),
         LoveLetter::CreateNewPage { page_id, .. } => format!("CreateNewPage({page_id})"),
         LoveLetter::EnablePage { page_id, .. } => format!("EnablePage({page_id})"),
+        LoveLetter::ChangeMainMenuStatus {
+            page_id,
+            is_main_menu_page,
+        } => format!("ChangeMainMenuStatus({page_id},{is_main_menu_page})"),
         LoveLetter::CreateGroup {
             group_start_block_id,
             group_end_block_id,

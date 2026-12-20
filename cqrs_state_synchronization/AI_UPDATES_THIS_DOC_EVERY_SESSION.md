@@ -1,3 +1,35 @@
+Sunday, 20 December 2026 (edit-page popup: remove from menu, delete page, title input)
+======================================================================================
+
+The main menu's edit-page popup now works. "Delete page" calls
+`ui_ops::disable_page`. "Remove from menu" calls new
+`ui_ops::change_main_menu_status(page_id, false, session_id)`. The title field
+is a `TitleInput` component: on every input it calls new
+`ui_ops::edit_title(page_id, new_title)`, which finds the title row and runs
+`writes::edit_title_for_page` against the page's yrs doc.
+
+The menu flag is in two tables: `pages.is_main_menu_page` (what
+`reads_wrapper::pages::is_main_menu_page` reads, used by the apply path and as
+the ui_op's guard) and the title row's
+`every_block_in_existence.is_part_of_main_menu_page` (what `get_all_menu_pages`
+and `get_all_disabled_pages` filter on). Both are written; the other block rows
+are left alone because nothing reads their copy.
+
+Love letter: `ChangeMainMenuStatus { page_id, is_main_menu_page }` appended at
+the END of `LoveLetterSketch` and `LoveLetter` (frozen bincode order). No
+snapshot. Sending builder `change_main_menu_status.rs`, receiving builder in
+`receiving_love_letter_ops/`, executor
+`change_main_menu_status_from_received_letter.rs` (both columns in one
+transaction), `uniffi_exports.rs`, apply_letter arm, server
+`apply_letter.rs` + `operations_pages::update_page_is_main_menu_page` +
+love_letter_parser. drift_guard's `turn_one_change_into_a_love_letter.rs`
+rejects it in the page-level arm. Android not touched: its exhaustive `when`s
+over `LoveLetter`/`LoveLetterSketch` need regenerated bindings.
+
+Buttons are `RemoveFromMenuButton` and `DeletePageButton` in
+`action_buttons/`, each taking the `EditMenu` signal; `edit_title_menu.rs`
+renders them.
+
 Sunday, 20 December 2026 (an Enter that arrived while composing no longer vanishes)
 ====================================================================================
 

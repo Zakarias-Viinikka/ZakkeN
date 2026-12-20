@@ -53,4 +53,10 @@ pub enum LoveLetterSketch {
         block_ids: Vec<String>,
         target_page_id: String,
     },
+    /// No yrs doc involved: the flag lives in two tables, see
+    /// `update_pages_is_main_menu_page` and `mark_all_blocks_for_page_main_menu_status`.
+    ChangeMainMenuStatus {
+        page_id: String,
+        is_main_menu_page: bool,
+    },
 }
