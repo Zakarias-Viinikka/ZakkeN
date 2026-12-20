@@ -545,7 +545,7 @@ Two UI fixes that are in the tree (2026-12-12):
   block, so with the keyboard up each tap scrolled the page. `PageScroll`
   and `EditableBlock`'s `pageScroll` parameter were deleted 2026-12-18.
 
-## 2026-12-19 web-only ResetWorld and TheWorldWasReset
+## 2026-12-19 ResetWorld and TheWorldWasReset
 
 Added to the server for the web dev panel and web tester:
 
@@ -553,4 +553,4 @@ Added to the server for the web dev panel and web tester:
 - `Response::TheWorldWasReset { drift_version, drift_reason }`: a new spontaneous push the socket sends just before closing. On web the spontaneous owner catches it, runs `db::dev_actions::wipe_local_and_pull_from_server()` and reloads; the reloaded client re-registers (the reset deleted `registered_users`) and bootstrap pulls the three seeded pages.
 - Web only: dev sidebar button "reset world", window event `reset_world` (`expose_methods_for_testing/method_reset_world.rs`), and `reset_world(page)` in `web_e2e/tester/support/test_events.py`.
 
-Android does not handle it: `server_link`'s spontaneous forwarder logs a warning and drops `TheWorldWasReset`, and there is no `resetWorld` method on `ServerLink` (nor `ClientCommand::ResetWorld` use from Android). An Android client that was connected during a reset gets no push handling; it still learns about it at next login through the drift version mismatch, same as any server-side wipe.
+Android handles it since da9f573: `SyncListener.onWorldWasReset` forwards the push, `ReceiveLoop.handleWorldWasReset` wipes local data (`Recovery.wipeLocalAfterWorldReset`) and pulls from the server, `MainActivity` pops back to `nav_page`, and `worldResetTick` increments (exposed to e2e as `client_state.world_reset_count`). There is still no `resetWorld` method on `ServerLink` (nor a `ClientCommand::ResetWorld` use from Android); an Android client that was not connected during the reset learns about it at next login through the drift version mismatch. In the cross-client harness `reset_world` fresh-starts Android between modules, so the push reaches Android only in tests that keep the app running.

@@ -5,20 +5,16 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
-import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
 import z.zndroid.complex_state.page_input_queue.ReceivingInput
 import z.zndroid.log.PageLoadTiming
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.resume
 
 /**
  * The ONLY file that talks to the JS bridge (assets/markdown_web_output/cm_bridge.js
@@ -41,49 +37,18 @@ import kotlin.coroutines.resume
  *    can size the WebView.
  */
 
-private const val TAG = "CmBridge"
-const val CM_EDITOR_URL: String = "file:///android_asset/markdown_web_output/editor_host.html"
-
-sealed class CmEvent {
-    data class Changes(val changes: List<Change>, val head: Int) : CmEvent()
-    data class Key(
-        val key: String,
-        val anchor: Int,
-        val head: Int,
-        val docLen: Int,
-        val ranges: Int,
-    ) : CmEvent()
-    data class LinkClick(val command: String, val rest: String) : CmEvent()
-    data class Selection(val head: Int) : CmEvent()
-}
-
-/** Title info for wikilink widgets. Key in the map = page id. */
-data class PageTitle(val title: String, val disabled: Boolean)
-
-/**
- * Everything one block's editor draws about markers: its own badges, and the
- * part of the marker selection that falls inside its text. Present even when
- * both are empty, so a block that already shows a badge can be told to drop it.
- *
- * Mirror of `MarkerOverlay` in cm.rs.
- */
-data class MarkerOverlay(
-    /** (which marker, UTF-16 position), in this editor's own text. */
-    val badges: List<Pair<String, Int>> = emptyList(),
-    /** The part of the selection inside this block, UTF-16 offsets. */
-    val highlight: Pair<Int, Int>? = null,
-)
+internal const val TAG = "CmBridge"
 
 object Cm {
-    private val webViews = ConcurrentHashMap<String, WebView>()
-    private val eventHandlers = ConcurrentHashMap<String, (CmEvent) -> Boolean>()
-    private val inputHandlers = ConcurrentHashMap<String, (RawInput) -> Unit>()
-    private val readyIds = ConcurrentHashMap.newKeySet<String>()
-    private val pendingOps = ConcurrentHashMap<String, MutableList<() -> Unit>>()
-    private val moveBlockHandlers = ConcurrentHashMap<String, (String?) -> Unit>()
-    private val focusedHandlers = ConcurrentHashMap<String, () -> Unit>()
-    private val readyHandlers = ConcurrentHashMap<String, () -> Unit>()
-    private val groupToggleHandlers = ConcurrentHashMap<String, () -> Unit>()
+    internal val webViews = ConcurrentHashMap<String, WebView>()
+    internal val eventHandlers = ConcurrentHashMap<String, (CmEvent) -> Boolean>()
+    internal val inputHandlers = ConcurrentHashMap<String, (RawInput) -> Unit>()
+    internal val readyIds = ConcurrentHashMap.newKeySet<String>()
+    internal val pendingOps = ConcurrentHashMap<String, MutableList<() -> Unit>>()
+    internal val moveBlockHandlers = ConcurrentHashMap<String, (String?) -> Unit>()
+    internal val focusedHandlers = ConcurrentHashMap<String, () -> Unit>()
+    internal val readyHandlers = ConcurrentHashMap<String, () -> Unit>()
+    internal val groupToggleHandlers = ConcurrentHashMap<String, () -> Unit>()
 
     /**
      * The page was tapped outside every block. Set by the ViewPage that is on
@@ -239,6 +204,7 @@ object Cm {
 
     fun hostIsDead(): Boolean = hostDead
 
+
     /** Runs [op] on the calling thread once the host page has loaded; call on Main. */
     private fun whenHostLoaded(op: () -> Unit) {
         val runNow = synchronized(hostLock) {
@@ -337,124 +303,44 @@ object Cm {
     }
 
     // ---- test-driving hooks --------------------------------------------
-    // Used by the Android debug action runner (e2e_android_tests). They make
-    // CM6 produce ordinary user transactions, so every downstream path
-    // (updateListener -> "changes" -> Kotlin) sees exactly what a real
-    // keypress would produce. Release builds still carry them; the entry
-    // points that call them live in src/debug.
-    //
-    // The callbacks fire once the op has actually run, so a runner can await
-    // it instead of sleeping.
+    // Implementations live in cm_bridge_test_driving_hooks.kt
+    // (CmBridgeTestDrivingHooks); these forward one line each so callers and
+    // the debug action runner keep the same surface.
 
     /** Insert [text] at the caret, one CM transaction per code point. */
-    fun userType(id: String, text: String, onDone: (Int) -> Unit = {}) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript("cmBridge.userType(${jsonQuote(id)}, ${jsonQuote(text)})") { raw ->
-                runCatching { onDone(raw?.trim()?.toIntOrNull() ?: 0) }
-            }
-        }
-    }
+    fun userType(id: String, text: String, onDone: (Int) -> Unit = {}) =
+        CmBridgeTestDrivingHooks.userType(id, text, onDone)
 
     /** Run [key] through CM6's own keymap chain. [onDone] gets whether it was handled. */
-    fun userKey(id: String, key: String, onDone: (Boolean) -> Unit = {}) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript("cmBridge.userKey(${jsonQuote(id)}, ${jsonQuote(key)})") { raw ->
-                runCatching { onDone(raw?.trim() == "true") }
-            }
-        }
-    }
+    fun userKey(id: String, key: String, onDone: (Boolean) -> Unit = {}) =
+        CmBridgeTestDrivingHooks.userKey(id, key, onDone)
 
     /** Replace the whole document through an ordinary user transaction. */
-    fun userClear(id: String, onDone: (Boolean) -> Unit = {}) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript("cmBridge.userClear(${jsonQuote(id)})") { raw ->
-                runCatching { onDone(raw?.trim() == "true") }
-            }
-        }
-    }
+    fun userClear(id: String, onDone: (Boolean) -> Unit = {}) =
+        CmBridgeTestDrivingHooks.userClear(id, onDone)
 
     /**
      * How many marker decorations are actually present in [id]'s DOM: badges by
      * number and the highlight span. Mirror of the same hook in editor.js.
-     *
-     * Web's own tests read these class names straight out of the page. A test
-     * that cannot see a DOM (Android's, over a broadcast bus) has no other way
-     * to assert that the badge and the highlight were drawn rather than merely
-     * computed, so this is the parity hook.
      */
-    fun markerDecorationCounts(id: String, onDone: (MarkerDecorationCounts) -> Unit) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript(
-                "JSON.stringify(cmBridge.markerDecorationCounts(${jsonQuote(id)}))",
-                ValueCallback { raw ->
-                    val parsed = runCatching { JSONTokener(raw).nextValue() }.getOrNull()
-                    val inner = (parsed as? String)?.let {
-                        runCatching { JSONObject(it) }.getOrNull()
-                    }
-                    onDone(
-                        if (inner == null) MarkerDecorationCounts(0, 0, 0)
-                        else MarkerDecorationCounts(
-                            badge1 = inner.optInt("badge1", 0),
-                            badge2 = inner.optInt("badge2", 0),
-                            highlight = inner.optInt("highlight", 0),
-                        )
-                    )
-                }
-            )
-        }
-    }
+    fun markerDecorationCounts(id: String, onDone: (MarkerDecorationCounts) -> Unit) =
+        CmBridgeTestDrivingHooks.markerDecorationCounts(id, onDone)
 
     /**
      * The text drawn inside [id]'s `.cm-wikilink` spans, in DOM order.
-     * Read-only parity hook for the e2e suite: a `[[PageNav|id]]` link is
-     * supposed to show the page's title, so the label is the thing to assert.
      */
-    fun wikilinkLabels(id: String, onDone: (List<String>) -> Unit) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript(
-                "JSON.stringify(cmBridge.wikilinkLabels(${jsonQuote(id)}))",
-                ValueCallback { raw ->
-                    val parsed = runCatching { JSONTokener(raw).nextValue() }.getOrNull()
-                    val inner = (parsed as? String)?.let {
-                        runCatching { JSONArray(it) }.getOrNull()
-                    }
-                    val out = mutableListOf<String>()
-                    if (inner != null) {
-                        for (i in 0 until inner.length()) out.add(inner.optString(i, ""))
-                    }
-                    onDone(out)
-                }
-            )
-        }
-    }
+    fun wikilinkLabels(id: String, onDone: (List<String>) -> Unit) =
+        CmBridgeTestDrivingHooks.wikilinkLabels(id, onDone)
 
     /** Whether CM6's editor for [id] currently has DOM focus. */
-    fun hasFocus(id: String, onDone: (Boolean) -> Unit) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript("cmBridge.hasFocus(${jsonQuote(id)})") { raw ->
-                runCatching { onDone(raw?.trim() == "true") }
-            }
-        }
-    }
+    fun hasFocus(id: String, onDone: (Boolean) -> Unit) =
+        CmBridgeTestDrivingHooks.hasFocus(id, onDone)
 
-    fun getText(id: String, cb: (String) -> Unit) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript("cmBridge.getText(${jsonQuote(id)})", ValueCallback { raw ->
-                val parsed = runCatching { JSONTokener(raw).nextValue() }.getOrNull()
-                cb(parsed as? String ?: "")
-            })
-        }
-    }
+    fun getText(id: String, cb: (String) -> Unit) =
+        CmBridgeTestDrivingHooks.getText(id, cb)
 
-    fun getSelection(id: String, cb: (Int, Int) -> Unit) {
-        withReady(id) { webView ->
-            webView.evaluateJavascript("cmBridge.getSelection(${jsonQuote(id)})", ValueCallback { raw ->
-                val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
-                if (arr == null) cb(0, 0)
-                else cb(arr.optInt(0, 0), arr.optInt(1, 0))
-            })
-        }
-    }
+    fun getSelection(id: String, cb: (Int, Int) -> Unit) =
+        CmBridgeTestDrivingHooks.getSelection(id, cb)
 
     fun setSelection(id: String, anchor: Int, head: Int) {
         withReady(id) { webView ->
@@ -556,17 +442,7 @@ object Cm {
     }
 
     /** (anchor, head, doc_len, ranges) in one bridge call. UTF-16 offsets. */
-    suspend fun getSnapshot(id: String): Snapshot? =
-        awaitBridgeValue(id, "cmBridge.getSnapshot(${jsonQuote(id)})") { raw ->
-            val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
-                ?: return@awaitBridgeValue null
-            Snapshot(
-                anchor = arr.optInt(0, 0),
-                head = arr.optInt(1, 0),
-                docLen = arr.optInt(2, 0),
-                ranges = arr.optInt(3, 1),
-            )
-        }
+    suspend fun getSnapshot(id: String): Snapshot? = CmBridgeReadsThatSuspendForAnAnswer.getSnapshot(id)
 
     /**
      * Everything a key decision needs from ONE evaluation in the page: selection,
@@ -575,18 +451,7 @@ object Cm {
      * native input land between them.
      */
     suspend fun getFullSnapshot(id: String): FullSnapshot? =
-        awaitBridgeValue(id, "cmBridge.getFullSnapshot(${jsonQuote(id)})") { raw ->
-            val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
-                ?: return@awaitBridgeValue null
-            FullSnapshot(
-                anchor = arr.optInt(0, 0),
-                head = arr.optInt(1, 0),
-                docLen = arr.optInt(2, 0),
-                ranges = arr.optInt(3, 1),
-                completionOpen = arr.optBoolean(4, false),
-                text = arr.optString(5, ""),
-            )
-        }
+        CmBridgeReadsThatSuspendForAnAnswer.getFullSnapshot(id)
 
     /**
      * Place the caret in one JS turn, computing the offset from the document as
@@ -594,19 +459,7 @@ object Cm {
      * Null when the editor never answered.
      */
     suspend fun placeCaret(id: String, kind: String, at: Int): CaretPlacement? =
-        awaitBridgeValue(
-            id,
-            "cmBridge.placeCaret(${jsonQuote(id)}, ${jsonQuote(kind)}, $at)",
-        ) { raw ->
-            val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
-                ?: return@awaitBridgeValue null
-            CaretPlacement(
-                pos = arr.optInt(0, 0),
-                anchor = arr.optInt(1, 0),
-                head = arr.optInt(2, 0),
-                docLen = arr.optInt(3, 0),
-            )
-        }
+        CmBridgeReadsThatSuspendForAnAnswer.placeCaret(id, kind, at)
 
     /** Insert [text] at the current selection as if typed: the "changes" event fires. */
     fun insertTextAtSelection(id: String, text: String) {
@@ -626,96 +479,23 @@ object Cm {
         ctrl: Boolean,
         alt: Boolean,
         meta: Boolean,
-    ): Boolean =
-        awaitBridgeValue(
-            id,
-            "cmBridge.replayKeyToCm(${jsonQuote(id)}, ${jsonQuote(key)}, " +
-                "$shift, $ctrl, $alt, $meta)",
-        ) { raw -> raw?.trim() == "true" } ?: false
+    ): Boolean = CmBridgeReadsThatSuspendForAnAnswer.replayKeyToCm(id, key, shift, ctrl, alt, meta)
 
     /** True while the autocomplete popup is active in this editor. */
     suspend fun completionOpen(id: String): Boolean =
-        awaitBridgeValue(id, "cmBridge.completionOpen(${jsonQuote(id)})") { raw ->
-            raw?.trim() == "true"
-        } ?: false
+        CmBridgeReadsThatSuspendForAnAnswer.completionOpen(id)
 
     /** Suspending form of [hasFocus]. false when the editor never answered. */
-    suspend fun hasFocus(id: String): Boolean =
-        awaitBridgeValue(id, "cmBridge.hasFocus(${jsonQuote(id)})") { raw ->
-            raw?.trim() == "true"
-        } ?: false
+    suspend fun hasFocus(id: String): Boolean = CmBridgeReadsThatSuspendForAnAnswer.hasFocus(id)
 
     /** Suspending form of [getText]. null when the editor never answered. */
-    suspend fun getText(id: String): String? =
-        awaitBridgeValue(id, "cmBridge.getText(${jsonQuote(id)})") { raw ->
-            runCatching { JSONTokener(raw).nextValue() }.getOrNull() as? String ?: ""
-        }
+    suspend fun getText(id: String): String? = CmBridgeReadsThatSuspendForAnAnswer.getText(id)
 
     /** Suspending form of [getSelection]. null when the editor never answered. */
     suspend fun getSelection(id: String): Pair<Int, Int>? =
-        awaitBridgeValue(id, "cmBridge.getSelection(${jsonQuote(id)})") { raw ->
-            val arr = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull()
-                ?: return@awaitBridgeValue null
-            arr.optInt(0, 0) to arr.optInt(1, 0)
-        }
+        CmBridgeReadsThatSuspendForAnAnswer.getSelection(id)
 
-    /**
-     * Runs one bridge call and waits for its value. null when the editor has no
-     * WebView at all, or when nothing comes back within
-     * [CM_BRIDGE_READ_TIMEOUT_MS].
-     *
-     * The bridge functions answer harmlessly before the editor exists (an empty
-     * string, a zeroed snapshot, false), so this does not gate on
-     * [isReady] — but it does not need to: every caller here waits for the
-     * block's `EditorHandle` to be registered first, and registration happens
-     * after the editor is created.
-     */
-    private suspend fun <T> awaitBridgeValue(
-        id: String,
-        js: String,
-        parse: (String?) -> T?,
-    ): T? {
-        val webView = webViews[id]
-        if (webView == null) {
-            Log.e(
-                TAG,
-                "err_msg=no WebView for editor $id, so the read was dropped, " +
-                    "method=awaitBridgeValue, file=markdown_conversion/cm.kt",
-            )
-            return null
-        }
-        val raw = withTimeoutOrNull(CM_BRIDGE_READ_TIMEOUT_MS) {
-            suspendCancellableCoroutine<String?> { continuation ->
-                webView.post {
-                    runCatching {
-                        webView.evaluateJavascript(js) { value ->
-                            if (continuation.isActive) continuation.resume(value)
-                        }
-                    }.onFailure { e ->
-                        Log.e(
-                            TAG,
-                            "err_msg=bridge call failed: ${e.message}, " +
-                                "method=awaitBridgeValue, file=markdown_conversion/cm.kt",
-                            e,
-                        )
-                        if (continuation.isActive) continuation.resume(null)
-                    }
-                }
-            }
-        }
-        if (raw == null) {
-            Log.e(
-                TAG,
-                "err_msg=bridge read for editor $id answered nothing within " +
-                    "$CM_BRIDGE_READ_TIMEOUT_MS ms, method=awaitBridgeValue, " +
-                    "file=markdown_conversion/cm.kt",
-            )
-            return null
-        }
-        return parse(raw)
-    }
-
-    private fun withReady(id: String, op: (WebView) -> Unit) {
+    internal fun withReady(id: String, op: (WebView) -> Unit) {
         val webView = webViews[id] ?: return
         webView.post {
             synchronized(pendingOps) {
@@ -766,7 +546,7 @@ object Cm {
         }
     }
 
-    private fun jsonQuote(s: String): String = JSONObject.quote(s)
+    internal fun jsonQuote(s: String): String = JSONObject.quote(s)
 
     /**
      * `evaluateJavascript` hands back a JSON literal. A JS string arrives as
@@ -929,124 +709,3 @@ object Cm {
 }
 
 
-private fun rawEditorId(raw: RawInput): String = when (raw) {
-    is RawInput.TypedText -> raw.editorId
-    is RawInput.KeyPress -> raw.editorId
-    is RawInput.PointerDown -> raw.editorId
-    is RawInput.EditorReportedText -> raw.editorId
-}
-
-/** How long one bridge read may take before it is reported as "no answer". */
-const val CM_BRIDGE_READ_TIMEOUT_MS: Long = 2000
-
-/** How many marker decorations are in one editor's DOM. See [Cm.markerDecorationCounts]. */
-data class MarkerDecorationCounts(
-    val badge1: Int,
-    val badge2: Int,
-    val highlight: Int,
-)
-
-/** What [Cm.getFullSnapshot] returns: one atomic read. UTF-16 offsets. */
-data class FullSnapshot(
-    val anchor: Int,
-    val head: Int,
-    val docLen: Int,
-    val ranges: Int,
-    val completionOpen: Boolean,
-    val text: String,
-)
-
-/** What [Cm.placeCaret] returns: where the caret was put and what CM reports after. */
-data class CaretPlacement(
-    val pos: Int,
-    val anchor: Int,
-    val head: Int,
-    val docLen: Int,
-)
-
-/** What [Cm.getSnapshot] returns. UTF-16 offsets. */
-data class Snapshot(
-    val anchor: Int,
-    val head: Int,
-    val docLen: Int,
-    val ranges: Int,
-)
-
-/**
- * One piece of raw browser input, parsed from the "cm_input" CustomEvent.
- * Mirror of `RawInput` in cm.rs.
- *
- * `editor_reported_text` is a report FROM the editor: a soft keyboard committed
- * a word and the text is already there. It is not a request to insert anything.
- */
-sealed class RawInput {
-    data class TypedText(val editorId: String, val text: String) : RawInput()
-
-    data class KeyPress(
-        val editorId: String,
-        val key: String,
-        val shift: Boolean,
-        val ctrl: Boolean,
-        val alt: Boolean,
-        val meta: Boolean,
-    ) : RawInput()
-
-    data class PointerDown(val editorId: String) : RawInput()
-
-    data class EditorReportedText(
-        val editorId: String,
-        val text: String,
-        val caret: Int,
-    ) : RawInput()
-}
-
-/**
- * Parses one `cm_input` detail JSON. Returns null for an unknown kind, and logs
- * it: `editor.js` and this function must not silently disagree about the item
- * set.
- */
-fun parseRawInput(detailJson: String): RawInput? {
-    val obj = runCatching { JSONObject(detailJson) }.getOrNull()
-    if (obj == null) {
-        Log.e(
-            TAG,
-            "err_msg=unparsable cm_input: $detailJson, method=parseRawInput, " +
-                "file=markdown_conversion/cm.kt",
-        )
-        return null
-    }
-    val id = obj.optString("id")
-    if (id.isEmpty()) {
-        Log.e(
-            TAG,
-            "err_msg=cm_input without an id: $detailJson, method=parseRawInput, " +
-                "file=markdown_conversion/cm.kt",
-        )
-        return null
-    }
-    return when (val kind = obj.optString("kind")) {
-        "typed_text" -> RawInput.TypedText(id, obj.optString("text"))
-        "key_press" -> RawInput.KeyPress(
-            editorId = id,
-            key = obj.optString("key"),
-            shift = obj.optBoolean("shift", false),
-            ctrl = obj.optBoolean("ctrl", false),
-            alt = obj.optBoolean("alt", false),
-            meta = obj.optBoolean("meta", false),
-        )
-        "pointer_down" -> RawInput.PointerDown(id)
-        "editor_reported_text" -> RawInput.EditorReportedText(
-            editorId = id,
-            text = obj.optString("text"),
-            caret = obj.optInt("caret", 0),
-        )
-        else -> {
-            Log.e(
-                TAG,
-                "err_msg=cm_input of unknown kind $kind: $detailJson, " +
-                    "method=parseRawInput, file=markdown_conversion/cm.kt",
-            )
-            null
-        }
-    }
-}

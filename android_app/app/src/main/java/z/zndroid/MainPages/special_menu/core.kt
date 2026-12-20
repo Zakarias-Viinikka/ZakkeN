@@ -74,6 +74,7 @@ fun Modifier.interceptDoubleTap(onDoubleTap: () -> Unit): Modifier = pointerInpu
     }
 }
 
+private const val KEYWORD_NEW_PAGE = "new page"
 private const val KEYWORD_LINK_TO_EXISTING = "link to existing page"
 private const val KEYWORD_MARKER = "marker"
 private const val KEYWORD_DRAG_HANDLES = "drag handles"
@@ -95,6 +96,7 @@ private const val KEYWORD_DELETE_GROUP = "delete group"
 fun SpecialMenu(
     onDismiss: () -> Unit,
     onFinishLinkingToExistingPage: (TitleMatch) -> Unit,
+    onFinishLinkingToNewPage: (String) -> Unit,
     markerHandles: MarkerMenuHandles,
     onToggleDragHandles: () -> Unit,
     onDeleteGroupAtCaret: () -> Unit,
@@ -156,7 +158,7 @@ fun SpecialMenu(
                         text = when (menuState) {
                             null -> "Special menu"
                             is MenuOption.LinkToExistingPage -> "Link to existing page"
-                            is MenuOption.MakeNewPageAndLinkToIt -> "New page (todo)"
+                            is MenuOption.MakeNewPageAndLinkToIt -> "New page"
                             is MenuOption.MarkerMenu -> "Marker menu"
                             is MenuOption.DeleteGroup -> "Delete group"
                         },
@@ -187,9 +189,8 @@ fun SpecialMenu(
                     is MenuOption.LinkToExistingPage -> LinkToExistingPage(
                         onFinish = { onFinishLinkingToExistingPage(it); menuState = null }
                     )
-                    is MenuOption.MakeNewPageAndLinkToIt -> BasicText(
-                        "TODO (matches web's NewPage stub)",
-                        style = TextStyle(fontSize = 14.sp, color = colors.fgDim)
+                    is MenuOption.MakeNewPageAndLinkToIt -> LinkToNewPage(
+                        onFinish = { onFinishLinkingToNewPage(it); menuState = null }
                     )
                     is MenuOption.MarkerMenu -> MarkerMenu(markerHandles)
                     is MenuOption.DeleteGroup -> Box(
@@ -236,6 +237,7 @@ private fun WriteField(
     val matches = remember(text) {
         val query = text.lowercase()
         buildList {
+            if (KEYWORD_NEW_PAGE.contains(query)) add(KEYWORD_NEW_PAGE)
             if (KEYWORD_LINK_TO_EXISTING.contains(query)) add(KEYWORD_LINK_TO_EXISTING)
             if (KEYWORD_MARKER.contains(query)) add(KEYWORD_MARKER)
             if (KEYWORD_DRAG_HANDLES.contains(query)) add(KEYWORD_DRAG_HANDLES)
@@ -276,6 +278,7 @@ private fun WriteField(
                     .background(colors.surface2)
                     .clickable {
                         when (keyword) {
+                            KEYWORD_NEW_PAGE -> onSelect(MenuOption.MakeNewPageAndLinkToIt)
                             KEYWORD_DRAG_HANDLES -> onToggleDragHandles()
                             KEYWORD_DELETE_GROUP -> onSelect(MenuOption.DeleteGroup)
                             else -> onSelect(MenuOption.LinkToExistingPage)

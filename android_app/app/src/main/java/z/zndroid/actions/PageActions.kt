@@ -14,13 +14,19 @@ import z.zndroid.db.reads.getPageIsDisabled
 import z.zndroid.db.reads.isPageDisabled
 import z.zndroid.executor.*
 
-suspend fun createNewPage(name: String): Result<Unit> {
+/**
+ * Creates a page and returns its page id. `isMainMenuPage` is web's
+ * `is_main_menu_page` in create_new_page: true for the menu's "+ New Page"
+ * button, false for a page created only so a link can point at it (it stays
+ * out of the menu).
+ */
+suspend fun createNewPage(name: String, isMainMenuPage: Boolean = true): Result<String> {
     val result = runCatching {
         WriteLock.withLock {
             DbManager.withTransaction {
                 val sessionId = SessionManager.currentSessionId
                 val userId = StorageAccess.getUserId()
-                val pageCtx = createPage(true, sessionId)
+                val pageCtx = createPage(isMainMenuPage, sessionId)
                 val pageId = pageCtx.pageToInsert.pageId
                 val titleId = pageCtx.blocksToInsert.titleBlock.myIdAsGivenByYrs
                 val initialBlob = pageCtx.pageToInsert.blobbedPage
@@ -36,6 +42,7 @@ suspend fun createNewPage(name: String): Result<Unit> {
                 } finally {
                     boss.destroy()
                 }
+                pageId
             }.getOrThrow()
         }
     }

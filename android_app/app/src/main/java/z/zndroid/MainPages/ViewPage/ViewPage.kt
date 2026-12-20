@@ -46,11 +46,8 @@ import z.zndroid.db.reads.getPageBlob
 import z.zndroid.db.reads.isMainMenuPage
 import z.zndroid.editor.OpenPageRegistry
 import z.zndroid.editor.PageSession
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import z.zndroid.complex_state.page_input_queue.focusAtPos
 import z.zndroid.complex_state.page_input_queue.focusAtStart
-import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
 import z.zndroid.log.PageLoadTiming
 import z.zndroid.log.ViewPageLogs
 import z.zndroid.MainPages.special_menu.MarkerMenuHandles
@@ -58,7 +55,6 @@ import z.zndroid.MainPages.special_menu.MenuOption
 import androidx.compose.foundation.layout.navigationBarsPadding
 import z.zndroid.MainPages.special_menu.SpecialMenu
 import z.zndroid.MainPages.special_menu.interceptDoubleTap
-import z.zndroid.editor.TextMarker
 import z.zndroid.editor.hasSelection
 import z.zndroid.markdown_conversion.Cm
 import z.zndroid.markdown_conversion.PageEditorHost
@@ -93,52 +89,14 @@ fun ViewPage(
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    /**
-     * Where a marker goes: the block the user last pointed at, and the caret
-     * position read out of that editor when the button is pressed.
-     *
-     * Web copies its `last_edit` (block id + last reported caret) because its
-     * menu's text field takes focus and its editors only report while focused.
-     * Android has no `last_edit`: the caret is read live through the bridge,
-     * which is the same read `insertWikilinkAtCursor` below already makes. A
-     * CodeMirror keeps its selection across a blur, so the position is still
-     * valid after the menu opens. The block half reuses ViewPage's existing
-     * `focusedBlockId`, the same signal link insertion uses.
-     *
-     * Returns null after logging when there is no block or no editor answer;
-     * the caller has already shown the popup.
-     */
-    suspend fun caretForMarker(): Pair<String, Int>? {
-        val blockId = focusedBlockId
-        if (blockId == null) {
-            GlobalPopupManager.show("Click into a block first, then place the marker.")
-            return null
-        }
-        // web's marker_target: a marker cannot be placed in a group title.
-        val markerRow = session?.rows?.firstOrNull { it.blockId == blockId }
-        if (markerRow != null && z.zndroid.editor.kindOf(markerRow) is z.zndroid.editor.RowKind.GroupStart) {
-            GlobalPopupManager.show("A marker cannot be placed in a group title.")
-            return null
-        }
-        val selection = Cm.getSelection(blockId)
-        if (selection == null) {
-            android.util.Log.e(
-                "ViewPage",
-                "err_msg=block $blockId never answered with its selection, so a marker was " +
-                    "not placed, method=caretForMarker, file=MainPages/ViewPage/ViewPage.kt",
-            )
-            GlobalPopupManager.show("Could not read the caret, so the marker was not placed.")
-            return null
-        }
-        val (anchor, head) = selection
-        return blockId to minOf(anchor, head).coerceAtLeast(0)
-    }
-
     fun placeMarker(which: Int) {
         coroutineScope.launch {
-            val at = caretForMarker() ?: return@launch
             val currentSession = session ?: return@launch
-            currentSession.setMarker(which, TextMarker(at.first, at.second))
+            val at = mainForPlacingAMarkerAtTheCaretInTheFocusedBlock(
+                which,
+                currentSession,
+                focusedBlockId,
+            ) ?: return@launch
             // Placing a marker closes the menu and puts the caret back where it
             // was, so the user can move to the other end and open the menu again
             // for the second one. Same as web's place_marker callbacks.
@@ -420,74 +378,9 @@ fun ViewPage(
             }
         }
     }
-    // Written the way web's main_for_inserting_link_to_existing_page.rs writes it:
-    // compute the new text, push the edit, update the block, then ask for the
-    // caret. Nothing writes into the editor directly — the reconcile rule carries
-    // the new text in, and the queue places the caret.
-    suspend fun insertWikilinkAtCursor(
-        currentSession: PageSession,
-        blockId: String,
-        linkText: String,
-    ) {
-        val handle = z.zndroid.complex_state.page_input_queue.getEditorHandle(blockId)
-        val caller = plexgetPageInputQueueCallerHandle()
-        if (handle == null || caller == null) {
-            android.util.Log.e(
-                "ViewPage",
-                "err_msg=block $blockId has no editor handle, so the link was not inserted, " +
-                    "method=insertWikilinkAtCursor, file=MainPages/ViewPage/ViewPage.kt",
-            )
-            return
-        }
-        val currentText = handle.currentText()
-        if (currentText == null) {
-            android.util.Log.e(
-                "ViewPage",
-                "err_msg=block $blockId never answered with its text, so the link was not " +
-                    "inserted, method=insertWikilinkAtCursor, " +
-                    "file=MainPages/ViewPage/ViewPage.kt",
-            )
-            return
-        }
-        val selection = handle.selection()
-        if (selection == null) {
-            android.util.Log.e(
-                "ViewPage",
-                "err_msg=block $blockId never answered with its selection, so the link was not " +
-                    "inserted, method=insertWikilinkAtCursor, " +
-                    "file=MainPages/ViewPage/ViewPage.kt",
-            )
-            return
-        }
-        val (anchor, head) = selection
-        val lo = minOf(anchor, head).coerceIn(0, currentText.length)
-        val hi = maxOf(anchor, head).coerceIn(0, currentText.length)
-        val newText = currentText.substring(0, lo) + linkText + currentText.substring(hi)
-        val caret = lo + linkText.length
-
-        val idx = currentSession.rows.indexOfFirst { it.blockId == blockId }
-        if (idx < 0) {
-            android.util.Log.e(
-                "ViewPage",
-                "err_msg=block $blockId is not in the session, so the link was not inserted, " +
-                    "method=insertWikilinkAtCursor, file=MainPages/ViewPage/ViewPage.kt",
-            )
-            return
-        }
-        currentSession.onInput(idx, TextFieldValue(newText, selection = TextRange(caret)))
-        caller.pushReconcileBlockWithContent(blockId, 0)
-        focusAtPos(blockId, caret)
-    }
-
     fun deleteGroupAtCaret() {
         showSpecialMenu = false
-        val currentSession = session
-        val target = focusedBlockId ?: currentSession?.rows?.firstOrNull { !it.isTitle }?.blockId
-        if (currentSession != null && target != null) {
-            currentSession.deleteGroupAtCaret(target)
-        } else {
-            GlobalPopupManager.show("Click into a block first.")
-        }
+        mainForDeletingTheGroupAtTheCaret(session, focusedBlockId)
     }
 
     // Every bubble action closes the overlay first, so marker placement can read
@@ -549,7 +442,7 @@ fun ViewPage(
                 val currentSession = session
                 if (target != null && currentSession != null) {
                     coroutineScope.launch {
-                        insertWikilinkAtCursor(
+                        mainForInsertingAWikilinkAtTheCaret(
                             currentSession,
                             target,
                             "[[${match.title}|${match.pageId}]]",
@@ -557,6 +450,31 @@ fun ViewPage(
                     }
                 }
                 showSpecialMenu = false
+            },
+            onFinishLinkingToNewPage = { title ->
+                val target = focusedBlockId
+                    ?: session?.rows?.firstOrNull { !it.isTitle }?.blockId
+                val currentSession = session
+                showSpecialMenu = false
+                if (target != null && currentSession != null) {
+                    coroutineScope.launch {
+                        // Web's cb_link_to_new_page: close the menu, create the page
+                        // outside the menu (is_main_menu_page false), then insert the
+                        // link to it. A failed create shows a popup instead.
+                        z.zndroid.actions.createNewPage(title, isMainMenuPage = false).fold(
+                            onSuccess = { pageId ->
+                                mainForInsertingAWikilinkAtTheCaret(
+                                    currentSession,
+                                    target,
+                                    "[[PageNav|$pageId]]",
+                                )
+                            },
+                            onFailure = { error ->
+                                GlobalPopupManager.show("Error creating page: ${error.message}")
+                            }
+                        )
+                    }
+                }
             },
             markerHandles = markerHandles,
             onToggleDragHandles = { showDragHandles = !showDragHandles },
