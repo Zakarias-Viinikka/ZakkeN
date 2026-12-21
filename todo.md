@@ -21,3 +21,5 @@ A list of open items. Each entry is one or two sentences and a path to the doc t
 - **headless pytests broken (i think that's the right word? the one where i cant see the tests being ran)
 
 - **yrs might be using it's own frac stuff instead of the library. not sure if it's a wrapper or reimplementing logic
+
+- **Parent page embedding.** A parent page's vec_embed should be the average of its own content and its child pages' embeddings: sum of child page vec_embeds plus the parent's own, divided by the number of pages that went into it.

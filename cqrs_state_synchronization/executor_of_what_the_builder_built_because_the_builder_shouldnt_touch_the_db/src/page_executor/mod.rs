@@ -5,6 +5,8 @@ mod enable_page_from_received_letter;
 mod edit_existing_page;
 mod operations;
 mod table_writes_internals;
+
+pub use table_writes_internals::set_column_where;
 mod transaction;
 
 pub use change_main_menu_status_from_received_letter::change_main_menu_status_from_received_letter_requires_db_actions;

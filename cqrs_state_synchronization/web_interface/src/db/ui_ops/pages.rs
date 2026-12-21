@@ -136,6 +136,22 @@ pub async fn change_main_menu_status(
     Ok(())
 }
 
+/// Stores a page's embedding bytes in its `vec_embed` column. Derived data,
+/// so it is not sent to the server and the menu is not bumped.
+pub async fn update_vec_embed(page_id: String, vec_embed: Vec<u8>) -> Result<(), CqrsErr> {
+    batcher_handle::run_exclusive(|| async move {
+        executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db::page_executor::set_column_where(
+            client_table_blueprints::tbl_pages::TABLE_NAME,
+            client_table_blueprints::tbl_pages::PAGE_ID.name,
+            page_id,
+            client_table_blueprints::tbl_pages::VEC_EMBED.name,
+            protocol::row_col::Col::Blob(vec_embed),
+        )
+        .await
+    })
+    .await
+}
+
 pub async fn disable_page(page_id: String, session_id: String) -> Result<(), CqrsErr> {
     let should_kick = batcher_handle::run_exclusive(|| async move {
         if get_page_is_disabled(page_id.clone()).await? {

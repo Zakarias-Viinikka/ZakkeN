@@ -3,7 +3,8 @@ use stylist::style;
 
 use crate::leptos_components::dev_panel::sidebar_buttons::{
     DeleteEverythingButton, DeliberateLonewolfButton, DisabledPagesButton, ImpOrExportButton,
-    InsertThreePagesButton, ReconcileButton, ResetEverythingButton, ResetWorldButton,
+    InsertThreePagesButton, RecalcAllPagesButton, ReconcileButton, ResetEverythingButton,
+    ResetWorldButton,
     WipeSelfAndAdoptServerButton, WipeServerAndAdoptMeButton, WipeServerButton,
 };
 
@@ -231,6 +232,7 @@ fn SidebarContent() -> impl IntoView {
         <hr/>
         <ImpOrExportButton />
         <DisabledPagesButton />
+        <RecalcAllPagesButton />
         <hr/>
     }
 }

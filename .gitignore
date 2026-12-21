@@ -22,3 +22,4 @@ zakken_server/zakken.sqlite
 
 # Load-speed numbers appended by the page-open tests
 load_speed.log
+embed_server/.fastembed_cache/

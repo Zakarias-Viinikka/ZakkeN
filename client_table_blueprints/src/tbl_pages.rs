@@ -48,6 +48,13 @@ pub const IS_MAIN_MENU_PAGE: SchemaColumn<String> = SchemaColumn::<String> {
     _marker: PhantomData,
 };
 
+pub const VEC_EMBED: SchemaColumn<Vec<u8>> = SchemaColumn::<Vec<u8>> {
+    name: "vec_embed",
+    type_of_col: &TypeOfCol::Blob,
+    can_be_null: false,
+    _marker: PhantomData,
+};
+
 #[uniffi::export]
 pub fn new_table_pages() -> Vec<ColumnDef> {
     vec![
@@ -57,6 +64,7 @@ pub fn new_table_pages() -> Vec<ColumnDef> {
         not_null_col(ColumnType::Text, PAGE_STATUS.name),
         not_null_col(ColumnType::Blob, VERSION.name),
         not_null_col(ColumnType::Text, IS_MAIN_MENU_PAGE.name),
+        not_null_col(ColumnType::Blob, VEC_EMBED.name),
     ]
 }
 
@@ -73,5 +81,6 @@ pub fn new_page_row(
         text_value(&PAGE_STATUS, "false".to_string()),
         blob_value(&VERSION, version),
         text_value(&IS_MAIN_MENU_PAGE, is_main_menu_page.to_string()),
+        blob_value(&VEC_EMBED, Vec::new()),
     ])
 }

@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use client_table_blueprints::tbl_every_block_in_existence::{
     self, CONTENT, ID_OF_PAGE_I_BELONG_TO, IS_TITLE, MY_ID_AS_GIVEN_BY_YRS, PAGE_IS_DISABLED,
 };
+use client_table_blueprints::tbl_pages;
+use protocol::schema_helper::DestructDbReturnCol;
 use protocol::error::DbError;
 use protocol::payload::{GetDataIn, JoinType, SearchFts5In, SelectArgument, SelectArguments};
 use web_internal_db::db_helper;
@@ -215,6 +217,49 @@ fn title_matches_query(title: &str, query: &str) -> bool {
         .split_whitespace()
         .map(|word| word.to_lowercase())
         .all(|word| lowercase_title.contains(word.as_str()))
+}
+
+/// Every enabled page's (page_id, vec_embed). Pages whose vec_embed is empty
+/// and disabled pages are left out.
+pub async fn get_all_page_vec_embeds() -> Result<Vec<(String, Vec<u8>)>, DbError> {
+    let out = db_helper::get_data(GetDataIn {
+        table_name: tbl_pages::TABLE_NAME.into(),
+        arguments: SelectArguments::Single(SelectArgument::All),
+        columns_to_read: vec![
+            tbl_pages::PAGE_ID.name.to_string(),
+            tbl_pages::VEC_EMBED.name.to_string(),
+            tbl_pages::PAGE_STATUS.name.to_string(),
+        ],
+    })
+    .await?;
+    let mut result = Vec::new();
+    for row in out.rows {
+        let mut cols = row.cols.into_iter();
+        let (Some(page_id_col), Some(vec_embed_col), Some(page_status_col)) =
+            (cols.next(), cols.next(), cols.next())
+        else {
+            return Err(DbError::ColDestructFail(
+                "pages vec_embed row missing columns".into(),
+            ));
+        };
+        let page_id = tbl_pages::PAGE_ID
+            .try_destruct_db_col(page_id_col)
+            .map_err(DbError::IllegalInput)?
+            .ok_or_else(|| DbError::ColDestructFail("page_id was null".into()))?;
+        let vec_embed = tbl_pages::VEC_EMBED
+            .try_destruct_db_col(vec_embed_col)
+            .map_err(DbError::IllegalInput)?
+            .ok_or_else(|| DbError::ColDestructFail("vec_embed was null".into()))?;
+        let page_status = tbl_pages::PAGE_STATUS
+            .try_destruct_db_col(page_status_col)
+            .map_err(DbError::IllegalInput)?
+            .ok_or_else(|| DbError::ColDestructFail("page_is_disabled was null".into()))?;
+        if vec_embed.is_empty() || page_status == "true" {
+            continue;
+        }
+        result.push((page_id, vec_embed));
+    }
+    Ok(result)
 }
 
 /// page id -> title for just the given page ids. Used to label `[[PageNav|id]]` links.

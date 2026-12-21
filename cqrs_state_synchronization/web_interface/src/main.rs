@@ -22,6 +22,7 @@ use web_interface::leptos_components::small_components::popup::CoolPopup;
 use web_interface::markdown_conversion::main_for_turning_raw_browser_input_into_queued_page_input::main_for_turning_raw_browser_input_into_queued_page_input;
 use web_interface::page_input_executor::run_executor;
 use web_interface::page_state::{OpenPages, Page, PageLoadState};
+use web_interface::vec_embed::spawn_task_to_recalc_vec_embeddings_every_minute;
 
 use web_internal_db::db_gui::db_gui_main;
 
@@ -64,6 +65,8 @@ fn App() -> impl IntoView {
             tables_ready.set(true);
         });
     });
+
+    spawn_task_to_recalc_vec_embeddings_every_minute(open_pages);
 
     connection_refresh_guard(open_pages);
 

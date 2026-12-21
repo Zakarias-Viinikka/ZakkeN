@@ -3390,6 +3390,7 @@ dependencies = [
  "futures-channel",
  "futures-util",
  "generate_love_letters",
+ "gloo-net",
  "gloo-timers",
  "js-sys",
  "leptos",

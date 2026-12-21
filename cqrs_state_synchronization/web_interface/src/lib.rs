@@ -22,6 +22,7 @@ pub mod group_structure;
 pub mod new_local_block_id;
 pub mod page_input_executor;
 pub mod page_state;
+pub mod vec_embed;
 
 pub mod live_verification;
 pub mod markdown_conversion;
