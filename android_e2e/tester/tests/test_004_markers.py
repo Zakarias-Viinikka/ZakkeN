@@ -16,9 +16,10 @@ blocks are adjacent on the page.
 
 Driving. The web suite clicks the menu's buttons and counts the badge elements in
 the page. Android has no DOM to look at from the tester, so the same questions are
-asked over the debug bus: the marker commands call the very functions the menu's
-buttons call, and `marker_decorations` asks the editor how many badges and
-highlight spans it actually drew. Nothing here takes a shortcut around the app.
+asked over the debug bus. Markers are placed the way a user places them: double
+tap for the special menu, then press its button. Copy and delete still call the
+menu's functions over the bus, and `marker_decorations` asks the editor how many
+badges and highlight spans it actually drew.
 
 The page. The server seeds Grocery list itself when the world is reset, so the
 test opens that page and checks its five body blocks; nothing is typed or
@@ -99,13 +100,15 @@ def _open_grocery_with_two_markers(android):
     milk = _block_with(android, page_id, "Milk")
     eggs = _block_with(android, page_id, "Eggs")
 
-    print("### 1/4 caret to 2 in 'Milk', place marker 1")
+    print("### 1/4 caret to 2 in 'Milk', place marker 1 from the special menu")
     android.focus_block(milk["block_id"], offset=MARKER_OFFSET)
-    android.place_marker(page_id, milk["block_id"], 1)
+    android.double_tap(milk["block_id"])
+    android.press_menu_button("Marker 1")
 
-    print("### 2/4 caret to 2 in 'Eggs', place marker 2")
+    print("### 2/4 caret to 2 in 'Eggs', place marker 2 from the special menu")
     android.focus_block(eggs["block_id"], offset=MARKER_OFFSET)
-    android.place_marker(page_id, eggs["block_id"], 2)
+    android.double_tap(eggs["block_id"])
+    android.press_menu_button("Marker 2")
 
     print("### 3/4 both markers exist and the span is a real selection")
     state = android.marker_state(page_id)
