@@ -1,0 +1,20 @@
+[package]
+name = "vec_embed_android"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["rlib", "cdylib"]   # cdylib needed for Android .so
+
+[dependencies]
+uniffi = { version = "0.32", features = ["cli"] }
+# Same model as embed_server: all-MiniLM-L6-v2, non-quantized, mean pooled.
+# hf-hub is not needed: model files are loaded from a local directory.
+fastembed = { version = "7.8.1", default-features = false, features = ["onig", "ort-download-binaries-rustls-tls"] }
+thiserror = "2"
+
+# ort only ships Android binaries built with NN-API, and fastembed does not
+# turn on lax-feature-matching. Raising the feature here unifies it in for ort
+# so the Android build accepts the closest prebuilt (aarch64/x86_64-linux-android).
+[target.'cfg(target_os = "android")'.dependencies]
+ort-sys = { version = "=2.0.0-rc.15", features = ["lax-feature-matching"] }

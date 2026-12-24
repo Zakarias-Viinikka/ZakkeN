@@ -11,6 +11,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import z.zndroid.markdown_conversion.Cm
+import z.zndroid.complex_state.page_input_queue.ReceivingInput
+import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
+import z.zndroid.keyboard.KeyboardInput
+import z.zndroid.keyboard.PressedKey
+import z.zndroid.keyboard.sendKeyboardInput
+import z.zndroid.page_input_executor.seqOfTheLastAppliedItem
 import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.OpenPageRegistry
 import z.zndroid.editor.PageSession
@@ -22,11 +28,9 @@ import kotlin.coroutines.resume
  * is the only way a test can land two edits inside one 500 ms batcher window,
  * because each adb broadcast costs 100-200 ms of round trip.
  *
- * Every step that touches the editor goes through the JS test hooks in
- * `markdown_js/src/editor.js` (`cmBridge.userType` / `userKey` / `userClear`),
- * which produce ordinary CM6 transactions, so the whole downstream path
- * (updateListener -> "changes" -> EditableBlock -> PageSession -> PageBatcher
- * -> mirror) behaves exactly as it does for a real keypress.
+ * `type` and `key` steps call `sendKeyboardInput`, the function a finger on the
+ * in-app keyboard reaches, so they take the whole real path. A step with no
+ * "row" or "id" goes to the block the keyboard is receiving for.
  *
  * Block references: "row" indexes session.rows at execution time (0 = title,
  * 1 = first body, -1 = last) or "id" names a block literally. Row indices are
@@ -52,7 +56,6 @@ object E2eActionRunner {
     internal const val SETTLE_TIMEOUT_MS = 8_000L
     internal const val JS_CALL_TIMEOUT_MS = 2_000L
 
-    private val REPORTED_KEYS = setOf("Enter", "Backspace", "Delete", "ArrowUp", "ArrowDown")
 
     // ---- run_steps -------------------------------------------------------
 
@@ -74,15 +77,17 @@ object E2eActionRunner {
             val step = stepsArray.optJSONObject(i)
                 ?: throw CommandFailure("bad_args", "step $i is not an object")
             try {
+                // Steps that bypass the queue must not overtake queued keys.
+                if (step.optString("op") !in setOf("type", "key", "pause") &&
+                    !awaitQueueDrained(session, SETTLE_TIMEOUT_MS)
+                ) {
+                    throw CommandFailure("timeout", "the input queue never drained")
+                }
                 runStep(session, step)
             } catch (e: CommandFailure) {
                 throw stepFailure(i, step, e.detail)
             }
-            val key = step.optString("op") == "key"
-            if (key && lastKeyHandled == false) {
-                unhandledKeys.put(JSONObject().put("step", i).put("key", step.optString("key", "")))
-            }
-            if (pace == "drained" && !waitDrained(SETTLE_TIMEOUT_MS)) {
+            if (pace == "drained" && !waitDrained(session, SETTLE_TIMEOUT_MS)) {
                 throw stepFailure(i, step, "the editor never drained its in-flight events")
             }
         }
@@ -116,11 +121,13 @@ object E2eActionRunner {
             "key" -> {
                 val blockId = resolveBlockId(session, step)
                 val key = step.optString("key", "")
-                if (key !in REPORTED_KEYS) {
-                    throw CommandFailure("bad_args", "key must be one of $REPORTED_KEYS, got '$key'")
-                }
+                val pressed = PressedKey.entries.firstOrNull { it.name == key }
+                    ?: throw CommandFailure(
+                        "bad_args",
+                        "key must be one of ${PressedKey.entries}, got '$key'",
+                    )
                 awaitEditor(blockId)
-                lastKeyHandled = awaitJs<Boolean>(JS_CALL_TIMEOUT_MS) { cb -> Cm.userKey(blockId, key, cb) }
+                sendKeyboardInput(blockId, KeyboardInput.KeyPress(pressed))
             }
 
             "caret" -> {
@@ -177,8 +184,6 @@ object E2eActionRunner {
         }
     }
 
-    @Volatile
-    private var lastKeyHandled: Boolean? = null
 
     private fun stepFailure(index: Int, step: JSONObject, reason: String): CommandFailure {
         val where = when {
@@ -197,7 +202,8 @@ object E2eActionRunner {
         val id = step.optString("id", "")
         if (id.isNotEmpty()) return id
         if (!step.has("row")) {
-            throw CommandFailure("bad_args", "the step needs \"row\" or \"id\"")
+            return ReceivingInput.current()
+                ?: throw CommandFailure("bad_args", "no \"row\" or \"id\", and the keyboard is down")
         }
         val row = step.optInt("row")
         val deadline = System.currentTimeMillis() + STEP_TIMEOUT_MS
@@ -251,12 +257,27 @@ object E2eActionRunner {
 
     private suspend fun typeIn(blockId: String, text: String) {
         awaitEditor(blockId)
-        val typed = awaitJs<Int>(JS_CALL_TIMEOUT_MS) { cb -> Cm.userType(blockId, text, cb) }
-            ?: throw CommandFailure("timeout", "type into $blockId never answered")
-        if (typed == 0 && text.isNotEmpty()) {
-            throw CommandFailure("editor_not_open", "block $blockId has no live editor")
-        }
+        for (ch in codePoints(text)) sendKeyboardInput(blockId, KeyboardInput.TypedText(ch))
     }
+
+    /** Everything queued so far has been applied and has reached the editor. */
+    internal suspend fun awaitQueueDrained(blockId: String, budgetMs: Long): Boolean {
+        val caller = plexgetPageInputQueueCallerHandle() ?: return false
+        val marker = caller.pushMarkerAndReturnItsSeq(blockId)
+        val done = withTimeoutOrNull(budgetMs) {
+            while (seqOfTheLastAppliedItem.get() < marker) delay(10)
+            true
+        } ?: false
+        // A read is ordered after every insert already posted to the WebView.
+        if (done) Cm.getText(blockId)
+        return done
+    }
+
+    internal suspend fun awaitQueueDrained(session: PageSession, budgetMs: Long): Boolean =
+        awaitQueueDrained(
+            withContext(Dispatchers.Main) { session.rows.first().blockId },
+            budgetMs,
+        )
 
     /**
      * Wait until the block has a WebView at all. A block an Enter just
@@ -283,7 +304,8 @@ object E2eActionRunner {
 
     // ---- settling --------------------------------------------------------
 
-    private suspend fun waitDrained(budgetMs: Long): Boolean {
+    private suspend fun waitDrained(session: PageSession, budgetMs: Long): Boolean {
+        if (!awaitQueueDrained(session, budgetMs)) return false
         val deadline = System.currentTimeMillis() + budgetMs
         while (System.currentTimeMillis() < deadline) {
             if (E2eEditorRegistry.inflightEvents() == 0) break
@@ -298,6 +320,7 @@ object E2eActionRunner {
 
     /** Zero in flight, two frames, then an idle batcher (the debounce fired). */
     private suspend fun awaitSettled(session: PageSession): Boolean {
+        if (!awaitQueueDrained(session, SETTLE_TIMEOUT_MS)) return false
         val deadline = System.currentTimeMillis() + SETTLE_TIMEOUT_MS
         while (System.currentTimeMillis() < deadline && E2eEditorRegistry.inflightEvents() != 0) {
             delay(10)

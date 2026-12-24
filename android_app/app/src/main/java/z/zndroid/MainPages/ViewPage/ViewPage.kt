@@ -65,6 +65,9 @@ import z.zndroid.markdown_conversion.PageEditorHost
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.key
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.layout.fillMaxWidth
+import z.zndroid.keyboard.LanguageSettings
+import z.zndroid.keyboard.loadKeyboardLanguageSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,46 +142,9 @@ fun ViewPage(
     LaunchedEffect(showSpecialMenu) {
         if (!showSpecialMenu) specialMenuStart = null
     }
-    // Backstop for "a click is a click": the host WebView is not focusable while
-    // The gate follows the IME both ways. ReceivingInput is off -> nothing on the
-    // page should be able to raise the keyboard; if the IME shows up anyway with
-    // the gate closed (and no menu of ours is the reason), hide it and say so in
-    // the log. ReceivingInput is on and the IME goes away (the system back
-    // gesture hides the keyboard without telling the app) -> turn the gate off,
-    // or the flag stays on and the next touch can raise the keyboard natively.
-    // A short settle after the hide keeps a re-attach (a split's restartInput)
-    // from closing the gate while the keyboard is on its way back.
-    val imeInsets = WindowInsets.ime
-    val imeDensity = LocalDensity.current
-    LaunchedEffect(imeInsets, imeDensity) {
-        var wasVisible = imeInsets.getBottom(imeDensity) > 0
-        snapshotFlow { imeInsets.getBottom(imeDensity) > 0 }.collect { visible ->
-            if (visible) {
-                wasVisible = true
-                if (ReceivingInput.current() == null && !showSpecialMenu && !showBubbleMenu) {
-                    android.util.Log.w(
-                        "ViewPage",
-                        "ime appeared with the gate closed; hiding it, method=ViewPage, file=MainPages/ViewPage/ViewPage.kt",
-                    )
-                    keyboardController?.hide()
-                }
-                return@collect
-            }
-            if (!wasVisible) return@collect
-            wasVisible = false
-            // Let a keyboard that is only being re-attached (restartInput) come
-            // back before deciding it is gone.
-            kotlinx.coroutines.delay(300)
-            if (!(imeInsets.getBottom(imeDensity) > 0) && ReceivingInput.current() != null) {
-                android.util.Log.i(
-                    "ViewPage",
-                    "ime hidden while the gate was open; turning ReceivingInput off, " +
-                        "method=ViewPage, file=MainPages/ViewPage/ViewPage.kt",
-                )
-                ReceivingInput.turnOff()
-            }
-        }
-    }
+    // The in-app keyboard: there is no system IME on the editor any more, so
+    // there are no IME insets to watch. The keyboard's visibility is
+    // ReceivingInput.isVisible alone.
     fun leavePage() {
         if (isLeaving) return
         isLeaving = true
@@ -265,7 +231,15 @@ fun ViewPage(
         PageLoadTiming.mark("loading_done")
     }
 
-    BackHandler { leavePage() }
+    BackHandler {
+        // Back hides the keyboard first; a second Back leaves the page.
+        if (ReceivingInput.isVisible) {
+            ReceivingInput.turnOff()
+            z.zndroid.complex_state.page_input_queue.SelectionPopup.hide()
+        } else {
+            leavePage()
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -366,57 +340,88 @@ fun ViewPage(
                     }
                 }
 
-                // The other half of "a tap is the only thing that decides
-                // whether the keyboard is up": a tap outside every block turns
-                // it off. The page reports it; `Cm` calls this sink on Main.
-                //
-                // `keyboardController?.hide()` is not enough on its own: the
-                // WebView may still hold Android focus, and a focus holder with
-                // the IME hidden gets it back on the next layout pass. Dropping
-                // the WebView's focus is what makes the hide stick.
-                val tapOutsideSink = remember(host, keyboardController) {
-                    {
-                        keyboardController?.hide()
-                        host.clearFocus()
-                    }
-                }
-                DisposableEffect(host, tapOutsideSink) {
-                    Cm.tapOutsideSink = tapOutsideSink
-                    onDispose {
-                        // A newer page may already have taken the sink over.
-                        if (Cm.tapOutsideSink === tapOutsideSink) Cm.tapOutsideSink = null
+                // The app-owned caret (a CM decoration) is drawn only in the
+                // block ReceivingInput names. Moving it there: old block off,
+                // new block on.
+                LaunchedEffect(host) {
+                    var shown: String? = null
+                    snapshotFlow { ReceivingInput.current() }.collect { now ->
+                        val previous = shown
+                        if (previous != null && previous != now) Cm.setAppOwnedInput(previous, false)
+                        if (now != null) Cm.setAppOwnedInput(now, true)
+                        shown = now
                     }
                 }
 
-                Box(
+                val keyboardLanguages = remember { mutableStateOf<LanguageSettings?>(null) }
+                LaunchedEffect(Unit) {
+                    keyboardLanguages.value = loadKeyboardLanguageSettings()
+                }
+                if (!isLoading) {
+                    LaunchedEffect(ReceivingInput.current()) {
+                        // A tap on a block clears any word selection.
+                        if (!ReceivingInput.isVisible) {
+                            z.zndroid.complex_state.page_input_queue.SelectionPopup.hide()
+                        }
+                    }
+                }
+
+                Column(
                     modifier = Modifier
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding)
-                        .imePadding()
                         .fillMaxSize()
                         .interceptDoubleTap { showSpecialMenu = true }
                 ) {
-                    AndroidView(
-                        factory = {
-                            PageLoadTiming.mark("android_view_mounted")
-                            host
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    // The per-block composables draw nothing; they own each editor's
-                    // registration, effects and menu.
-                    Box(Modifier.size(0.dp)) {
-                        currentSession.rows.forEach { row ->
-                            key(row.blockId) {
-                                EditableBlock(
-                                    row = row,
-                                    session = currentSession,
-                                    host = host,
-                                    onOpenPage = onOpenPage,
-                                    onFocused = { focusedBlockId = row.blockId },
-                                )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        AndroidView(
+                            factory = {
+                                PageLoadTiming.mark("android_view_mounted")
+                                host
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        // The per-block composables draw nothing; they own each editor's
+                        // registration, effects and menu.
+                        Box(Modifier.size(0.dp)) {
+                            currentSession.rows.forEach { row ->
+                                key(row.blockId) {
+                                    EditableBlock(
+                                        row = row,
+                                        session = currentSession,
+                                        host = host,
+                                        onOpenPage = onOpenPage,
+                                        onFocused = { focusedBlockId = row.blockId },
+                                    )
+                                }
                             }
                         }
+                        z.zndroid.complex_state.page_input_queue.SelectionPopup.selection?.let {
+                            SelectionActionBar(
+                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                                onCopy = { coroutineScope.launch { mainForCopyingAppSelection(context) } },
+                                onCut = { coroutineScope.launch { mainForCuttingAppSelection(context) } },
+                                onSelectAll = { coroutineScope.launch { mainForSelectingAllInTheBlock() } },
+                            )
+                        }
+                    }
+                    if (ReceivingInput.isVisible) {
+                        val settings = keyboardLanguages.value ?: LanguageSettings()
+                        z.zndroid.keyboard.Keyboard(
+                            onInput = { input ->
+                                val blockId = ReceivingInput.current()
+                                if (blockId == null) {
+                                    android.util.Log.i(
+                                        "ViewPage",
+                                        "keyboard input dropped: no receiving block, " +
+                                            "method=onInput, file=MainPages/ViewPage/ViewPage.kt",
+                                    )
+                                } else {
+                                    z.zndroid.keyboard.sendKeyboardInput(blockId, input)
+                                }
+                            },
+                            languages = settings.cycle,
+                        )
                     }
                 }
             }
@@ -457,10 +462,12 @@ fun ViewPage(
     }
 
     if (!isLoading && session != null && !showBubbleMenu) {
+        // The bubble rides above the in-app keyboard when it is up (the system
+        // IME never is on this page, so no imePadding).
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
+                .padding(bottom = if (ReceivingInput.isVisible) z.zndroid.keyboard.KEYBOARD_HEIGHT else 0.dp)
                 .navigationBarsPadding()
                 .padding(16.dp),
             contentAlignment = Alignment.BottomEnd,

@@ -3,7 +3,6 @@ package z.zndroid.markdown_conversion
 import android.content.Context
 import android.util.Log
 import android.webkit.WebView
-import z.zndroid.complex_state.page_input_queue.ReceivingInput
 
 /**
  * Owns the ONE WebView that holds every block's editor.
@@ -64,12 +63,10 @@ object PageEditorHost {
             host = null
         }
         val app = context.applicationContext ?: context
-        val webView = ImeGatedWebView(app)
-        // The keyboard follows ReceivingInput: when it flips, the WebView becomes
-        // focusable, takes focus and raises the IME (or drops focus and hides it).
-        ReceivingInput.onChange = { on ->
-            webView.post { if (on) webView.imeGateOpened() else webView.imeGateClosed() }
-        }
+        // A plain WebView: no system IME is attached to it. The in-app keyboard
+        // (Compose) feeds the queue and the app owns taps, the caret and the
+        // selection; the editor is never focused.
+        val webView = WebView(app)
         Cm.attachHost(webView)
         host = webView
         return webView

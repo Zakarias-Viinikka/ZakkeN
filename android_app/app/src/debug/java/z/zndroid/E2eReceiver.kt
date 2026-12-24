@@ -101,6 +101,11 @@ class E2eReceiver : BroadcastReceiver() {
         "hold" -> success(E2eTapAndMenuCommands.hold(args))
         "drag" -> success(E2eTapAndMenuCommands.drag(args))
         "receiving_input" -> success(E2eTapAndMenuCommands.receivingInput(args))
+        "keyboard_up" -> success(
+            JSONObject()
+                .put("up", z.zndroid.complex_state.page_input_queue.ReceivingInput.isVisible)
+                .put("block", z.zndroid.complex_state.page_input_queue.ReceivingInput.current() ?: JSONObject.NULL)
+        )
         "press_menu_button" -> success(E2eTapAndMenuCommands.pressMenuButton(args))
         "clipboard_text" -> success(E2eTapAndMenuCommands.clipboardText(appContext))
 
@@ -204,6 +209,7 @@ class E2eReceiver : BroadcastReceiver() {
             "hold",
             "drag",
             "receiving_input",
+            "keyboard_up",
             "press_menu_button",
         )
 

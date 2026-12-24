@@ -28,7 +28,8 @@ import z.zndroid.sync.owner_of_interacting_with_server.menuTick
 fun NavPage(
     onOpenPage: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenRecovery: () -> Unit
+    onOpenRecovery: () -> Unit,
+    onOpenSearch: () -> Unit = {}
 ) {
     var pages by remember { mutableStateOf(emptyList<MenuPageRow>()) }
     var hasLoadedOnce by remember { mutableStateOf(false) }
@@ -79,7 +80,10 @@ fun NavPage(
         topBar = {
             TopAppBar(
                 title = { Text("Navigation page") },
-                actions = { CogButton(onClick = onOpenSettings) }
+                actions = {
+                    SearchButton(onClick = onOpenSearch)
+                    CogButton(onClick = onOpenSettings)
+                }
             )
         }
     ) { innerPadding ->

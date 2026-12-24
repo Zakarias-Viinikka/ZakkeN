@@ -1,22 +1,15 @@
-"""A letter and Enter, alternating, injected by the system, as fast as it goes.
+"""A letter and Enter, alternating, on the in-app keyboard's path, as fast as it goes.
 
 Nothing in this test names a block for the letter to land in. The block is
 focused once at the start, and after that the letter goes wherever the app has
-put the caret — which is the thing the bug is about. The Enter is a real key
-event, so it takes the app's own path: captured, queued, decided, replayed.
-
-The injection is a single device-side shell, so the whole burst runs back to
-back with no adb round trip between a letter and the Enter after it. An adb
-round trip is 100-200 ms, which is slower than the gap being reproduced.
+put the caret. The whole burst is one step list, so it is queued back to back.
 
 Expected: each round leaves "d" in one block and an empty block under it.
 """
 
-from support.android import adb, logcat
-from support.android.app import type_step
+from support.android import logcat
 
 ROUNDS = 12
-KEYCODE_ENTER = 66
 
 
 def _echanges_tail(limit=80):
@@ -35,12 +28,8 @@ def test_letter_and_enter_alternating(web_app, clean_world):
     body = next(b for b in android.blocks(page_id) if not b["is_title"])
     android.focus_block(body["block_id"], offset=0)
 
-    burst = "; ".join(f"input text d; input keyevent {KEYCODE_ENTER}" for _ in range(ROUNDS))
-    adb.shell(burst, timeout=30.0)
-
-    # An empty step list still settles: it waits for the editor to have handled
-    # everything and for the 500 ms debounce to fire on its own.
-    result = android.run_steps([], page_id)
+    burst = [{"op": "type", "text": "d"}, {"op": "key", "key": "Enter"}] * ROUNDS
+    result = android.run_steps(burst, page_id)
     context = f"result={result}\n--- E2EChanges tail ---\n{_echanges_tail()}"
 
     assert result["settled"], f"not settled. {context}"

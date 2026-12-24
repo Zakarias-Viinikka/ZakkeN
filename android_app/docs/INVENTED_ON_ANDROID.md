@@ -523,3 +523,57 @@ Web: none. One page, one focus owner, the browser raises its own keyboard and le
 Reference location: `android_app/app/src/main/assets/markdown_web_output/editor_host.html` (click classifier), `markdown_conversion/ImeGatedWebView.kt`, `PageEditorHost.kt`, `cm.kt` (`tap`), `complex_state/page_input_queue/ReceivingInput.kt`, `MainPages/ViewPage/ViewPage.kt` (IME backstop).
 
 To verify: `-k test_021` (hold and drag never change the IME, tap raises it, drag with keyboard up keeps it up) and the full suite 16/16 (2026-12-20). Residual risk: a real soft keyboard on a phone may still honour `restartInput` differently; CJK input is not supported while the keyboard is attached to the editor.
+
+## 2026-12-24 The in-app keyboard replaces the system IME on the editor
+
+Android: the block editor no longer attaches any system IME. A Compose keyboard
+(`keyboard/`) feeds the page input queue through `sendKeyboardInput(blockId,
+KeyboardInput)`; `ImeGatedWebView`, `ViewPage`'s IME insets watcher
+(`WindowInsets.ime`), the `keyboardController.hide()` calls, `Cm.tapOutsideSink`,
+`EditorHandle.requestAndroidFocus`/`dropAndroidFocus`, and the CM-focus /
+Android-focus dance in `PlaceCaretInBlockOnceItsEditorIsReady` are all gone.
+`PageEditorHost` builds a plain `WebView`. `MainApplication` and `cm.kt`'s
+`onPageFinished` no longer enable `input_capture.js` (web still does; the file
+is shared and unchanged), and `setClaimReportedKeysEvenWhileComposing` is never
+turned on. `MakeEditorNonEditableWhileLockedOrHidden` is no longer called from
+EditableBlock: the CM editors are created with `EditorView.editable(false)`
+(4th/5th JS argument to `cmBridge.createEditor`) and never focused, so
+`user-select: none` and CM's own caret hidden by CSS in editor_host.html.
+
+Taps, caret, selection (all app-owned): `editor_host.html`'s click classifier
+reports `tap {id, offset}` (`cmBridge.posAtCoords(id, x, y)`, new in editor.js)
+300 ms after lift and drops it if another touch arrives (double tap = special
+menu via Compose `interceptDoubleTap`, and changes nothing). cm.kt toggles
+`ReceivingInput` (tap on the same block closes the keyboard, another block
+moves it, outside turns it off) and pushes ONE queue item
+`UserPointedAtEditor(id, CaretPlace.At(offset))`; the executor places the
+caret only. The app caret is a CM decoration: `decorations.js`'s `appCaretField`
+(draws `.cm-app-caret` at the selection head when `setAppOwnedCaretEffect(true)`,
+and a `.cm-app-selection` mark for any non-empty selection always),
+`cmBridge.setAppOwnedInput(id, on)` called by ViewPage for the receiving block
+only; CSS blink keyframes in editor_host.html. `ReceivingInput` is Compose state
+(`isVisible`, `current`, `turnOn`, `turnOff`). Back hides the keyboard before
+leaving the page. Long press 500 ms still on an editor selects the word
+(`cmBridge.wordAt`) and shows the Compose `SelectionActionBar` (Copy, Cut,
+Select all; cut pushes a Delete key press). The `cm_input`-based double-tap
+guard in editor_host.html is still present but inert (no `cm_input` events).
+Debug: `keyboard_up` command (`{"up": ReceivingInput.isVisible, "block":
+current}`), `QueuedInput.Marker` + `pushMarkerAndReturnItsSeq` for
+`awaitQueueDrained`, `seqOfTheLastAppliedItem` AtomicLong in the executor,
+`PressedKey` = Enter/Backspace/Delete. `SettingsPage` has a "keyboard" section
+(favourites + default in `key_value_storage`: `keyboard_languages`,
+`keyboard_default_language`; default English). `test_021` reads `keyboard_up`.
+Docs: `in_app_keyboard.md` is now the description of what is built.
+
+Web: none. The shared `markdown_js` gains `posAtCoords`, `wordAt`,
+`setAppOwnedInput`, and the decorations.js app-caret field, all inert on web
+(createEditor without the appOwned argument behaves as before).
+
+Reference location: `android_app/docs/in_app_keyboard.md`,
+`keyboard/`, `MainPages/ViewPage/ViewPage.kt`, `markdown_conversion/cm.kt`,
+`assets/markdown_web_output/editor_host.html`,
+`cqrs_state_synchronization/web_interface/markdown_js/src/{editor,decorations,theme}.js`.
+
+To verify: `-k test_021`, `-k test_003`, `-k test_010`, `-k test_019`, full
+suite. Run `cqrs_state_synchronization/web_interface/rebuild_markdown.sh`,
+then `android_app/update.sh` (copies cm_bridge.js), then build_and_install.sh.

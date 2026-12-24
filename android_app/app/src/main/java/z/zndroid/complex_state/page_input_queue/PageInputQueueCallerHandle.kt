@@ -47,12 +47,23 @@ class CallerHandle(
         )
     }
 
-    fun pushUserPointedAtEditor(physicalEditorId: String) {
+    fun pushUserPointedAtEditor(physicalEditorId: String, caret: CaretPlace) {
         send(
             InputToTheQueueOwner.Input(
-                QueuedInput.UserPointedAtEditor(seq(), nowMs(), physicalEditorId)
+                QueuedInput.UserPointedAtEditor(seq(), nowMs(), physicalEditorId, caret)
             )
         )
+    }
+
+    /** See [QueuedInput.Marker]. Returns the marker's seq for the caller to wait on. */
+    fun pushMarkerAndReturnItsSeq(blockId: String): Long {
+        val seq = seq()
+        send(
+            InputToTheQueueOwner.Input(
+                QueuedInput.Marker(seq, nowMs(), blockId)
+            )
+        )
+        return seq
     }
 
     fun pushEditorReportedText(physicalEditorId: String, text: String, caret: Int) {

@@ -38,7 +38,6 @@ class EditorHandle(
     val blockId: String,
     val isTitle: Boolean,
     val row: BlockRow,
-    private val webView: android.webkit.WebView,
     private val runIntent: (z.zndroid.markdown_conversion.Intent) -> Unit,
 ) {
     /**
@@ -127,46 +126,6 @@ class EditorHandle(
         Cm.focusKeepCaret(editorId)
     }
 
-    /**
-     * Move Android focus to this block's WebView, so the IME types here and not
-     * into the block the user was in before. `requestFocusFromTouch` is needed
-     * as well as `requestFocus`: a WebView that gained focus only through
-     * `requestFocus` does not bring the soft keyboard back up.
-     *
-     * Android-only. Web has one page and one focus owner, so web's caret
-     * placement needs no equivalent.
-     */
-    fun requestAndroidFocus() {
-        webView.post {
-            // Asking a WebView that already has Android focus for it again hands
-            // DOM focus to the page's first focusable element, which is the title
-            // block, and the next letter lands there instead of in the block the
-            // caret was just placed in (2026-12-13 device bug). The WebView is
-            // shared by every block, so in the steady state it already has focus
-            // and this does nothing.
-            // While the keyboard gate is off the host WebView is deliberately not
-            // focusable (ImeGatedWebView); a caller that wants focus turns the
-            // gate on first, which is what makes the WebView take it.
-            if (ReceivingInput.current() == null) return@post
-            if (webView.hasFocus()) return@post
-            webView.requestFocus()
-            webView.requestFocusFromTouch()
-            // The gate may have opened just before focus arrived (a structural
-            // turnOn); ask for the keyboard now that the WebView has focus.
-            (webView as? z.zndroid.markdown_conversion.ImeGatedWebView)?.showImeIfReceiving()
-        }
-    }
-
-    /**
-     * The reverse of [requestAndroidFocus]: the keyboard goes away. Safe to call
-     * on a block that does not hold focus.
-     */
-    fun dropAndroidFocus() {
-        webView.post {
-            webView.clearFocus()
-            (webView.parent as? android.view.ViewGroup)?.requestFocus()
-        }
-    }
 
     suspend fun hasFocus(): Boolean = Cm.hasFocus(editorId)
 

@@ -208,7 +208,6 @@ fun EditableBlock(
                         blockId = row.blockId,
                         isTitle = isTitle,
                         row = row,
-                        webView = host,
                         runIntent = { intent ->
                             // Runs on the executor's coroutine, not on Main, and
                             // `PageSession` mutates Compose state.
@@ -242,7 +241,15 @@ fun EditableBlock(
                             KeyModifiers(raw.shift, raw.ctrl, raw.alt, raw.meta),
                         )
                         is RawInput.PointerDown ->
-                            caller.pushUserPointedAtEditor(raw.editorId)
+                            // Not used on Android any more: keys reach the queue from
+                            // the in-app keyboard and taps come from editor_host.html's
+                            // click classifier (cm.kt), with the tapped offset.
+                            android.util.Log.e(
+                                "EditableBlock",
+                                "err_msg=captured pointer_down for block ${raw.editorId} on " +
+                                    "Android, where browser capture is off; dropped, " +
+                                    "method=onInput, file=MainPages/ViewPage/EditableBlock.kt",
+                            )
                         is RawInput.EditorReportedText -> caller.pushEditorReportedText(
                             raw.editorId,
                             raw.text,
@@ -298,11 +305,12 @@ fun EditableBlock(
     // places it once the target block's editor is ready.
 
     // The editor's effects, each described where it lives: the reconcile
-    // trigger, the marker overlay push, wikilink titles and editability.
+    // trigger, the marker overlay push and wikilink titles. Editability is not
+    // an effect any more: on Android the editor is created not editable (the
+    // app owns taps, caret and selection) and stays that way.
     ReconcileAppCopyWithEditorWhenTheEditorIsReady(row, editorReady)
     PushMarkerOverlayWhenItChanges(session, row, editorReady)
     LabelWikilinksWithPageTitlesWhenTheTextChanges(row, editorReady)
-    MakeEditorNonEditableWhileLockedOrHidden(session, row, editorReady)
 }
 
 /** Quotes a string for a log line. */

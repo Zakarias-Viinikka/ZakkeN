@@ -138,6 +138,10 @@
   /* The block's height is its content's height; the page scrolls, not the editor. */
   .zk-editor .cm-scroller { overflow: visible !important; }
   .zk-editor .cm-editor { outline: none !important; }
+  /* Android: the app owns the caret and selection; the browser's own selection
+     behavior and CM's native caret are off. */
+  .zk-editor, .zk-editor * { -webkit-user-select: none !important; user-select: none !important; }
+  .zk-editor .cm-cursor, .zk-editor .cm-dropCursor { display: none !important; }
 </style>
 </head>
 <body>
@@ -184,10 +188,15 @@
   var clickGesture = null;       // the touch being tracked, or null
   var pendingClickTimer = null;  // an editor click waiting out the double-tap window
 
-  function reportToKotlin(kind, id) {
+  var LONG_PRESS_MS = 500;
+  var longPressTimer = null;
+
+  function reportToKotlin(kind, id, extra) {
     if (!window.CmHost) return;
     try {
-      window.CmHost.postEvent(JSON.stringify({ kind: kind, id: id }));
+      var detail = { kind: kind, id: id };
+      if (extra) for (var k in extra) detail[k] = extra[k];
+      window.CmHost.postEvent(JSON.stringify(detail));
     } catch (e) { /* logged in Kotlin */ }
   }
 
@@ -223,7 +232,7 @@
       pendingClickTimer = null;
     }
     var where = whereTheTouchLanded(ev.target);
-    clickGesture = {
+    var g = {
       pointerId: ev.pointerId,
       x: ev.clientX,
       y: ev.clientY,
@@ -231,17 +240,42 @@
       kind: where.kind,
       id: where.id,
       moved: false,
-      dropped: dropped
+      dropped: dropped,
+      longPressed: false
     };
+    clickGesture = g;
+    if (longPressTimer !== null) { clearTimeout(longPressTimer); longPressTimer = null; }
+    // Long press: the finger stays still on a word for LONG_PRESS_MS. It selects
+    // that word (a CM selection, drawn by the app caret) and reports
+    // "long_press"; the keyboard state is not touched. Moving cancels it: that
+    // is a drag (the page scrolls), which selects nothing.
+    if (where.kind === "editor") {
+      longPressTimer = setTimeout(function () {
+        longPressTimer = null;
+        if (clickGesture !== g || g.moved || g.dropped) return;
+        if (!window.cmBridge) return;
+        var offset = window.cmBridge.posAtCoords(g.id, g.x, g.y);
+        if (offset < 0) return;
+        var word = window.cmBridge.wordAt(g.id, offset);
+        if (!word) return;
+        g.longPressed = true;
+        window.cmBridge.setSelection(g.id, word[0], word[1]);
+        reportToKotlin("long_press", g.id, { from: word[0], to: word[1] });
+      }, LONG_PRESS_MS);
+    }
   }, true);
 
   document.addEventListener("pointermove", function (ev) {
     var g = clickGesture;
     if (!g || ev.pointerId !== g.pointerId || g.moved) return;
-    if (clickDistance(g, ev) > CLICK_SLOP_PX) g.moved = true;
+    if (clickDistance(g, ev) > CLICK_SLOP_PX) {
+      g.moved = true;
+      if (longPressTimer !== null) { clearTimeout(longPressTimer); longPressTimer = null; }
+    }
   }, true);
 
   document.addEventListener("pointercancel", function (ev) {
+    if (longPressTimer !== null) { clearTimeout(longPressTimer); longPressTimer = null; }
     if (clickGesture && ev.pointerId === clickGesture.pointerId) clickGesture = null;
   }, true);
 
@@ -249,6 +283,8 @@
     var g = clickGesture;
     if (!g || ev.pointerId !== g.pointerId) return;
     clickGesture = null;
+    if (longPressTimer !== null) { clearTimeout(longPressTimer); longPressTimer = null; }
+    if (g.longPressed) return;  // the long press already selected the word
     if (g.moved || g.dropped) return;
     if (clickDistance(g, ev) > CLICK_SLOP_PX) return;
     if (ev.timeStamp - g.t >= CLICK_MAX_MS) return;  // a hold, not a click
@@ -256,9 +292,13 @@
       reportToKotlin("tap_outside", "");
     } else if (g.kind === "editor") {
       var id = g.id;
+      var offset = -1;
+      try {
+        if (window.cmBridge) offset = window.cmBridge.posAtCoords(id, ev.clientX, ev.clientY);
+      } catch (e) { offset = -1; }
       pendingClickTimer = setTimeout(function () {
         pendingClickTimer = null;
-        reportToKotlin("tap", id);
+        reportToKotlin("tap", id, { offset: offset });
       }, DOUBLE_TAP_WINDOW_MS);
     }
   }, true);
@@ -466,7 +506,7 @@
         return;
       }
       try {
-        cmBridge.createEditor(id, rec.editor, rec.initial, rec.titlesJson);
+        cmBridge.createEditor(id, rec.editor, rec.initial, rec.titlesJson, true);
       } catch (e) {
         console.error(
           "err_msg=could not create the editor for block " + id + ": " +

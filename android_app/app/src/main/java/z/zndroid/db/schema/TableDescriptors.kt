@@ -16,7 +16,8 @@ object PagesTableSchema {
     val pageIsDisabled = ColumnDescriptor("page_is_disabled", "TEXT") { (it as Col.Text).v1 }
     val version = ColumnDescriptor("version", "BLOB") { (it as Col.Blob).v1 }
     val isMainMenuPage = ColumnDescriptor("is_main_menu_page", "TEXT") { (it as Col.Text).v1 }
-    val allColumns = listOf(id, pageId, blobbedPage, pageIsDisabled, version, isMainMenuPage)
+    val vecEmbed = ColumnDescriptor("vec_embed", "BLOB") { (it as Col.Blob).v1 }
+    val allColumns = listOf(id, pageId, blobbedPage, pageIsDisabled, version, isMainMenuPage, vecEmbed)
 }
 
 object EveryBlockInExistenceTableSchema {

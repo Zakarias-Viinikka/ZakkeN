@@ -46,6 +46,14 @@ const val EDITING_LOCK_MAX_WAIT_MS: Long = 5000
 /** Log one line per item. Off by default; flip to true when tracing a burst. */
 const val TRACE_PAGE_INPUT: Boolean = false
 
+/**
+ * The seq of the last item the executor finished applying. The e2e harness
+ * pushes a [QueuedInput.Marker] and waits for this to reach the marker's seq:
+ * everything pushed before the marker has been applied (and its calls into
+ * CodeMirror posted) by then.
+ */
+val seqOfTheLastAppliedItem = java.util.concurrent.atomic.AtomicLong(0)
+
 suspend fun runExecutor(executorHandle: ExecutorHandle) {
     var currentTarget: String? = null
     var pending: ExecutorMessage? = null
@@ -88,6 +96,7 @@ suspend fun runExecutor(executorHandle: ExecutorHandle) {
                     }
                 }
 
+                seqOfTheLastAppliedItem.set(message.item.seq)
                 executorHandle.tellTheQueueOwnerTheCurrentItemIsFullyApplied(result.outcome)
             }
             is ExecutorMessage.CaretDestinationForTheItemThatIsInFlight -> {
@@ -189,9 +198,11 @@ private suspend fun applyOneItem(
         }
 
         is QueuedInput.UserPointedAtEditor -> {
-            val (blockId, outcome) = applyUserPointedAtEditor(item.physicalEditorId)
+            val (blockId, outcome) = applyUserPointedAtEditor(item.physicalEditorId, item.caret)
             AppliedItem(blockId, outcome)
         }
+
+        is QueuedInput.Marker -> AppliedItem(null, ItemOutcome.Finished)
     }
 
     if (TRACE_PAGE_INPUT) {

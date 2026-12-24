@@ -26245,6 +26245,27 @@
       ".cm-marker-highlight": {
         backgroundColor: "rgba(138, 180, 255, 0.22)",
         borderRadius: "1px"
+      },
+      // Android-only: the app-owned caret and selection (decorations.js). The
+      // caret is a zero-width inline block with a left border and a negative
+      // margin, so it draws between characters without moving the text.
+      ".cm-app-caret": {
+        display: "inline-block",
+        width: "0",
+        borderLeft: "2px solid #e4e9f2",
+        height: "1.2em",
+        verticalAlign: "text-bottom",
+        marginLeft: "-1px",
+        pointerEvents: "none",
+        animation: "cm-app-caret-blink 1s steps(2, start) infinite"
+      },
+      ".cm-app-selection": {
+        backgroundColor: "rgba(138, 180, 255, 0.3)",
+        borderRadius: "1px"
+      },
+      "@keyframes cm-app-caret-blink": {
+        "0%, 50%": { opacity: "1" },
+        "50.01%, 100%": { opacity: "0" }
       }
     },
     { dark: true }
@@ -26268,6 +26289,60 @@
   }
 
   // src/decorations.js
+  var setAppOwnedCaretEffect = StateEffect.define();
+  var AppCaretWidget = class _AppCaretWidget extends WidgetType {
+    eq(other) {
+      return other instanceof _AppCaretWidget;
+    }
+    toDOM() {
+      const span = document.createElement("span");
+      span.className = "cm-app-caret";
+      return span;
+    }
+    ignoreEvent() {
+      return true;
+    }
+  };
+  function buildAppCaret(state, enabled2) {
+    const sel = state.selection.main;
+    const len = state.doc.length;
+    const decos = [];
+    const from = Math.max(0, Math.min(Math.min(sel.anchor, sel.head), len));
+    const to = Math.max(0, Math.min(Math.max(sel.anchor, sel.head), len));
+    if (from < to) {
+      decos.push(Decoration.mark({ class: "cm-app-selection" }).range(from, to));
+    }
+    if (enabled2) {
+      const head = Math.max(0, Math.min(sel.head, len));
+      decos.push(Decoration.widget({ widget: new AppCaretWidget(), side: 1 }).range(head));
+    }
+    return decos.length ? Decoration.set(decos, true) : Decoration.none;
+  }
+  var appCaretField = StateField.define({
+    create() {
+      return { enabled: false, decorations: Decoration.none };
+    },
+    update(value, tr) {
+      let enabled2 = value.enabled;
+      let changed = false;
+      for (const effect of tr.effects) {
+        if (effect.is(setAppOwnedCaretEffect)) {
+          enabled2 = !!effect.value;
+          changed = true;
+        }
+      }
+      if (changed || tr.docChanged || tr.selection) {
+        return { enabled: enabled2, decorations: buildAppCaret(tr.state, enabled2) };
+      }
+      return value;
+    }
+  });
+  function createAppCaretExtension() {
+    return [
+      appCaretField,
+      EditorView.decorations.from(appCaretField, (value) => value.decorations)
+    ];
+  }
   var setTitlesEffect = StateEffect.define();
   var titlesField = StateField.define({
     create() {
@@ -26857,8 +26932,9 @@
     );
   }
   window.cmBridge = {
-    createEditor(id2, container, initialText, titlesJson) {
+    createEditor(id2, container, initialText, titlesJson, appOwned) {
       if (editors.has(id2)) window.cmBridge.destroy(id2);
+      const app = !!appOwned;
       const titles = titlesJson ? JSON.parse(titlesJson) : {};
       const editableCompartment = new Compartment();
       const placeholderCompartment = new Compartment();
@@ -26891,7 +26967,7 @@
             plainTextareaTheme,
             EditorView.lineWrapping,
             editableCompartment.of([
-              EditorView.editable.of(true),
+              EditorView.editable.of(!app),
               EditorState.readOnly.of(false)
             ]),
             placeholderCompartment.of([]),
@@ -26905,7 +26981,17 @@
               emit(id2, "link_click", { command: command2, rest });
             }),
             autocompletion({ override: [wikilinkCompletionSource] }),
-            updateListener2
+            updateListener2,
+            createAppCaretExtension(),
+            // App-owned (Android): CM must not move its selection or take DOM
+            // focus on a mousedown/touch; the app places the caret. The event
+            // still bubbles to the document, so clicking and scrolling work.
+            app ? EditorView.domEventHandlers({
+              mousedown: (event) => {
+                event.preventDefault();
+                return true;
+              }
+            }) : []
           ]
         }),
         parent: container
@@ -27021,6 +27107,39 @@
     },
     setInputCaptureEnabled(value) {
       setInputCaptureEnabled(!!value);
+    },
+    // Android-only: draw (or stop drawing) the app-owned caret in this editor.
+    setAppOwnedInput(id2, on) {
+      const rec = editors.get(id2);
+      if (!rec) return;
+      rec.view.dispatch({ effects: setAppOwnedCaretEffect.of(!!on) });
+    },
+    // The UTF-16 offset at a viewport point (client coordinates), or -1 when
+    // there is no editor, no coords, or the point is outside the document.
+    posAtCoords(id2, x, y) {
+      const rec = editors.get(id2);
+      if (!rec) return -1;
+      let pos = null;
+      try {
+        pos = rec.view.posAtCoords({ x: Number(x), y: Number(y) });
+      } catch (e) {
+        pos = null;
+      }
+      return pos == null ? -1 : pos;
+    },
+    // The word at (or nearest) a UTF-16 offset: [from, to], or null when there is
+    // no editor or no word there.
+    wordAt(id2, pos) {
+      const rec = editors.get(id2);
+      if (!rec) return null;
+      try {
+        const len = rec.view.state.doc.length;
+        const at = Math.max(0, Math.min(Number(pos) | 0, len));
+        const word = rec.view.state.wordAt(at);
+        return word ? [word.from, word.to] : null;
+      } catch (e) {
+        return null;
+      }
     },
     // Android-only: claim reported keys (Enter, Backspace, ...) even when the
     // browser marks the keydown composing, fall back to the last editor id, and

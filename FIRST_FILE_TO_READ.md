@@ -29,6 +29,7 @@ The block editor: drag container, CodeMirror, caret, keys, special menu, links |
 Fast typing corrupted block text on both clients (fixed 2026-12-01, what it was) | docs/typing_corruption.md
 Leptos signal, For and mutex traps | docs/leptos_traps.md
 Android | docs/android.md
+On-device embeddings and semantic search (Android) | android_app/docs/vec_embed_android.md
 Driving the Android editor from an e2e test (debug command bus, step runner) | android_app/docs/E2E_ACTION_SYSTEM.md
 Build commands, cargo gotchas, committed artifacts | docs/build_and_environment.md
 Known bugs and gaps | docs/known_issues.md
@@ -39,7 +40,8 @@ Design docs for work that is not finished, each kept for the detail
 that is too long for a todo entry: docs/backlinks.md,
 docs/cache_and_preload.md, docs/import_export_plan.md,
 docs/android_special_menu.md,
-docs/combining_connecting_template_with_cqrs_and_server.md.
+docs/combining_connecting_template_with_cqrs_and_server.md,
+android_app/docs/in_app_keyboard.md.
 
 todo.md at the root is the live task list.
 

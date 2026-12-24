@@ -36,6 +36,7 @@ INTERESTING_TAGS = (
     "GlobalPopup",
     "ViewPage",
     "EditableBlock",
+    "E2E",
 )
 
 # One fast-typing run logs a line per keystroke, so a whole test logs
@@ -163,8 +164,16 @@ def _web_lines(item):
 
 
 def _reason_lines(exception, traceback):
-    message = (str(exception).strip().splitlines() or ["(no message)"])[0]
+    # Keep the whole message: the first line alone hides the command and
+    # budget TimeoutExpired carries, and the detail AdbError appends to its
+    # cause chain.
+    whole = str(exception).strip() or "(no message)"
+    message = " | ".join(line.strip() for line in whole.splitlines() if line.strip())
     lines = [f"### FAIL reason {type(exception).__name__}: {message}"]
+    cause = exception.__cause__
+    while cause is not None:
+        lines.append(f"### FAIL cause {type(cause).__name__}: {str(cause).strip()}")
+        cause = cause.__cause__
     where = _deepest_tester_frame(traceback)
     if where:
         lines.append(f"### FAIL at {where}")

@@ -54,15 +54,17 @@ class MainApplication : Application() {
                 // when the first letter or login reply arrives. See NeedsReconcile.kt.
                 loadNeedsReconcile()
                 connectToSocket()
+                z.zndroid.embed.Embedder.init(this@MainApplication)
+                // Re-embeds open pages every minute, like web's vec_embed/task.rs.
+                z.zndroid.embed.spawnTaskToRecalcVecEmbeddingsEveryMinute(dbInitScope)
             } catch (e: Throwable) {
                 Log.e("MainApplication", "DB init failed; app is running without a database", e)
             }
         }
 
-        // Turn window-level input capture on. Every editor page is its own
-        // WebView and therefore its own JS context, so this reaches the ones that
-        // exist and `Cm.create` turns it on for the ones that come later.
-        z.zndroid.markdown_conversion.Cm.setInputCaptureEnabled(true)
+        // No browser input capture on Android: keys come from the in-app
+        // keyboard (sendKeyboardInput) and taps from editor_host.html's click
+        // classifier; both go straight into the page input queue.
 
         if (plexgetPageInputQueueCallerHandle() == null) {
             Log.e(

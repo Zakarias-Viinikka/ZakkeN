@@ -41,12 +41,30 @@ def _run(args, timeout=None, check=True):
         raise AdbError(
             f"adb subcommand {subcommand!r} is not whitelisted in support/android/adb.py"
         )
-    proc = subprocess.run(
-        ["adb", "-s", SERIAL, *args],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        proc = subprocess.run(
+            ["adb", "-s", SERIAL, *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as e:
+        # Name the command, the budget and the device on the way out, so the
+        # failure says whether adb hung or the device is gone.
+        out = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        err = (e.stderr or b"").decode(errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
+        try:
+            devices = subprocess.run(
+                ["adb", "devices"], capture_output=True, text=True, timeout=5
+            ).stdout.strip()
+        except Exception as device_error:
+            devices = f"(adb devices failed: {device_error})"
+        raise AdbError(
+            f"adb {args[0]} timed out after {timeout}s: {args[1]!r}"
+            + (f"; stdout={out.strip()[:200]!r}" if out.strip() else "")
+            + (f"; stderr={err.strip()[:200]!r}" if err.strip() else "")
+            + f"; devices={devices!r}"
+        ) from e
     if check and proc.returncode != 0:
         raise AdbError(
             f"adb {args!r} exited {proc.returncode}: {proc.stderr.strip() or proc.stdout.strip()}"

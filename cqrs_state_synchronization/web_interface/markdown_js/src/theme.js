@@ -73,6 +73,27 @@ export const plainTextareaTheme = EditorView.theme(
       backgroundColor: "rgba(138, 180, 255, 0.22)",
       borderRadius: "1px",
     },
+    // Android-only: the app-owned caret and selection (decorations.js). The
+    // caret is a zero-width inline block with a left border and a negative
+    // margin, so it draws between characters without moving the text.
+    ".cm-app-caret": {
+      display: "inline-block",
+      width: "0",
+      borderLeft: "2px solid #e4e9f2",
+      height: "1.2em",
+      verticalAlign: "text-bottom",
+      marginLeft: "-1px",
+      pointerEvents: "none",
+      animation: "cm-app-caret-blink 1s steps(2, start) infinite",
+    },
+    ".cm-app-selection": {
+      backgroundColor: "rgba(138, 180, 255, 0.3)",
+      borderRadius: "1px",
+    },
+    "@keyframes cm-app-caret-blink": {
+      "0%, 50%": { opacity: "1" },
+      "50.01%, 100%": { opacity: "0" },
+    },
   },
   { dark: true }
 );

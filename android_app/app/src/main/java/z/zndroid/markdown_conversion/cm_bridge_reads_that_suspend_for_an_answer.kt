@@ -119,6 +119,16 @@ internal object CmBridgeReadsThatSuspendForAnAnswer {
             arr.optInt(0, 0) to arr.optInt(1, 0)
         }
 
+    /**
+     * The UTF-16 offset at a viewport point (client px). Null when the editor
+     * never answered or the point is outside the document.
+     */
+    suspend fun posAtCoords(id: String, x: Float, y: Float): Int? =
+        awaitBridgeValue(id, "cmBridge.posAtCoords(${Cm.jsonQuote(id)}, $x, $y)") { raw ->
+            val n = raw?.trim()?.toIntOrNull() ?: return@awaitBridgeValue null
+            if (n < 0) null else n
+        }
+
 
     /**
      * Runs one bridge call and waits for its value. null when the editor has no

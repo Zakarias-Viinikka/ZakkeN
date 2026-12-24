@@ -16,6 +16,10 @@ client_table_blueprints, yrs, love_letter, text_diff, plus the builder
 and executor crates from cqrs. Kotlin bindings land as
 com.z_db.android_mascot, uniffi.protocol and rustlib.*.
 
+android_app/vec_embed_android is the Android-only crate for on-device text
+embeddings (fastembed + ONNX Runtime): page vec_embed, periodic
+re-embed of open pages, semantic search. See android_app/docs/vec_embed_android.md.
+
 ## Where it stands
 
 It is behind web on the editor: the two clients own a block's text

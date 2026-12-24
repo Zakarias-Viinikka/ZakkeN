@@ -99,8 +99,8 @@ fun ActionBubble(onClick: () -> Unit) {
         modifier = Modifier
             .size(52.dp)
             .clip(CircleShape)
-            .background(colors.surface2)
-            .border(1.dp, colors.accent, CircleShape)
+            .background(colors.surface2.copy(alpha = 0.72f))
+            .border(1.dp, colors.accent.copy(alpha = 0.8f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

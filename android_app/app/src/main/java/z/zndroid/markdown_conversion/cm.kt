@@ -50,12 +50,6 @@ object Cm {
     internal val readyHandlers = ConcurrentHashMap<String, () -> Unit>()
     internal val groupToggleHandlers = ConcurrentHashMap<String, () -> Unit>()
 
-    /**
-     * The page was tapped outside every block. Set by the ViewPage that is on
-     * screen; it is what closes the keyboard. Called on Main.
-     */
-    @Volatile
-    var tapOutsideSink: (() -> Unit)? = null
 
     // The shared host page: ONE WebView holds every block's editor (PageEditorHost).
     private val hostLock = Any()
@@ -171,17 +165,8 @@ object Cm {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                // One JS context for the whole page, so capture is turned on once.
-                // A key swallowed by it is replayed by the executor later.
-                // The composing-key switch goes first: Android needs structural
-                // keys claimed even when the browser marks the keydown composing
-                // (an IME burst leaves isComposing set and the Enter was lost).
-                // Web leaves the switch off.
-                view?.evaluateJavascript(
-                    "cmBridge.setClaimReportedKeysEvenWhileComposing(true);" +
-                        "cmBridge.setInputCaptureEnabled(true)",
-                    null,
-                )
+                // No browser key capture on Android: keys reach the queue from
+                // the in-app keyboard (Keybutton.kt), never from the WebView.
                 val ops = synchronized(hostLock) {
                     hostLoaded = true
                     val copy = hostPending.toList()
@@ -277,6 +262,14 @@ object Cm {
     }
 
     /**
+     * The UTF-16 offset at a viewport point (client px), by asking CodeMirror's
+     * `posAtCoords`. Null when the editor never answered or the point is not in
+     * the document.
+     */
+    suspend fun posAtCoords(id: String, x: Float, y: Float): Int? =
+        CmBridgeReadsThatSuspendForAnAnswer.posAtCoords(id, x, y)
+
+    /**
      * The page's block order, top to bottom. The host page lays blocks out in
      * normal document flow, so this is what puts them in page order; a block that
      * arrives before its place is named stays at the end until it is.
@@ -294,6 +287,15 @@ object Cm {
      * drives a block that was created a moment ago must wait for this first.
      */
     fun hasEditor(id: String): Boolean = webViews.containsKey(id)
+
+    /**
+     * Tell the page a block was pointed at, the way DOM focus used to: the
+     * "focused block" the special menu's markers and links use. Called on a tap
+     * (cm.kt's tap handler) and by the e2e focus_block command.
+     */
+    fun markFocused(id: String) {
+        focusedHandlers[id]?.invoke()
+    }
 
     /**
      * Push [text] into CM6 as a minimal change.
@@ -367,6 +369,13 @@ object Cm {
     fun focusKeepCaret(id: String) {
         withReady(id) { webView ->
             webView.evaluateJavascript("cmBridge.focusKeepCaret(${jsonQuote(id)})", null)
+        }
+    }
+
+    /** Android-only: draw (or stop drawing) the app-owned caret in this editor. */
+    fun setAppOwnedInput(id: String, on: Boolean) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript("cmBridge.setAppOwnedInput(${jsonQuote(id)}, $on)", null)
         }
     }
 
@@ -682,26 +691,50 @@ object Cm {
                 }
                 "tap" -> {
                     // A CLICK on a block (editor_host.html's click classifier: short,
-                    // no movement) is what says the keyboard is receiving for it.
-                    // Touching, holding or dragging never gets here. See
-                    // ReceivingInput; the host WebView is an ImeGatedWebView.
-                    ReceivingInput.turnOn(id)
-                    mainHandler.post {
-                        // turnOn above (an off->on flip) queued imeGateOpened on the
-                        // WebView ahead of this, so the WebView is focusable and has
-                        // Android focus by now. Make sure the keyboard is up, and put
-                        // DOM focus back in the tapped block: the page was unfocused
-                        // during the tap, and gaining Android focus can hand DOM
-                        // focus to the page's first node.
-                        (hostWebView as? ImeGatedWebView)?.showImeIfReceiving()
-                        focusKeepCaret(id)
+                    // no movement, after the double-tap window). It is ONE queue item
+                    // carrying the tapped offset; the app caret and the keyboard
+                    // toggle happen here, at the tap, not when the item comes up.
+                    // The editor is never DOM-focused any more, so this is what
+                    // makes the block the "focused" one (special menu, markers).
+                    focusedHandlers[id]?.invoke()
+                    val offset = obj.optInt("offset", -1)
+                    val current = ReceivingInput.current()
+                    if (current == id) {
+                        ReceivingInput.turnOff()
+                    } else {
+                        ReceivingInput.turnOn(id)
+                    }
+                    z.zndroid.complex_state.page_input_queue.SelectionPopup.hide()
+                    if (offset >= 0) {
+                        val caller = z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle()
+                        if (caller == null) {
+                            Log.e(
+                                TAG,
+                                "err_msg=page input queue is not running, so the tap on block " +
+                                    "$id did not place a caret, method=postEvent, " +
+                                    "file=markdown_conversion/cm.kt",
+                            )
+                        } else {
+                            caller.pushUserPointedAtEditor(
+                                id,
+                                z.zndroid.complex_state.page_input_queue.CaretPlace.At(offset),
+                            )
+                        }
                     }
                     return false
                 }
                 "tap_outside" -> {
                     ReceivingInput.turnOff()
-                    val sink = tapOutsideSink
-                    if (sink != null) mainHandler.post { sink() }
+                    return false
+                }
+                "long_press" -> {
+                    // A held finger on a word: the page already set the word as
+                    // the selection; the app's selection popup follows it here.
+                    val from = obj.optInt("from", 0)
+                    val to = obj.optInt("to", 0)
+                    if (to > from) {
+                        z.zndroid.complex_state.page_input_queue.SelectionPopup.show(id, from, to)
+                    }
                     return false
                 }
             }

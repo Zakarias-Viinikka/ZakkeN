@@ -36,6 +36,7 @@ SOURCES=(
     "$ZAKKEN/text_diff/android_output_folder/kotlin/rustlib/text_diff/text_diff.kt"
     "$ZAKKEN/cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/android_output/kotlin/rustlib/data_builder_for_operations_that_need_to_be_correct/data_builder_for_operations_that_need_to_be_correct.kt"
     "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/kotlin/rustlib/server_link/server_link.kt"
+    "$ZAKKEN/android_app/vec_embed_android/android_output_folder/kotlin/rustlib/vec_embed_android/vec_embed_android.kt"
     "$ZAKKEN/cqrs_state_synchronization/web_interface/markdown_web_output/cm_bridge.js"
 )
 
@@ -50,6 +51,8 @@ for abi in "${ABIS[@]}"; do
         "$ZAKKEN/text_diff/android_output_folder/jniLibs/$abi/libtext_diff.so"
         "$ZAKKEN/cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/android_output/jniLibs/$abi/libdata_builder_for_operations_that_need_to_be_correct.so"
         "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/jniLibs/$abi/libserver_link.so"
+        "$ZAKKEN/android_app/vec_embed_android/android_output_folder/jniLibs/$abi/libvec_embed_android.so"
+        "$ZAKKEN/android_app/vec_embed_android/android_output_folder/jniLibs/$abi/libc++_shared.so"
     )
 done
 
@@ -85,6 +88,8 @@ for abi in "${ABIS[@]}"; do
     capture_hash "$dest/libtext_diff.so"
     capture_hash "$dest/libdata_builder_for_operations_that_need_to_be_correct.so"
     capture_hash "$dest/libserver_link.so"
+    capture_hash "$dest/libvec_embed_android.so"
+    capture_hash "$dest/libc++_shared.so"
 done
 
 capture_hash "$KOTLIN_DEST/com/z_db/android_mascot/db_wrapper.kt"
@@ -95,6 +100,7 @@ capture_hash "$KOTLIN_DEST/rustlib/love_letter/love_letter.kt"
 capture_hash "$KOTLIN_DEST/rustlib/text_diff/text_diff.kt"
 capture_hash "$KOTLIN_DEST/rustlib/data_builder_for_operations_that_need_to_be_correct/data_builder_for_operations_that_need_to_be_correct.kt"
 capture_hash "$KOTLIN_DEST/rustlib/server_link/server_link.kt"
+capture_hash "$KOTLIN_DEST/rustlib/vec_embed_android/vec_embed_android.kt"
 capture_hash "app/src/main/assets/markdown_web_output/cm_bridge.js"
 
 # -- Clear old versions --
@@ -107,6 +113,8 @@ rm -rf "$KOTLIN_DEST/rustlib/love_letter"
 rm -rf "$KOTLIN_DEST/rustlib/text_diff"
 rm -rf "$KOTLIN_DEST/rustlib/data_builder_for_operations_that_need_to_be_correct"
 rm -rf "$KOTLIN_DEST/rustlib/server_link"
+rm -rf "$KOTLIN_DEST/rustlib/vec_embed_android"
+rm -rf "$KOTLIN_DEST/rustlib/embed_local"
 
 for abi in "${ABIS[@]}"; do
     rm -f "app/src/main/jniLibs/$abi"/libmy_yrs_lib-*.so
@@ -124,6 +132,7 @@ mkdir -p "$KOTLIN_DEST/rustlib/love_letter"
 mkdir -p "$KOTLIN_DEST/rustlib/text_diff"
 mkdir -p "$KOTLIN_DEST/rustlib/data_builder_for_operations_that_need_to_be_correct"
 mkdir -p "$KOTLIN_DEST/rustlib/server_link"
+mkdir -p "$KOTLIN_DEST/rustlib/vec_embed_android"
 
 # -- Copy SO files for all ABIs --
 for abi in "${ABIS[@]}"; do
@@ -137,6 +146,8 @@ for abi in "${ABIS[@]}"; do
     copy_file "$ZAKKEN/text_diff/android_output_folder/jniLibs/$abi/libtext_diff.so" "$dest/libtext_diff.so"
     copy_file "$ZAKKEN/cqrs_state_synchronization/data_builder_for_operations_that_need_to_be_correct/android_output/jniLibs/$abi/libdata_builder_for_operations_that_need_to_be_correct.so" "$dest/libdata_builder_for_operations_that_need_to_be_correct.so"
     copy_file "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/jniLibs/$abi/libserver_link.so" "$dest/libserver_link.so"
+    copy_file "$ZAKKEN/android_app/vec_embed_android/android_output_folder/jniLibs/$abi/libvec_embed_android.so" "$dest/libvec_embed_android.so"
+    copy_file "$ZAKKEN/android_app/vec_embed_android/android_output_folder/jniLibs/$abi/libc++_shared.so" "$dest/libc++_shared.so"
 
     for f in "$ZAKKEN"/client_table_blueprints/android_output/jniLibs/$abi/libmy_yrs_lib-*.so; do
         [ -f "$f" ] && cp "$f" "$dest/"
@@ -183,6 +194,9 @@ sed -i 's/uniffi\.text_diff/rustlib.text_diff/g' \
 
 copy_file "$ZAKKEN/zakken_server/client_internals/server_link/android_output_folder/kotlin/rustlib/server_link/server_link.kt" \
           "$KOTLIN_DEST/rustlib/server_link/server_link.kt"
+
+copy_file "$ZAKKEN/android_app/vec_embed_android/android_output_folder/kotlin/rustlib/vec_embed_android/vec_embed_android.kt" \
+          "$KOTLIN_DEST/rustlib/vec_embed_android/vec_embed_android.kt"
 
 # -- CM6 JS bundle (markdown_js/src/editor.js, built by rebuild_markdown.sh) --
 mkdir -p "app/src/main/assets/markdown_web_output"

@@ -12,6 +12,7 @@ import uuid
 import pytest
 
 from support.android import adb, artifacts, logcat
+from support.android.adb import AdbError
 from support.db import query
 
 OVERRIDE_PATH = "files/server_url_override"
@@ -98,11 +99,18 @@ class AndroidApp:
         extras = f"--es cmd {name} --es req {request_id}"
         if args_b64:
             extras += f" --es args_b64 {args_b64}"
-        adb.shell(
-            f"am broadcast -a {CONTRACT_ACTION} -p {adb.PACKAGE} {extras} >/dev/null",
-            check=False,
-        )
-        reply = self._wait_for_reply(request_id, _timeout)
+        try:
+            adb.shell(
+                f"am broadcast -a {CONTRACT_ACTION} -p {adb.PACKAGE} {extras} >/dev/null",
+                check=False,
+            )
+        except AdbError as e:
+            # The broadcast is fire-and-forget: on a busy emulator the shell
+            # call can run past the timeout even though the command was
+            # delivered. Keep waiting for the reply, whose timeout names the
+            # command and whether the app is alive.
+            print(f"### ANDROID broadcast for cmd={name} took too long; still waiting for its reply: {e}")
+        reply = self._wait_for_reply(request_id, _timeout, name)
         if not reply.get("ok"):
             code = reply.get("error", "unknown")
             detail = reply.get("detail", "")
@@ -506,13 +514,18 @@ class AndroidApp:
             f"this run's server. {detail}"
         )
 
-    def _wait_for_reply(self, request_id, timeout=None):
+    def _wait_for_reply(self, request_id, timeout=None, name="?"):
         if timeout is None:
             timeout = BUS_REPLY_TIMEOUT_SECS
         path = f"{OUT_DIR}/{request_id}.json"
         deadline = time.time() + timeout
         while time.time() < deadline:
-            raw = adb.run_as(f"cat {path} && rm -f {path}", check=False)
+            try:
+                raw = adb.run_as(f"cat {path} && rm -f {path}", check=False)
+            except AdbError as e:
+                print(f"### ANDROID reply poll for cmd={name} failed (still trying): {e}")
+                time.sleep(REPLY_POLL_SECS)
+                continue
             if raw.startswith("{"):
                 try:
                     return json.loads(raw)
@@ -521,9 +534,15 @@ class AndroidApp:
                         f"the app's reply for {request_id} is not valid JSON: {e}. Raw: {raw[:400]}"
                     )
             time.sleep(REPLY_POLL_SECS)
-        alive = adb.shell(f"pidof {adb.PACKAGE}", check=False)
+        try:
+            alive = adb.shell(f"pidof {adb.PACKAGE}", check=False)
+        except AdbError as e:
+            raise AssertionError(
+                f"no reply to android command cmd={name} req={request_id} within {timeout}s, "
+                f"and the app's pid could not be read: {e}"
+            ) from e
         raise AssertionError(
-            f"no reply to android command {request_id} within {timeout}s "
+            f"no reply to android command cmd={name} req={request_id} within {timeout}s "
             f"(app process {'alive' if alive else 'dead'})."
         )
 

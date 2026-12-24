@@ -305,6 +305,10 @@ caret and scroll position are lost.
 
 ## The keyboard opens on a click, not on a touch (2026-12-20)
 
+SUPERSEDED 2026-12-24 by the next section: the editor no longer has a system
+IME at all, so nothing here about `ImeGatedWebView`, the insets watcher or
+`input_capture.js` on Android holds any more. The click rule itself still does.
+
 Rule: "a click is a click; if not click, don't click." A hold, a drag or a
 scroll never raises, lowers or otherwise changes the soft keyboard.
 
@@ -348,3 +352,30 @@ scroll never raises, lowers or otherwise changes the soft keyboard.
   raise the keyboard natively (fixed 2026-12-20 after a phone test). The hide
   is only acted on after a 300 ms settle so a split's `restartInput` coming
   back does not close the gate; a visible IME never closes it.
+
+## 2026-12-24 The in-app keyboard and the app-owned caret
+
+The system IME is gone from the editor (see `in_app_keyboard.md`). What this
+changes for the queue:
+
+- Keys come from the Compose keyboard through `sendKeyboardInput(blockId,
+  KeyboardInput)`: `TypedText` -> `pushTypedText`, `KeyPress` (Enter,
+  Backspace, Delete) -> `pushKeyPress`. Nothing is captured from the WebView
+  on Android; `input_capture.js` stays shared with web and is not enabled
+  here. `EditorReportedText` has no producer.
+- A tap is ONE item: `UserPointedAtEditor(physicalEditorId, CaretPlace)`
+  (`pushUserPointedAtEditor(id, place)`), so a caret can never jump ahead of
+  queued typing. `ApplyUserPointedAtEditor` sets the target and places the
+  caret; it does not touch `ReceivingInput` and focuses nothing (the editors
+  are never editable or focused; the app caret is a CM decoration).
+- `ReceivingInput` (Compose state: `current`, `isVisible`, `turnOn`,
+  `turnOff`) is both "which block receives" and "keyboard panel up". It is
+  toggled at the tap event in `cm.kt`: same block closes, another block moves
+  there, tap outside turns it off, a structural `PlaceCaret` turns it on.
+- `QueuedInput.Marker` (`pushMarkerAndReturnItsSeq`) is a no-op item for the
+  e2e harness: `seqOfTheLastAppliedItem` (AtomicLong in
+  `page_input_executor/`) is set as each item finishes, so the harness waits on
+  a marker's seq instead of guessing.
+- The executor is otherwise unchanged: `currentTarget` stickiness, the
+  snapshot-based `decide`, replay through `replayKeyToCm` (readOnly stays false
+  on the non-editable editors, so the key handlers still run).

@@ -1,7 +1,7 @@
 """Merged typing module: matrix phase first, then type_in_editor phase."""
 
 from support import world
-from support.android import adb, logcat
+from support.android import logcat
 from support.android.app import key_step, type_step
 
 GAPS_MS = [0, 16, 40]
@@ -63,7 +63,7 @@ def test_typing_merged_phases(web_app, clean_world):
         body = bodies[0]
 
         android.focus_block(body["block_id"], offset=0)
-        adb.shell('input text "hello"')
+        android.run_steps([{"op": "type", "text": "hello"}], page_id)
 
         android.await_block_text(page_id, body["block_id"], "hello")
 

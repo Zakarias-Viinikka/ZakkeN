@@ -1,0 +1,6 @@
+[crate-roots]
+vec_embed_android = "."
+
+[crates.vec_embed_android.bindings.kotlin]
+package_name = "rustlib.vec_embed_android"
+android = true

@@ -3,6 +3,77 @@ import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view
 import { syntaxTree } from "@codemirror/language";
 import { parseLinks } from "./link_parser.js";
 
+// Android-only (the app draws its own caret and selection): when an editor has
+// app-owned input on, a caret widget is drawn at the selection head and a mark
+// over anchor..head, whichever editor it is in. Off for every editor by default
+// so web is unchanged. cmBridge.setAppOwnedInput(id, true) turns it on for the
+// one block the keyboard is receiving for; the editor is never editable or
+// focused, so this is the only caret on screen.
+export const setAppOwnedCaretEffect = StateEffect.define();
+
+class AppCaretWidget extends WidgetType {
+  eq(other) {
+    return other instanceof AppCaretWidget;
+  }
+
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = "cm-app-caret";
+    return span;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+function buildAppCaret(state, enabled) {
+  const sel = state.selection.main;
+  const len = state.doc.length;
+  const decos = [];
+  const from = Math.max(0, Math.min(Math.min(sel.anchor, sel.head), len));
+  const to = Math.max(0, Math.min(Math.max(sel.anchor, sel.head), len));
+  // A selection (word select from a long press, Select all) is always drawn:
+  // nothing native draws one on Android, and it exists even with the caret off.
+  if (from < to) {
+    decos.push(Decoration.mark({ class: "cm-app-selection" }).range(from, to));
+  }
+  if (enabled) {
+    const head = Math.max(0, Math.min(sel.head, len));
+    decos.push(Decoration.widget({ widget: new AppCaretWidget(), side: 1 }).range(head));
+  }
+  return decos.length ? Decoration.set(decos, true) : Decoration.none;
+}
+
+/** {enabled: bool, decorations: DecorationSet} for one editor. */
+export const appCaretField = StateField.define({
+  create() {
+    return { enabled: false, decorations: Decoration.none };
+  },
+  update(value, tr) {
+    let enabled = value.enabled;
+    let changed = false;
+    for (const effect of tr.effects) {
+      if (effect.is(setAppOwnedCaretEffect)) {
+        enabled = !!effect.value;
+        changed = true;
+      }
+    }
+    if (changed || tr.docChanged || tr.selection) {
+      return { enabled, decorations: buildAppCaret(tr.state, enabled) };
+    }
+    return value;
+  },
+});
+
+/** The app-owned caret and selection marks. Inert until setAppOwnedCaretEffect. */
+export function createAppCaretExtension() {
+  return [
+    appCaretField,
+    EditorView.decorations.from(appCaretField, (value) => value.decorations),
+  ];
+}
+
 export const setTitlesEffect = StateEffect.define();
 
 export const titlesField = StateField.define({

@@ -263,6 +263,122 @@ suspend fun searchPageTitles(query: String): Result<List<z.zndroid.MainPages.spe
     }
 }
 
+data class BlockSearchHit(
+    val pageId: String,
+    val content: String
+)
+
+/**
+ * Blocks (not just titles) whose content matches the query. Mirror of web's
+ * search_blocks in search.rs: disabled pages are left out, and the same fts5
+ * trigram rule applies (terms shorter than 3 chars fall back to substring
+ * matching over every block).
+ */
+suspend fun searchBlocks(query: String): Result<List<BlockSearchHit>> {
+    val trimmed = query.trim()
+    val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (trimmed.isEmpty()) return Result.success(emptyList())
+
+    val columns = listOf(
+        EveryBlockInExistenceTableSchema.idOfPageIBelongTo.name,
+        EveryBlockInExistenceTableSchema.content.name,
+    )
+
+    fun matches(content: String): Boolean {
+        val lowerContent = content.lowercase()
+        return words.all { lowerContent.contains(it.lowercase()) }
+    }
+
+    suspend fun fallback(): Result<List<BlockSearchHit>> {
+        return DbManager.getData(GetDataIn(
+            EveryBlockInExistenceTableSchema.TABLE_NAME,
+            SelectArguments.Single(SelectArgument.XEqualY(EveryBlockInExistenceTableSchema.pageIsDisabled.name, "false")),
+            columns,
+        )).mapCatching { data ->
+            data.rows.mapNotNull { row ->
+                val content = colOf(row, columns, EveryBlockInExistenceTableSchema.content)
+                if (matches(content)) {
+                    BlockSearchHit(
+                        pageId = colOf(row, columns, EveryBlockInExistenceTableSchema.idOfPageIBelongTo),
+                        content = content,
+                    )
+                } else null
+            }
+        }
+    }
+
+    if (words.any { it.length < 3 }) {
+        return fallback()
+    }
+
+    val searchOut = DbManager.searchFts5(SearchFts5In(
+        tableName = EveryBlockInExistenceTableSchema.TABLE_NAME,
+        textToLookup = trimmed,
+    )).getOrElse { return fallback() }
+
+    val matchingIds = searchOut.rows.mapNotNull { row ->
+        when (val firstCol = row.cols.firstOrNull()) {
+            is Col.Integer -> firstCol.v1.toString()
+            is Col.Text -> firstCol.v1
+            else -> null
+        }
+    }
+    if (matchingIds.isEmpty()) return Result.success(emptyList())
+
+    return DbManager.getData(GetDataIn(
+        EveryBlockInExistenceTableSchema.TABLE_NAME,
+        SelectArguments.Two(
+            first = SelectArgument.XInY(EveryBlockInExistenceTableSchema.id.name, matchingIds),
+            join = JoinType.AND,
+            second = SelectArgument.XEqualY(EveryBlockInExistenceTableSchema.pageIsDisabled.name, "false"),
+        ),
+        columns,
+    )).mapCatching { data ->
+        data.rows.map { row ->
+            BlockSearchHit(
+                pageId = colOf(row, columns, EveryBlockInExistenceTableSchema.idOfPageIBelongTo),
+                content = colOf(row, columns, EveryBlockInExistenceTableSchema.content),
+            )
+        }
+    }
+}
+
+/** Every page's id, enabled or disabled. Mirror of web's get_all_page_ids. */
+suspend fun getAllPageIds(): Result<List<String>> {
+    val columns = listOf(PagesTableSchema.pageId.name)
+    return DbManager.getData(GetDataIn(
+        PagesTableSchema.TABLE_NAME,
+        SelectArguments.Single(SelectArgument.All),
+        columns,
+    )).mapCatching { data ->
+        data.rows.map { row -> colOf(row, columns, PagesTableSchema.pageId) }
+    }
+}
+
+/**
+ * Every enabled page's (page_id, vec_embed). Pages whose vec_embed is empty
+ * and disabled pages are left out. Mirror of web's get_all_page_vec_embeds.
+ */
+suspend fun getAllPageVecEmbeds(): Result<List<Pair<String, ByteArray>>> {
+    val columns = listOf(
+        PagesTableSchema.pageId.name,
+        PagesTableSchema.vecEmbed.name,
+        PagesTableSchema.pageIsDisabled.name,
+    )
+    return DbManager.getData(GetDataIn(
+        PagesTableSchema.TABLE_NAME,
+        SelectArguments.Single(SelectArgument.All),
+        columns,
+    )).mapCatching { data ->
+        data.rows.mapNotNull { row ->
+            val pageId = colOf(row, columns, PagesTableSchema.pageId)
+            val vecEmbed = colOf(row, columns, PagesTableSchema.vecEmbed)
+            val pageStatus = colOf(row, columns, PagesTableSchema.pageIsDisabled)
+            if (vecEmbed.isEmpty() || pageStatus == "true") null else (pageId to vecEmbed)
+        }
+    }
+}
+
 /**
  * page id -> title for just the given page ids. Used to label `[[PageNav|id]]`
  * links. Mirror of web's get_titles_for_page_ids in search.rs. Disabled pages

@@ -13,7 +13,8 @@ import z.zndroid.markdown_conversion.Cm
 import z.zndroid.editor.E2eEditorRegistry
 import z.zndroid.editor.OpenPageRegistry
 import z.zndroid.complex_state.page_input_queue.ReceivingInput
-import z.zndroid.markdown_conversion.ImeGatedWebView
+import z.zndroid.complex_state.page_input_queue.CaretPlace
+import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle
 
 /**
  * Debug-only. The e2e commands that wait for the editor or read its state:
@@ -122,57 +123,26 @@ object E2eEditorCommands {
 
     // ---- focus_block -----------------------------------------------------
 
-    /**
-     * Focus a block's editor and answer only once it really has focus: the
-     * view holds Android focus and CM6 reports DOM focus. Replying earlier
-     * made the tester sleep before `adb shell input text` so the IME had time
-     * to arrive; this removes that sleep.
-     */
+    /** What a tap does: caret in the block and keyboard up. Answers once applied. */
     suspend fun focusBlock(args: JSONObject): JSONObject {
         val blockId = args.optString("block_id", "")
         if (blockId.isEmpty()) throw CommandFailure("bad_args", "focus_block needs block_id")
-        val webView = E2eEditorRegistry.find(blockId)
+        E2eEditorRegistry.find(blockId)
             ?: throw CommandFailure(
                 "editor_not_open",
                 "block $blockId has no live editor; is its page open?"
             )
+        val caller = plexgetPageInputQueueCallerHandle()
+            ?: throw CommandFailure("not_ready", "the page input queue is not running")
         val offset = args.optInt("offset", -1)
-        withContext(Dispatchers.Main) {
-            if (offset >= 0) Cm.setSelection(blockId, offset, offset)
-            Cm.focusKeepCaret(blockId)
-            // A headless session has no click, so this hook is the click: it turns
-            // the keyboard gate on for the block. The host WebView is not
-            // focusable while the gate is off, so without this it can never take
-            // Android focus. The focus request is posted so it runs after the
-            // queued focusKeepCaret above (CM focus first, Android focus second),
-            // and CM focus is asked for once more behind it.
-            ReceivingInput.turnOn(blockId)
-            val gated = webView as? ImeGatedWebView
-            webView.post {
-                if (gated != null) {
-                    gated.imeGateOpened()
-                } else {
-                    webView.requestFocus()
-                    webView.requestFocusFromTouch()
-                }
-            }
-            Cm.focusKeepCaret(blockId)
-        }
+        val at = if (offset >= 0) offset else Cm.getSelection(blockId)?.second ?: 0
+        Cm.markFocused(blockId)
+        caller.pushUserPointedAtEditor(blockId, CaretPlace.At(at))
+        ReceivingInput.turnOn(blockId)
         val budgetMs = args.optLong("timeout_ms", E2eActionRunner.STEP_TIMEOUT_MS)
-        val deadline = System.currentTimeMillis() + budgetMs
-        while (System.currentTimeMillis() < deadline) {
-            val viewFocused = withContext(Dispatchers.Main) { webView.hasFocus() }
-            val cmFocused = E2eActionRunner.awaitJs<Boolean>(500) { cb -> Cm.hasFocus(blockId, cb) } ?: false
-            if (viewFocused && cmFocused) return JSONObject().put("focused", true)
-            delay(10)
+        if (!E2eActionRunner.awaitQueueDrained(blockId, budgetMs)) {
+            throw CommandFailure("not_ready", "block $blockId never took the caret within ${budgetMs}ms")
         }
-        val viewFocused = withContext(Dispatchers.Main) { webView.hasFocus() }
-        val cmFocused = E2eActionRunner.awaitJs<Boolean>(500) { cb -> Cm.hasFocus(blockId, cb) }
-        Log.w(
-            E2eActionRunner.TAG,
-            "focus_block failed block=$blockId viewFocused=$viewFocused cmFocused=$cmFocused " +
-                "windowHasFocus=${webView.hasWindowFocus()}",
-        )
-        throw CommandFailure("not_ready", "block $blockId never took focus within ${budgetMs}ms")
+        return JSONObject().put("focused", true)
     }
 }

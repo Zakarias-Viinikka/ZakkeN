@@ -70,11 +70,24 @@ sealed class QueuedInput {
         val modifiers: KeyModifiers,
     ) : QueuedInput()
 
-    /** A pointerdown on a block. Sets `current_target` and may restore focus. */
+    /** A tap on a block: sets `current_target` and puts the app's caret at [caret]. */
     data class UserPointedAtEditor(
         override val seq: Long,
         override val capturedAt: Long,
         val physicalEditorId: String,
+        val caret: CaretPlace,
+    ) : QueuedInput()
+
+    /**
+     * Does nothing and has no target. Exists only to give the e2e harness a seq
+     * it can wait for: the executor records the seq of the last item it
+     * applied, so a marker's seq being reached means everything pushed before
+     * it has been applied and posted to the WebView.
+     */
+    data class Marker(
+        override val seq: Long,
+        override val capturedAt: Long,
+        val blockId: String,
     ) : QueuedInput()
 
     /**
@@ -123,6 +136,7 @@ sealed class QueuedInput {
         is KeyPress -> physicalEditorId
         is UserPointedAtEditor -> physicalEditorId
         is EditorReportedText -> physicalEditorId
+        is Marker -> blockId
         is PlaceCaret -> null
         is ReconcileBlockWithContent -> null
     }
@@ -133,6 +147,7 @@ sealed class QueuedInput {
         is KeyPress -> "key_press"
         is UserPointedAtEditor -> "user_pointed_at_editor"
         is EditorReportedText -> "editor_reported_text"
+        is Marker -> "marker"
         is PlaceCaret -> "place_caret"
         is ReconcileBlockWithContent -> "reconcile_block_with_content"
     }

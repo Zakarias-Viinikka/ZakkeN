@@ -23,3 +23,6 @@ zakken_server/zakken.sqlite
 # Load-speed numbers appended by the page-open tests
 load_speed.log
 embed_server/.fastembed_cache/
+
+# Embedding model, downloaded by vec_embed_android/copy_model_to_assets.sh
+android_app/app/src/main/assets/embed_model/

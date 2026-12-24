@@ -10,8 +10,10 @@ import { markdown } from "@codemirror/lang-markdown";
 import { autocompletion, completionStatus } from "@codemirror/autocomplete";
 import { plainTextareaTheme } from "./theme.js";
 import {
+  createAppCaretExtension,
   createMarkdownDecorationsExtension,
   markerStateField,
+  setAppOwnedCaretEffect,
   setMarkerStateEffect,
   setTitlesEffect,
   titlesField,
@@ -130,9 +132,13 @@ function keyReporter(id) {
   );
 }
 
+// Android passes appOwned=true: the editor is never editable or focused (the
+// app owns taps, caret and selection), draws its own caret as a decoration,
+// and replayKeyToCm still runs the key handlers (readOnly stays false).
 window.cmBridge = {
-  createEditor(id, container, initialText, titlesJson) {
+  createEditor(id, container, initialText, titlesJson, appOwned) {
     if (editors.has(id)) window.cmBridge.destroy(id);
+    const app = !!appOwned;
 
     const titles = titlesJson ? JSON.parse(titlesJson) : {};
     const editableCompartment = new Compartment();
@@ -179,7 +185,7 @@ window.cmBridge = {
           plainTextareaTheme,
           EditorView.lineWrapping,
           editableCompartment.of([
-            EditorView.editable.of(true),
+            EditorView.editable.of(!app),
             EditorState.readOnly.of(false),
           ]),
           placeholderCompartment.of([]),
@@ -194,6 +200,18 @@ window.cmBridge = {
           }),
           autocompletion({ override: [wikilinkCompletionSource] }),
           updateListener,
+          createAppCaretExtension(),
+          // App-owned (Android): CM must not move its selection or take DOM
+          // focus on a mousedown/touch; the app places the caret. The event
+          // still bubbles to the document, so clicking and scrolling work.
+          app
+            ? EditorView.domEventHandlers({
+                mousedown: (event) => {
+                  event.preventDefault();
+                  return true;
+                },
+              })
+            : [],
         ],
       }),
       parent: container,
@@ -321,6 +339,42 @@ window.cmBridge = {
 
   setInputCaptureEnabled(value) {
     setCaptureEnabled(!!value);
+  },
+
+  // Android-only: draw (or stop drawing) the app-owned caret in this editor.
+  setAppOwnedInput(id, on) {
+    const rec = editors.get(id);
+    if (!rec) return;
+    rec.view.dispatch({ effects: setAppOwnedCaretEffect.of(!!on) });
+  },
+
+  // The UTF-16 offset at a viewport point (client coordinates), or -1 when
+  // there is no editor, no coords, or the point is outside the document.
+  posAtCoords(id, x, y) {
+    const rec = editors.get(id);
+    if (!rec) return -1;
+    let pos = null;
+    try {
+      pos = rec.view.posAtCoords({ x: Number(x), y: Number(y) });
+    } catch (e) {
+      pos = null;
+    }
+    return pos == null ? -1 : pos;
+  },
+
+  // The word at (or nearest) a UTF-16 offset: [from, to], or null when there is
+  // no editor or no word there.
+  wordAt(id, pos) {
+    const rec = editors.get(id);
+    if (!rec) return null;
+    try {
+      const len = rec.view.state.doc.length;
+      const at = Math.max(0, Math.min(Number(pos) | 0, len));
+      const word = rec.view.state.wordAt(at);
+      return word ? [word.from, word.to] : null;
+    } catch (e) {
+      return null;
+    }
   },
 
   // Android-only: claim reported keys (Enter, Backspace, ...) even when the

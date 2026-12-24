@@ -249,9 +249,14 @@ object E2eTapAndMenuCommands {
                 waitUntilUptime(t0 + holdMs)
                 dispatchTouch(root, t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, tapX, tapY)
             }
-            // Let native caret placement, the guard's 150 ms restore and the
-            // Compose menu open land.
-            delay(if (taps > 1) 400 else 300)
+            // A single tap is reported by the click classifier DOUBLE_TAP_WINDOW_MS
+            // (300 ms) after lift, then queued as a caret item; the double tap
+            // reports nothing. Wait past the window, then for the queue on a single
+            // tap so the selection read sees the tap's caret.
+            delay(if (taps > 1) 400 else 450)
+        }
+        if (taps == 1) {
+            E2eActionRunner.awaitQueueDrained(blockId, E2eActionRunner.STEP_TIMEOUT_MS)
         }
         val selection = E2eActionRunner.awaitJs<Pair<Int, Int>>(E2eActionRunner.JS_CALL_TIMEOUT_MS) { cb ->
             Cm.getSelection(blockId) { anchor, head -> cb(anchor to head) }

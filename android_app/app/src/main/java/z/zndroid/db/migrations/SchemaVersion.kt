@@ -12,6 +12,7 @@ import z.zndroid.db.migrations.schemas.Version4
 import z.zndroid.db.migrations.schemas.Version5
 import z.zndroid.db.migrations.schemas.Version6
 import z.zndroid.db.migrations.schemas.Version7
+import z.zndroid.db.migrations.schemas.Version8
 import z.zndroid.protocol.SafeRowMapper
 
 /**
@@ -240,6 +241,24 @@ enum class SchemaVersion(val version: Int) {
             createSnapshotTables(db, Version7.tables)
         }
         override val snapshotTables: List<FrozenTable> get() = Version7.tables
+
+        /**
+         * V7 -> V8: pages gains `vec_embed` at the end (BLOB, NOT NULL), the
+         * page's embedding bytes, derived data written by the on-device embed
+         * library. add_column refuses a NOT NULL column without a default, so
+         * existing rows get the empty blob literal X'' (an empty vec_embed
+         * means "not embedded yet").
+         */
+        override fun updateOnce(db: LiveForever): SchemaVersion {
+            db.addColumn(AddColumnIn("pages", ColumnDef("vec_embed", "BLOB", primaryKey = false, notNull = true, unique = false, defaultValue = "X''", autoincrement = false)))
+            return V8
+        }
+    },
+    V8(8) {
+        override fun bootstrap(db: LiveForever) {
+            createSnapshotTables(db, Version8.tables)
+        }
+        override val snapshotTables: List<FrozenTable> get() = Version8.tables
         override fun updateOnce(db: LiveForever): SchemaVersion = this
     };
 
@@ -254,7 +273,7 @@ enum class SchemaVersion(val version: Int) {
     open val snapshotTables: List<FrozenTable>? get() = null
 
     companion object {
-        val LATEST = V7
+        val LATEST = V8
 
         fun fromInt(version: Int): SchemaVersion {
             return values().find { it.version == version }

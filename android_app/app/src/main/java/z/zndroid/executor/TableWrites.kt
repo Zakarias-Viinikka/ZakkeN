@@ -23,6 +23,17 @@ internal suspend fun setColumnWhere(
     )).getOrThrow()
 }
 
+/** The page's embedding bytes (pages.vec_embed). Derived data: no love letter, no menu tick. */
+internal suspend fun setPageVecEmbed(pageId: String, vecEmbed: ByteArray) {
+    setColumnWhere(
+        table = PagesTableSchema.TABLE_NAME,
+        keyCol = PagesTableSchema.pageId.name,
+        keyValue = pageId,
+        column = PagesTableSchema.vecEmbed.name,
+        newValue = Col.Blob(vecEmbed)
+    )
+}
+
 internal suspend fun updatePagesBlob(pageId: String, blob: ByteArray) {
     setColumnWhere(
         table = PagesTableSchema.TABLE_NAME,

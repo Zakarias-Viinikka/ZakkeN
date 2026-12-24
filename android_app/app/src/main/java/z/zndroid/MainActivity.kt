@@ -127,6 +127,17 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenRecovery = {
                                     navController.navigate("recovery_page")
+                                },
+                                onOpenSearch = {
+                                    navController.navigate("search")
+                                }
+                            )
+                        }
+                        composable("search") {
+                            z.zndroid.MainPages.SearchPage(
+                                onBack = { navController.popBackStack() },
+                                onOpenPage = { pageId ->
+                                    navController.navigate("view_page/$pageId")
                                 }
                             )
                         }

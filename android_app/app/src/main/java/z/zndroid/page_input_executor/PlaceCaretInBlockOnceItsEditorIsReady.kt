@@ -84,9 +84,6 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
         else -> {}
     }
 
-    // Selection first, Android focus second. The WebView gaining focus runs its
-    // own caret placement; arriving after CM's selection is set, it finds the
-    // editor already focused and leaves the caret alone.
     val placement = handle.placeCaretAtomically(place)
     if (placement == null) {
         Log.e(
@@ -107,30 +104,20 @@ suspend fun placeCaretInBlockOnceItsEditorIsReady(
     }
 
     // A caret request is the user asking for the caret, so it names the block the
-    // keyboard receives for. Two things ask: a tap (already turned on by the
-    // pointerdown item) and a structural action — a split, a merge, arrow nav,
+    // in-app keyboard receives for. Two things ask: a tap (already turned on by
+    // cm.kt's tap event) and a structural action — a split, a merge, arrow nav,
     // the fresh-page focus. Typing into a block the split just created has to
-    // reach the IME, so the split's destination turns it on too. Nothing else
-    // does: a block becoming ready, a remote merge and a reconcile all leave the
-    // keyboard alone.
-    // Order matters now that the host WebView is only focusable while the gate
-    // is on: turnOn queues imeGateOpened, which takes Android focus. CodeMirror's
-    // DOM focus has to be set BEFORE that, or the WebView gaining focus runs its
-    // own caret placement / hands DOM focus to the title (the 2026-11-25 caret
-    // twitch, back as lost letters after a split). Same order on the wire as
-    // before the focus gating: CM focus, Android focus, CM focus again.
-    handle.focusKeepCaret()
+    // reach the keyboard, so the split's destination turns it on too. Nothing
+    // else does: a block becoming ready, a remote merge and a reconcile all leave
+    // the keyboard alone.
+    //
+    // The editor is never focused on Android any more (the app owns taps, the
+    // caret and selection; the editor is not editable). Setting the selection
+    // via `placeCaretAtomically` is the whole placement; the app caret
+    // decoration follows the selection in the block ReceivingInput names.
     ReceivingInput.turnOn(blockId)
-    handle.requestAndroidFocus()
-    // A WebView that had to take Android focus moves DOM focus to the page's
-    // first focusable element. This call goes through the same post queue as the
-    // request above, so it runs after it and puts focus back where the caret is.
-    handle.focusKeepCaret()
-    // The scroll lives here, not on the block's focus event. A tap focuses a
-    // block too, and scrolling on every focus made each tap jump the page once
-    // the keyboard shrank the viewport (2026-12-12). Caret placement is what
-    // split, merge, delete and arrow-nav end with, so they still bring the new
-    // block into view.
+    // Caret placement is what split, merge, delete and arrow-nav end with, so
+    // they bring the new block into view.
     Cm.scrollBlockIntoView(blockId)
 
     val landed = placement.anchor == pos && placement.head == pos
