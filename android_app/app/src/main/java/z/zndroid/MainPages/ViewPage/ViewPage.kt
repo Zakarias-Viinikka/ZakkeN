@@ -159,6 +159,13 @@ fun ViewPage(
         }
     }
 
+    // The editors are never focused (the app owns the caret), so follow the
+    // block ReceivingInput names. When it names none, keep the last one.
+    val tappedBlockId = ReceivingInput.current()
+    LaunchedEffect(tappedBlockId) {
+        if (tappedBlockId != null) focusedBlockId = tappedBlockId
+    }
+
     // The keyboard never carries over from one page to another.
     DisposableEffect(pageId) {
         ReceivingInput.turnOff()
