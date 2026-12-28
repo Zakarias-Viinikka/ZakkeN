@@ -79,7 +79,11 @@ pub fn decide(
                 return enter_without_split();
             }
             let (before, after) = split_utf16(&full, anchor.min(head), anchor.max(head));
-            consume(Intent::Split { before, after })
+            // The block boundary replaces any line breaks at the cut (pasted text has them).
+            consume(Intent::Split {
+                before: before.trim_end_matches('\n').to_string(),
+                after: after.trim_start_matches('\n').to_string(),
+            })
         }
         "Backspace" if empty && head == 0 => consume(Intent::MergeUp),
         "Delete" if doc_len == 0 => consume(Intent::MergeUp),
@@ -158,6 +162,21 @@ mod tests {
                 after: "ef".into()
             }
         );
+    }
+
+    #[test]
+    fn enter_drops_line_breaks_at_the_cut() {
+        // caret at the end of the first line, then at the start of the last one
+        for caret in [3, 5] {
+            let dec = d("Enter", caret, caret, 8, 1, "bla\n\ndla").unwrap();
+            assert_eq!(
+                dec.intent,
+                Intent::Split {
+                    before: "bla".into(),
+                    after: "dla".into()
+                }
+            );
+        }
     }
 
     #[test]
