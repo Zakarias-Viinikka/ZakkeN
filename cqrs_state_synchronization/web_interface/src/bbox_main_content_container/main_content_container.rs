@@ -165,6 +165,26 @@ pub fn DragReorderContainer(
                         close_special_menu();
                         main_for_deleting_the_group_at_caret(open, at);
                     })
+                    use_template_at_caret=Callback::new(move |template_page_id: String| {
+                        let at = last_edit.get_untracked();
+                        close_special_menu();
+                        // checked first so no unlinked page gets made
+                        if at.block_id.is_empty() {
+                            show_popup("Click into a block first, then use the template.");
+                            return;
+                        }
+                        leptos::reactive::spawn_local(async move {
+                            match crate::templates::main_for_making_a_page_from_a_template(template_page_id).await {
+                                Ok(page_id) => main_for_inserting_link_to_existing_page_at_position(
+                                    open,
+                                    at.block_id,
+                                    at.position_last_selected,
+                                    page_id,
+                                ),
+                                Err(e) => show_popup(format!("could not use the template: {e:?}")),
+                            }
+                        });
+                    })
                     cb_finish_linking_to_existing_page=move |picked: TitleMatch| {
                         let at = last_edit.get_untracked();
                         close_special_menu();

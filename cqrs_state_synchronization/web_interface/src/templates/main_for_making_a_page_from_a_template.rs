@@ -4,7 +4,8 @@ use super::{add_blocks_to_end_of_page, fill_in_date_and_time_placeholders};
 use crate::db::reads_wrapper::blocks::get_existing_blocks_for_page;
 use crate::db::ui_ops::create_new_page;
 
-/// Makes a main menu page from the template and returns its page id.
+/// Makes a page from the template, kept out of the main menu, and returns
+/// its page id.
 pub async fn main_for_making_a_page_from_a_template(
     template_page_id: String,
 ) -> Result<String, CqrsErr> {
@@ -24,7 +25,7 @@ pub async fn main_for_making_a_page_from_a_template(
         .collect();
 
     let title = fill_in_date_and_time_placeholders(&pattern);
-    let page_id = create_new_page(title, true).await?;
+    let page_id = create_new_page(title, false).await?;
     add_blocks_to_end_of_page(page_id.clone(), body).await?;
     Ok(page_id)
 }

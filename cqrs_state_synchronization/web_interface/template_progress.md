@@ -2,14 +2,14 @@
 
 ## Goal
 - Special menu has a "Templates" button that opens the template menu.
-- Template menu: pick a template (creates a new page from it) or go to "Make a template".
+- Template menu: pick a template (creates a new page from it, linked at the caret) or go to "Make a template".
 - A template has a name, a title pattern and a body.
 - Diary template: title pattern `{{date}} {{time}}`, using local time.
 
 ## Design
 - A template is an ordinary page titled `template: <name>`, kept out of the main menu. It syncs like any page.
 - Its first block is the title pattern; the other blocks are the body.
-- Pages made from a template go in the main menu.
+- Pages made from a template are linked at the caret and kept out of the main menu.
 - Fill in `{{date}}` and `{{time}}` when the template is used, not when it is saved.
 
 ## Steps

@@ -13,6 +13,7 @@ pub fn MakeTemplatePage() -> impl IntoView {
     let title_pattern = RwSignal::new("{{date}} {{time}}".to_string());
     let body = RwSignal::new(String::new());
     let saving = RwSignal::new(false);
+    let help_open = RwSignal::new(false);
 
     let save = move |_| {
         let navigate = navigate.clone();
@@ -35,6 +36,10 @@ pub fn MakeTemplatePage() -> impl IntoView {
         <div style="display: flex; flex-direction: column; gap: 8px; max-width: 480px; margin: 40px auto; padding: 0 16px;">
             <A href="/Menu">"back to menu"</A>
             <h2>"Make a template"</h2>
+            <button on:click=move |_| help_open.set(true)>"How templates work"</button>
+            <Show when=move || help_open.get()>
+                <TemplateHelpPopup help_open=help_open />
+            </Show>
             <label>"Template name"</label>
             <input
                 type="text"
@@ -58,6 +63,27 @@ pub fn MakeTemplatePage() -> impl IntoView {
                 disabled=move || saving.get() || name.get().trim().is_empty()
                 on:click=save
             >"Save template"</button>
+        </div>
+    }
+}
+
+#[component]
+fn TemplateHelpPopup(help_open: RwSignal<bool>) -> impl IntoView {
+    view! {
+        <div
+            style="position: fixed; inset: 0; z-index: 100; background: rgba(10, 14, 24, 0.6); display: flex; align-items: center; justify-content: center; padding: 24px;"
+            on:click=move |_| help_open.set(false)
+        >
+            <div
+                style="max-width: 480px; max-height: 100%; overflow-y: auto; background: #1c2433; color: #d8dce3; border: 1px solid #2c303a; border-radius: 14px; padding: 20px;"
+                on:click=|ev| ev.stop_propagation()
+            >
+                <h3>"How templates work"</h3>
+                <p>"{{date}} and {{time}} get filled in. Each body line is a block."</p>
+                <p>"Use: Ctrl+E → templates. Links a new page at your caret."</p>
+                <p>"Edit: first line is the title, the rest is the body."</p>
+                <button on:click=move |_| help_open.set(false)>"Close"</button>
+            </div>
         </div>
     }
 }

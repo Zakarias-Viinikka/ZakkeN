@@ -24,6 +24,7 @@ pub fn SpecialMenu(
     cb_link_to_new_page: impl Fn(String) + Send + 'static + Clone,
     marker_menu: MarkerMenuHandles,
     delete_group_at_caret: Callback<()>,
+    use_template_at_caret: Callback<String>,
 ) -> impl IntoView {
     let menu_state: RwSignal<Option<MenuOption>> = RwSignal::new(None);
     view!(
@@ -40,7 +41,7 @@ pub fn SpecialMenu(
                         cb_finish=cb_finish_linking_to_existing_page.clone()
                         />
                     ).into_any(),
-                    MenuOption::Templates => view!(<TemplateMenu />).into_any(),
+                    MenuOption::Templates => view!(<TemplateMenu cb_use_template=use_template_at_caret />).into_any(),
                     MenuOption::DeleteGroup => view!(
                         <DeleteGroupButton delete_group_at_caret=delete_group_at_caret.clone() />
                     ).into_any(),
