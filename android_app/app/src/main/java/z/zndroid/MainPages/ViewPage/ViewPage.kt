@@ -59,6 +59,7 @@ import z.zndroid.MainPages.special_menu.MenuOption
 import androidx.compose.foundation.layout.navigationBarsPadding
 import z.zndroid.MainPages.special_menu.SpecialMenu
 import z.zndroid.MainPages.special_menu.interceptDoubleTap
+import z.zndroid.MainPages.special_menu.trackWhetherTouched
 import z.zndroid.editor.hasSelection
 import z.zndroid.markdown_conversion.Cm
 import z.zndroid.markdown_conversion.PageEditorHost
@@ -158,6 +159,22 @@ fun ViewPage(
         }
     }
 
+    // The keyboard never carries over from one page to another.
+    DisposableEffect(pageId) {
+        ReceivingInput.turnOff()
+        z.zndroid.complex_state.page_input_queue.SelectionPopup.hide()
+        onDispose {
+            ReceivingInput.turnOff()
+            z.zndroid.complex_state.page_input_queue.SelectionPopup.hide()
+        }
+    }
+    // A late tap from the previous page must not bring it back.
+    LaunchedEffect(session, ReceivingInput.current()) {
+        val blockId = ReceivingInput.current() ?: return@LaunchedEffect
+        val rows = session?.rows ?: return@LaunchedEffect
+        if (rows.none { it.blockId == blockId }) ReceivingInput.turnOff()
+    }
+
     LaunchedEffect(pageId, reloadToken) {
         PageLoadTiming.start(pageId)
         ViewPageLogs.logPageInit(pageId)
@@ -214,9 +231,9 @@ fun ViewPage(
             OpenPageRegistry.register(newSession)
             PageLoadTiming.mark("session_registered")
 
-            if (newSession.rows.size == 2 && newSession.rows[1].textFieldValue.text.isEmpty()) {
+            /*if (newSession.rows.size == 2 && newSession.rows[1].textFieldValue.text.isEmpty()) {
                 focusAtStart(newSession.rows[1].blockId)
-            }
+            }*/
             ViewPageLogs.logPageLoadSuccess(pageId, newSession.rows.size)
         } catch (e: kotlinx.coroutines.CancellationException) {
             createdBoss?.let { runCatching { it.destroy() } }
@@ -366,14 +383,21 @@ fun ViewPage(
                     }
                 }
 
+                var keyboardIsTouched by remember { mutableStateOf(false) }
                 Column(
                     modifier = Modifier
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding)
                         .fillMaxSize()
-                        .interceptDoubleTap { showSpecialMenu = true }
                 ) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .interceptDoubleTap(isIgnored = { keyboardIsTouched }) {
+                                showSpecialMenu = true
+                            }
+                    ) {
                         AndroidView(
                             factory = {
                                 PageLoadTiming.mark("android_view_mounted")
@@ -407,21 +431,23 @@ fun ViewPage(
                     }
                     if (ReceivingInput.isVisible) {
                         val settings = keyboardLanguages.value ?: LanguageSettings()
-                        z.zndroid.keyboard.Keyboard(
-                            onInput = { input ->
-                                val blockId = ReceivingInput.current()
-                                if (blockId == null) {
-                                    android.util.Log.i(
-                                        "ViewPage",
-                                        "keyboard input dropped: no receiving block, " +
-                                            "method=onInput, file=MainPages/ViewPage/ViewPage.kt",
-                                    )
-                                } else {
-                                    z.zndroid.keyboard.sendKeyboardInput(blockId, input)
-                                }
-                            },
-                            languages = settings.cycle,
-                        )
+                        Box(Modifier.trackWhetherTouched { keyboardIsTouched = it }) {
+                            z.zndroid.keyboard.Keyboard(
+                                onInput = { input ->
+                                    val blockId = ReceivingInput.current()
+                                    if (blockId == null) {
+                                        android.util.Log.i(
+                                            "ViewPage",
+                                            "keyboard input dropped: no receiving block, " +
+                                                "method=onInput, file=MainPages/ViewPage/ViewPage.kt",
+                                        )
+                                    } else {
+                                        z.zndroid.keyboard.sendKeyboardInput(blockId, input)
+                                    }
+                                },
+                                languages = settings.cycle,
+                            )
+                        }
                     }
                 }
             }

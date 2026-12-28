@@ -54,7 +54,10 @@ import z.zndroid.ui.theme.LocalFeelColors
 // editor_host.html's double-tap guard needs to see it: that is how it knows the two
 // taps are a double tap and puts the caret back where it was before them
 // (test_019_double_tap_marker.py).
-fun Modifier.interceptDoubleTap(onDoubleTap: () -> Unit): Modifier = pointerInput(Unit) {
+fun Modifier.interceptDoubleTap(
+    isIgnored: () -> Boolean,
+    onDoubleTap: () -> Unit,
+): Modifier = pointerInput(Unit) {
     var lastTapTime = 0L
     val doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis
     awaitPointerEventScope {
@@ -63,13 +66,31 @@ fun Modifier.interceptDoubleTap(onDoubleTap: () -> Unit): Modifier = pointerInpu
             val down = event.changes.firstOrNull { it.changedToDown() }
             if (down != null) {
                 val currentTime = System.currentTimeMillis()
-                if (currentTime - lastTapTime < doubleTapTimeout) {
+                if (isIgnored()) {
+                    // Neither fires nor counts as the first tap of a pair.
+                    lastTapTime = 0L
+                } else if (currentTime - lastTapTime < doubleTapTimeout) {
                     onDoubleTap()
                     lastTapTime = 0L
                 } else {
                     lastTapTime = currentTime
                 }
             }
+        }
+    }
+}
+
+/** Reports whether any finger is down on this element. Consumes nothing. */
+fun Modifier.trackWhetherTouched(onChange: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        try {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                onChange(event.changes.any { it.pressed })
+            }
+        } finally {
+            // The element can leave the screen with a finger still on it.
+            onChange(false)
         }
     }
 }
