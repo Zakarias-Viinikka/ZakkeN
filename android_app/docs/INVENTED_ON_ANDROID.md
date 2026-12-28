@@ -543,9 +543,9 @@ EditableBlock: the CM editors are created with `EditorView.editable(false)`
 Taps, caret, selection (all app-owned): `editor_host.html`'s click classifier
 reports `tap {id, offset}` (`cmBridge.posAtCoords(id, x, y)`, new in editor.js)
 300 ms after lift and drops it if another touch arrives (double tap = special
-menu via Compose `interceptDoubleTap`, and changes nothing). cm.kt toggles
-`ReceivingInput` (tap on the same block closes the keyboard, another block
-moves it, outside turns it off) and pushes ONE queue item
+menu via Compose `interceptDoubleTap`, and changes nothing). cm.kt updates
+`ReceivingInput` (tap on a block turns/keeps it on, another block moves it,
+outside turns it off) and pushes ONE queue item
 `UserPointedAtEditor(id, CaretPlace.At(offset))`; the executor places the
 caret only. The app caret is a CM decoration: `decorations.js`'s `appCaretField`
 (draws `.cm-app-caret` at the selection head when `setAppOwnedCaretEffect(true)`,

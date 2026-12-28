@@ -27,3 +27,4 @@ pub mod vec_embed;
 pub mod live_verification;
 pub mod markdown_conversion;
 pub mod owner_of_interacting_with_server;
+pub mod templates;

@@ -698,12 +698,7 @@ object Cm {
                     // makes the block the "focused" one (special menu, markers).
                     focusedHandlers[id]?.invoke()
                     val offset = obj.optInt("offset", -1)
-                    val current = ReceivingInput.current()
-                    if (current == id) {
-                        ReceivingInput.turnOff()
-                    } else {
-                        ReceivingInput.turnOn(id)
-                    }
+                    ReceivingInput.turnOn(id)
                     z.zndroid.complex_state.page_input_queue.SelectionPopup.hide()
                     if (offset >= 0) {
                         val caller = z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle()

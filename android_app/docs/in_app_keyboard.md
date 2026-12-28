@@ -51,9 +51,9 @@ editor any more). It is shown exactly when `ReceivingInput.isVisible`.
 `turnOff()`. It decides both which block the keyboard feeds and whether the
 panel is shown.
 
-- A tap on a block turns it on for that block. A tap on the block it is
-  already on toggles it off. A tap on another block moves it there and keeps
-  it on. A tap outside every block turns it off.
+- A tap on a block turns it on for that block (or keeps it on if already on that
+  block). A tap on another block moves it there and keeps it on. A tap outside
+  every block turns it off.
 - A structural caret placement (`PlaceCaret`; split, merge, arrows, fresh-page
   focus) turns it on for its block.
 - Hold and drag never change it.
@@ -88,7 +88,7 @@ Taps (editor_host.html's click classifier, the one place that decides):
   `cmBridge.posAtCoords(id, x, y)` (CodeMirror's own answer). cm.kt marks the
   block as the focused one (`Cm.markFocused`, the focused handler: the editors
   are never DOM-focused, so this is what the special menu's markers and link
-  insertion read), toggles `ReceivingInput` and pushes
+  insertion read), turns on `ReceivingInput` and pushes
   `UserPointedAtEditor(id, CaretPlace.At(offset))`. `focus_block` also calls
   `Cm.markFocused`.
 - A click outside every block reports `tap_outside`: cm.kt turns
@@ -154,8 +154,8 @@ editor.js; `Cm.posAtCoords` is the suspending Kotlin wrapper (in
 
 - `keyboard_up` on the debug bus: `{"up": ReceivingInput.isVisible, "block":
   current or null}`. `test_021_keyboard_on_click.py` is rewritten against it:
-  tap raises, tap on the same block closes, hold/drag never change it, drag
-  with it up keeps it up.
+  tap raises, tap on the same block leaves it up, hold/drag never change it,
+  drag with it up keeps it up.
 - `run_steps` `type`/`key` call `sendKeyboardInput`. `key` takes a
   `PressedKey` name (Enter, Backspace, Delete).
 - `focus_block` pushes `pushUserPointedAtEditor(blockId, CaretPlace.At(offset))`,

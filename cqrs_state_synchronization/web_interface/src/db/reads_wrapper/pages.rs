@@ -14,21 +14,25 @@ pub async fn get_yrs_unblobbed(
     user_id: String,
     time: String,
 ) -> Result<Arc<BossOfYrs>, DbError> {
+    let blob = get_page_blob(page_id.clone()).await?;
+    let boss = doc_from_snapshot(blob, user_id, page_id, time)
+        .map_err(|e| DbError::IllegalInput(format!("doc_from_snapshot failed: {e:?}")))?;
+    Ok(Arc::new(boss))
+}
+
+pub async fn get_page_blob(page_id: String) -> Result<Vec<u8>, DbError> {
     let out = db_helper::get_single_col(GetSingleColIn {
         table_name: tbl_pages::TABLE_NAME.into(),
         arguments: SelectArguments::Single(SelectArgument::XEqualY {
             x: PAGE_ID.name.to_string(),
-            y: page_id.clone(),
+            y: page_id,
         }),
         column_to_read: BLOBBED_PAGE.name.to_string(),
     })
     .await?;
-    let blob = BLOBBED_PAGE
+    BLOBBED_PAGE
         .destruct_db_col(out.value)
-        .ok_or_else(|| DbError::ColDestructFail("blobbed_page was null".to_string()))?;
-    let boss = doc_from_snapshot(blob, user_id, page_id, time)
-        .map_err(|e| DbError::IllegalInput(format!("doc_from_snapshot failed: {e:?}")))?;
-    Ok(Arc::new(boss))
+        .ok_or_else(|| DbError::ColDestructFail("blobbed_page was null".to_string()))
 }
 
 pub async fn page_exists(page_id: String) -> Result<bool, DbError> {

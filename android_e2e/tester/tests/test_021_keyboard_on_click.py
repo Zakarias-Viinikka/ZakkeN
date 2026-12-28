@@ -3,7 +3,7 @@
 "A click is a click; if not click, don't click." A touch on a block that stays
 down (a hold) or slides (a drag / scroll) is not a click and must leave the
 in-app keyboard alone. A quick tap on a block raises it; tapping the same block
-again closes it; tapping outside every block closes it. The keyboard's state is
+again leaves it up; tapping outside every block closes it. The keyboard's state is
 read with the `keyboard_up` debug command (ReceivingInput.isVisible).
 """
 import time
@@ -59,9 +59,13 @@ def test_hold_and_drag_do_not_raise_the_keyboard(clean_world):
     android.tap(block_id, fraction=0.4)
     assert _await_keyboard(android, True, 2.0) is True, "a quick tap on a block did not raise the keyboard"
 
-    # Tapping the same block again closes it.
+    # Tapping the same block again keeps it up (does not close it).
     android.tap(block_id, fraction=0.4)
-    assert _await_keyboard(android, False, 2.0) is False, "a tap on the same block did not close the keyboard"
+    assert _keyboard_up(android) is True, "a tap on the same block lowered the keyboard"
+
+    # Reset: keyboard down.
+    android.receiving_input()
+    assert _await_keyboard(android, False, 1.5) is False, "the keyboard should be down after the reset"
 
     # A hold is not a click: the keyboard must stay down.
     android.hold(block_id, fraction=0.4, hold_ms=1200)

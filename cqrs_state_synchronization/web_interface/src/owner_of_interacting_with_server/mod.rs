@@ -17,3 +17,4 @@ pub use main_for_receiving_spontaneous_love_letters_from_server::{
     MENU_TICK, make_letters_channel, spawn_task_for_receiving_socket_messages,
 };
 pub use send_unsent_love_letters_to_server_if_there_are_any::{PENDING_COUNT, spawn_sender};
+pub mod background_pages;

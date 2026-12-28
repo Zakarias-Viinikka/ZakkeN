@@ -12,6 +12,7 @@ use web_interface::expose_methods_main;
 use web_interface::leptos_components::disabled_pages::DisabledPagesPage;
 use web_interface::leptos_components::imp_or_export::ImpOrExport;
 use web_interface::leptos_components::main_content::MainContent;
+use web_interface::leptos_components::make_template_page::MakeTemplatePage;
 use web_interface::leptos_components::main_menu::MainMenu;
 use web_interface::leptos_components::navigation_owner::NavigationOwner;
 use web_interface::leptos_components::reconcile_page::ReconcilePage;
@@ -87,6 +88,7 @@ fn App() -> impl IntoView {
                                 <Route path=path!("/DbGui") view=db_gui_main::DbGui/>
                                 <Route path=path!("/MainContent/:page_id") view=MainContentRoute/>
                                 <Route path=path!("/setup") view=SetupPage/>
+                                <Route path=path!("/MakeTemplate") view=MakeTemplatePage/>
                                 <Route path=path!("/reconcile") view=ReconcilePage/>
                                 <Route path=path!("/imp_or_export") view=ImpOrExport/>
                                 <Route path=path!("/disabled_pages") view=DisabledPagesPage/>

@@ -370,8 +370,9 @@ changes for the queue:
   are never editable or focused; the app caret is a CM decoration).
 - `ReceivingInput` (Compose state: `current`, `isVisible`, `turnOn`,
   `turnOff`) is both "which block receives" and "keyboard panel up". It is
-  toggled at the tap event in `cm.kt`: same block closes, another block moves
-  there, tap outside turns it off, a structural `PlaceCaret` turns it on.
+  updated at the tap event in `cm.kt`: a tap turns it on (or keeps it on),
+  another block moves there, tap outside turns it off, a structural `PlaceCaret`
+  turns it on.
 - `QueuedInput.Marker` (`pushMarkerAndReturnItsSeq`) is a no-op item for the
   e2e harness: `seqOfTheLastAppliedItem` (AtomicLong in
   `page_input_executor/`) is set as each item finishes, so the harness waits on

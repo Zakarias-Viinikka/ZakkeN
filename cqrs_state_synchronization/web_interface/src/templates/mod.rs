@@ -1,0 +1,11 @@
+pub mod add_blocks_to_end_of_page;
+pub mod fill_in_date_and_time_placeholders;
+pub mod main_for_making_a_page_from_a_template;
+pub mod main_for_saving_a_new_template;
+pub mod shared_template_title_prefix;
+
+pub use add_blocks_to_end_of_page::add_blocks_to_end_of_page;
+pub use fill_in_date_and_time_placeholders::fill_in_date_and_time_placeholders;
+pub use main_for_making_a_page_from_a_template::main_for_making_a_page_from_a_template;
+pub use main_for_saving_a_new_template::main_for_saving_a_new_template;
+pub use shared_template_title_prefix::SHARED_TEMPLATE_TITLE_PREFIX;

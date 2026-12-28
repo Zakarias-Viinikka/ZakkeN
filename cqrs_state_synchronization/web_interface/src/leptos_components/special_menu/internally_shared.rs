@@ -39,4 +39,5 @@ pub enum MenuOption {
     MakeNewPageAndLinkToIt,
     LinkToExistingPage,
     DeleteGroup,
+    Templates,
 }

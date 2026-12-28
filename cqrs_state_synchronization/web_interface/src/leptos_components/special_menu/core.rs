@@ -4,6 +4,7 @@ use leptos_meta::Stylesheet;
 use crate::leptos_components::special_menu::{
     internally_shared::*, link_to_existing::LinkToExistingPageComp, link_to_new::LinkToNewPage,
     marker_cmp::MarkerWidget,
+    template_menu::TemplateMenu,
 };
 
 // `None` marks the one entry that renders as its own widget in the list
@@ -14,6 +15,7 @@ const KEYWORD_PICKER: &[(&str, Option<MenuOption>)] = &[
     ("link to existing page", Some(MenuOption::LinkToExistingPage)),
     ("marker", None),
     ("delete group", Some(MenuOption::DeleteGroup)),
+    ("templates", Some(MenuOption::Templates)),
 ];
 
 #[component]
@@ -38,6 +40,7 @@ pub fn SpecialMenu(
                         cb_finish=cb_finish_linking_to_existing_page.clone()
                         />
                     ).into_any(),
+                    MenuOption::Templates => view!(<TemplateMenu />).into_any(),
                     MenuOption::DeleteGroup => view!(
                         <DeleteGroupButton delete_group_at_caret=delete_group_at_caret.clone() />
                     ).into_any(),

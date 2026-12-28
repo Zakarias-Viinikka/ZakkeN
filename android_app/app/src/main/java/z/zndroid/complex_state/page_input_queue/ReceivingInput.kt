@@ -13,9 +13,8 @@ import androidx.compose.runtime.setValue
  *
  * What turns it on: a tap on a block (cm.kt, when editor_host.html's click
  * classifier reports `tap`) and a structural caret placement (split, merge,
- * arrows, fresh-page focus). A tap outside every block turns it off, and a tap
- * on the block it is already on toggles it off. Holding or dragging never
- * changes it.
+ * arrows, fresh-page focus). A tap outside every block turns it off; a tap on
+ * an already selected block keeps it on. Holding or dragging never changes it.
  *
  * Compose state, so the panel follows it. Reads and writes come from the JS
  * bridge thread and the executor's coroutine; snapshot state accepts writes

@@ -22,6 +22,7 @@ use crate::db::cached_ids::{self, try_current_user_id};
 use crate::diff::check_diff::BlockFromYrsDoc;
 use crate::diff::fix_if_mismatch::fix_if_mismatch;
 use crate::db::reads_wrapper::pages as reads_pages;
+use crate::owner_of_interacting_with_server::background_pages;
 use crate::page_state::OpenPages;
 
 pub enum ApplyError {
@@ -151,20 +152,28 @@ async fn apply_blob(
     page_id: String,
     snapshot_of_edit: Vec<u8>,
 ) -> Result<ApplyOutcome, ApplyError> {
-    let Some(boss) = pick_boss_for_page(open, &page_id).await? else {
+    if !reads_pages::page_exists(page_id.clone()).await? {
         return Err(ApplyError::UnknownPage(page_id));
-    };
+    }
 
     let is_main_menu_page = reads_pages::is_main_menu_page(page_id.clone()).await?;
 
     let pid_for_plan = page_id.clone();
     let pid_for_refresh = page_id.clone();
     let pid_for_recovery = page_id.clone();
-    let boss_for_recovery = boss.clone();
+    let pid_for_doc = page_id.clone();
     let changed_opt = batcher_handle::run_exclusive(move || async move {
         if !crate::owner_of_interacting_with_server::sync_may_run() {
             return Ok(None);
         }
+        // Picked in here because run_exclusive has flushed the batcher, so
+        // the stored blob is up to date.
+        let open_doc = open.boss_for_page(&pid_for_doc);
+        let is_background = open_doc.is_none();
+        let boss = match open_doc {
+            Some(doc) => doc,
+            None => background_pages::take_or_load(&pid_for_doc).await?,
+        };
         // Lock editing for the whole merge. `build_merge_blob` mutates the page's
         // yrs doc in place, so a failure after it leaves the doc holding a merge
         // the db never got. The recovery below throws that doc away and rebuilds
@@ -196,7 +205,10 @@ async fn apply_blob(
             // user's own work is already in the db: `run_exclusive` flushes the
             // batcher before this runs. The letter is not acked either, so the
             // server still has it and redelivers.
-            discard_the_open_pages_doc(&open, &pid_for_recovery, boss_for_recovery);
+            discard_the_open_pages_doc(&open, &pid_for_recovery, boss.clone());
+        } else if is_background {
+            // A failed apply never gets here, so its doc stays out of the cache.
+            background_pages::keep(pid_for_recovery, boss).await;
         }
         result
     })
