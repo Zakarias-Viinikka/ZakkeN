@@ -19,8 +19,7 @@ use protocol::error::DbError;
 
 use crate::complex_state::{Block, batcher_handle};
 use crate::db::cached_ids::{self, try_current_user_id};
-use crate::diff::check_diff::BlockFromYrsDoc;
-use crate::diff::fix_if_mismatch::fix_if_mismatch;
+use crate::diff::check_diff::{BlockFromYrsDoc, read_blocks_from_yrs_doc};
 use crate::db::reads_wrapper::pages as reads_pages;
 use crate::owner_of_interacting_with_server::background_pages;
 use crate::page_state::OpenPages;
@@ -189,7 +188,7 @@ async fn apply_blob(
                 boss.clone(),
             )?;
             edit_existing_page_requires_db_actions(ctx).await?;
-            let final_out = fix_if_mismatch(pid_for_plan, is_main_menu_page, &boss).await?;
+            let final_out = read_blocks_from_yrs_doc(&boss)?;
             Ok(Some(refresh_open_page_if_matches(
                 open,
                 &pid_for_refresh,
@@ -251,7 +250,7 @@ async fn apply_new_page(
             time,
         )?;
         create_page_from_received_snapshot_requires_db_actions(ctx).await?;
-        let final_out = fix_if_mismatch(pid_for_plan, is_main_menu_page, &boss).await?;
+        let final_out = read_blocks_from_yrs_doc(&boss)?;
         Ok(Some(final_out))
     })
     .await?;

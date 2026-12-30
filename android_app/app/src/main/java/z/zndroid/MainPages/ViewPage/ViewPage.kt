@@ -427,14 +427,18 @@ fun ViewPage(
                                 }
                             }
                         }
-                        z.zndroid.complex_state.page_input_queue.SelectionPopup.selection?.let {
+                        if (!ReceivingInput.isVisible && z.zndroid.complex_state.page_input_queue.SelectionPopup.selection != null) {
                             SelectionActionBar(
+                                hasSelection = true,
+                                floating = true,
                                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
                                 onCopy = { coroutineScope.launch { mainForCopyingAppSelection(context) } },
                                 onCut = { coroutineScope.launch { mainForCuttingAppSelection(context) } },
+                                onPaste = { coroutineScope.launch { mainForPasting(context) } },
                                 onSelectAll = { coroutineScope.launch { mainForSelectingAllInTheBlock() } },
                             )
                         }
+
                     }
                     if (ReceivingInput.isVisible) {
                         val settings = keyboardLanguages.value ?: LanguageSettings()
@@ -449,10 +453,20 @@ fun ViewPage(
                                                 "method=onInput, file=MainPages/ViewPage/ViewPage.kt",
                                         )
                                     } else {
+                                        z.zndroid.complex_state.page_input_queue.SelectionPopup.hide()
                                         z.zndroid.keyboard.sendKeyboardInput(blockId, input)
                                     }
                                 },
                                 languages = settings.cycle,
+                                strip = {
+                                    SelectionActionBar(
+                                        hasSelection = z.zndroid.complex_state.page_input_queue.SelectionPopup.selection != null,
+                                        onCopy = { coroutineScope.launch { mainForCopyingAppSelection(context) } },
+                                        onCut = { coroutineScope.launch { mainForCuttingAppSelection(context) } },
+                                        onPaste = { coroutineScope.launch { mainForPasting(context) } },
+                                        onSelectAll = { coroutineScope.launch { mainForSelectingAllInTheBlock() } },
+                                    )
+                                },
                             )
                         }
                     }

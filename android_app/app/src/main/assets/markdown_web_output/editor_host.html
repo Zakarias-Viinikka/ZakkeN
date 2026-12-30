@@ -169,10 +169,11 @@
   // tap, no tap_outside, so the keyboard is left exactly as it was.
   //
   // What a click reports depends on where it landed:
-  //   on a block's editor      -> "tap" {id}: keyboard on for that block
-  //   on no block at all       -> "tap_outside": keyboard off
+  //   on a block (text or padding) -> "tap" {id}: keyboard on for that block
+  //   below the last block         -> "tap" for it, with the caret at its end
+  //   elsewhere outside blocks     -> "tap_outside": keyboard off
   //   on the page's own controls (:: handle, group toggle, bubble) or on a
-  //   block's padding          -> nothing: the keyboard stays as it is
+  //   group's end edge             -> nothing: the keyboard stays as it is
   //
   // A click on an editor is applied DOUBLE_TAP_WINDOW_MS after the finger lifts,
   // and any new touch inside that window cancels it and drops the second tap
@@ -207,12 +208,43 @@
     }
     var box = target.closest(".zk-block");
     if (!box) return { kind: "outside", id: "" };
-    if (target.closest(".zk-editor")) {
+    if (box.querySelector(".zk-editor")) {
       var blockId = box.getAttribute("data-block-id") || "";
       if (blockId) return { kind: "editor", id: blockId };
     }
-    // Inside a block but not on its text (padding, a group edge): nothing.
+    // A group's end edge has no editor: nothing.
     return { kind: "chrome", id: "" };
+  }
+
+  // A tap below the last block carries on typing at the end of the page, so a
+  // short or new page needs no careful aiming. Returns that block's id, or ""
+  // for any other tap outside the blocks (which still turns the keyboard off).
+  function blockToContinueFrom(clientY) {
+    var boxes = document.getElementById("stage").children;
+    for (var i = boxes.length - 1; i >= 0; i--) {
+      var box = boxes[i];
+      if (box.classList.contains("zk-hidden")) continue;
+      if (box.classList.contains("zk-group-end")) continue;
+      if (clientY <= box.getBoundingClientRect().bottom) return "";
+      return box.getAttribute("data-block-id") || "";
+    }
+    return "";
+  }
+
+  function placeCaretAtEnd(id) {
+    try {
+      var end = window.cmBridge.getSnapshot(id)[2];
+      window.cmBridge.setSelection(id, end, end);
+      window.cmBridge.focusKeepCaret(id);
+
+      reportToKotlin("tap", id, { offset: end });
+    } catch (e) {
+      console.error(
+        "err_msg=could not place the caret at the end of block " + id + ": " +
+        (e && e.message ? e.message : String(e)) +
+        ", method=placeCaretAtEnd, file=editor_host.html"
+      );
+    }
   }
 
   function clickDistance(gesture, ev) {
@@ -247,7 +279,7 @@
     if (longPressTimer !== null) { clearTimeout(longPressTimer); longPressTimer = null; }
     // Long press: the finger stays still on a word for LONG_PRESS_MS. It selects
     // that word (a CM selection, drawn by the app caret) and reports
-    // "long_press"; the keyboard state is not touched. Moving cancels it: that
+    // "long_press"; the keyboard stays open or closed as it was. Moving cancels it: that
     // is a drag (the page scrolls), which selects nothing.
     if (where.kind === "editor") {
       longPressTimer = setTimeout(function () {
@@ -289,13 +321,24 @@
     if (clickDistance(g, ev) > CLICK_SLOP_PX) return;
     if (ev.timeStamp - g.t >= CLICK_MAX_MS) return;  // a hold, not a click
     if (g.kind === "outside") {
-      reportToKotlin("tap_outside", "");
+      var lastId = blockToContinueFrom(ev.clientY);
+      if (!lastId) {
+        reportToKotlin("tap_outside", "");
+        return;
+      }
+      pendingClickTimer = setTimeout(function () {
+        pendingClickTimer = null;
+        placeCaretAtEnd(lastId);
+      }, DOUBLE_TAP_WINDOW_MS);
     } else if (g.kind === "editor") {
       var id = g.id;
       var offset = -1;
       try {
         if (window.cmBridge) offset = window.cmBridge.posAtCoords(id, ev.clientX, ev.clientY);
       } catch (e) { offset = -1; }
+      // Kotlin moves no caret for a negative offset, so typing would stay at the
+      // old spot. The tap was on this block, so use the end of its text.
+      if (offset < 0 && window.cmBridge) offset = window.cmBridge.getSnapshot(id)[2];
       pendingClickTimer = setTimeout(function () {
         pendingClickTimer = null;
         reportToKotlin("tap", id, { offset: offset });

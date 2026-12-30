@@ -54,6 +54,7 @@ suspend fun mainForCuttingAppSelection(context: Context) {
         )
         return
     }
+    caller.pushUserPointedAtSelection(sel.blockId, sel.from, sel.to)
     caller.pushKeyPress(sel.blockId, "Delete", KeyModifiers())
     SelectionPopup.hide()
 }
@@ -71,6 +72,41 @@ suspend fun mainForSelectingAllInTheBlock() {
         )
         return
     }
-    Cm.setSelection(sel.blockId, 0, text.length)
+    val caller = plexgetPageInputQueueCallerHandle()
+    if (caller == null) {
+        android.util.Log.e(
+            "SelectionActions",
+            "err_msg=page input queue is not running, so select all did nothing, " +
+                "method=mainForSelectingAllInTheBlock, " +
+                "file=MainPages/ViewPage/main_for_selection_actions.kt",
+        )
+        return
+    }
+    caller.pushUserPointedAtSelection(sel.blockId, 0, text.length)
     SelectionPopup.update(0, text.length)
+}
+
+/** Type the clipboard's text over the selection, or at the caret, through the queue. */
+suspend fun mainForPasting(context: Context) {
+    val sel = SelectionPopup.selection
+    val blockId = sel?.blockId
+        ?: z.zndroid.complex_state.page_input_queue.ReceivingInput.current()
+        ?: return
+    val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+    val pasted = clip?.takeIf { it.itemCount > 0 }
+        ?.getItemAt(0)?.coerceToText(context)?.toString()
+        ?.replace("\r\n", "\n")?.replace('\r', '\n')
+    val caller = plexgetPageInputQueueCallerHandle()
+    if (pasted.isNullOrEmpty() || caller == null) {
+        android.util.Log.e(
+            "SelectionActions",
+            "err_msg=nothing was pasted into block $blockId: empty clipboard or " +
+                "no input queue, method=mainForPasting, " +
+                "file=MainPages/ViewPage/main_for_selection_actions.kt",
+        )
+        return
+    }
+    if (sel != null) caller.pushUserPointedAtSelection(blockId, sel.from, sel.to)
+    caller.pushTypedText(blockId, pasted)
+    SelectionPopup.hide()
 }

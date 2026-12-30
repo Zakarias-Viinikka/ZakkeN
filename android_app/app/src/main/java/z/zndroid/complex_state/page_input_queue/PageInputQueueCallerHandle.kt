@@ -39,6 +39,14 @@ class CallerHandle(
         )
     }
 
+    fun pushUserPointedAtSelection(physicalEditorId: String, from: Int, to: Int) {
+        send(
+            InputToTheQueueOwner.Input(
+                QueuedInput.UserPointedAtSelection(seq(), nowMs(), physicalEditorId, from, to)
+            )
+        )
+    }
+
     fun pushKeyPress(physicalEditorId: String, key: String, modifiers: KeyModifiers) {
         send(
             InputToTheQueueOwner.Input(

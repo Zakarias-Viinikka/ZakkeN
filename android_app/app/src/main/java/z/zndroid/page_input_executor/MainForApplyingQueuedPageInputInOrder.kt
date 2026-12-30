@@ -163,6 +163,18 @@ private suspend fun applyOneItem(
             }
         }
 
+        is QueuedInput.UserPointedAtSelection -> {
+            val blockId = getEditorHandleByEditorId(item.physicalEditorId)?.blockId
+            if (blockId == null) {
+                AppliedItem(null, dropForMissingTarget("user_pointed_at_selection", item.physicalEditorId))
+            } else if (waitForTargetHandle("user_pointed_at_selection", blockId) == null) {
+                AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
+            } else {
+                z.zndroid.markdown_conversion.Cm.setSelection(item.physicalEditorId, item.from, item.to)
+                AppliedItem(blockId, ItemOutcome.Finished)
+            }
+        }
+
         is QueuedInput.KeyPress -> {
             val blockId = resolveTargetBlockId(currentTarget, item.physicalEditorId)
             if (blockId == null) {

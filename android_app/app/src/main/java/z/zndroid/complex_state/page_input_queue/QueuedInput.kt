@@ -70,6 +70,15 @@ sealed class QueuedInput {
         val modifiers: KeyModifiers,
     ) : QueuedInput()
 
+    /** A popup action: sets `current_target` and selects [from]..[to] there. */
+    data class UserPointedAtSelection(
+        override val seq: Long,
+        override val capturedAt: Long,
+        val physicalEditorId: String,
+        val from: Int,
+        val to: Int,
+    ) : QueuedInput()
+
     /** A tap on a block: sets `current_target` and puts the app's caret at [caret]. */
     data class UserPointedAtEditor(
         override val seq: Long,
@@ -134,6 +143,7 @@ sealed class QueuedInput {
     fun physicalEditorIdOrNull(): String? = when (this) {
         is TypedText -> physicalEditorId
         is KeyPress -> physicalEditorId
+        is UserPointedAtSelection -> physicalEditorId
         is UserPointedAtEditor -> physicalEditorId
         is EditorReportedText -> physicalEditorId
         is Marker -> blockId
@@ -145,6 +155,7 @@ sealed class QueuedInput {
     fun kindName(): String = when (this) {
         is TypedText -> "typed_text"
         is KeyPress -> "key_press"
+        is UserPointedAtSelection -> "user_pointed_at_selection"
         is UserPointedAtEditor -> "user_pointed_at_editor"
         is EditorReportedText -> "editor_reported_text"
         is Marker -> "marker"

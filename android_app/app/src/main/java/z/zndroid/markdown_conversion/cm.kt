@@ -729,6 +729,16 @@ object Cm {
                     val to = obj.optInt("to", 0)
                     if (to > from) {
                         z.zndroid.complex_state.page_input_queue.SelectionPopup.show(id, from, to)
+                        // With the keyboard up, typing moves to this block and the
+                        // actions are in its strip. Closed, it stays closed and
+                        // ViewPage floats them over the page.
+                        if (ReceivingInput.isVisible) ReceivingInput.turnOn(id)
+                        val caller = z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandle()
+                        if (caller == null) {
+                            Log.e(TAG, "err_msg=page input queue is not running, so typing did not move to block $id, method=postEvent, file=markdown_conversion/cm.kt")
+                        } else {
+                            caller.pushUserPointedAtSelection(id, from, to)
+                        }
                     }
                     return false
                 }

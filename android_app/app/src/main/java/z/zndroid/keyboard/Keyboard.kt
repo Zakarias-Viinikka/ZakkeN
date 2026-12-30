@@ -44,8 +44,10 @@ private val POPUP_HEIGHT = 52.dp
 private val ROW_HEIGHT = 52.dp
 private val VERTICAL_PADDING = 6.dp
 
-/** Height of the letter page: four rows plus the panel's vertical padding. */
-val KEYBOARD_HEIGHT = ROW_HEIGHT * 4 + VERTICAL_PADDING * 2
+private val STRIP_HEIGHT = 30.dp
+
+/** Height of the letter page: the top strip, four rows and the panel's vertical padding. */
+val KEYBOARD_HEIGHT = STRIP_HEIGHT + ROW_HEIGHT * 4 + VERTICAL_PADDING * 2
 
 private data class OpenPopup(val choices: List<String>, val primary: Int, val selected: Int)
 
@@ -55,6 +57,7 @@ fun Keyboard(
     onInput: (KeyboardInput) -> Unit,
     modifier: Modifier = Modifier,
     languages: List<Language> = listOf(Language.English, Language.Swedish),
+    strip: @Composable () -> Unit = {},
 ) {
     val currentOnInput by rememberUpdatedState(onInput)
     val state = remember(languages) { KeyboardState(languages) { currentOnInput(it) } }
@@ -64,6 +67,7 @@ fun Keyboard(
             .background(Color(0xD9E8EAED))
             .padding(horizontal = 3.dp, vertical = 6.dp)
     ) {
+        Box(Modifier.fillMaxWidth().height(STRIP_HEIGHT)) { strip() }
         for (row in rowsFor(state.page, state.language, languages.size > 1)) {
             Row(Modifier.fillMaxWidth().height(52.dp)) {
                 val middle = row.sumOf { it.width.toDouble() }.toFloat() / 2
