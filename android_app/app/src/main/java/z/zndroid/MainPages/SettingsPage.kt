@@ -177,8 +177,8 @@ private fun SettingsRow(title: String, description: String, onClick: () -> Unit)
 }
 
 /**
- * The in-app keyboard's languages: which are favourites (the language key cycles
- * them) and which one the keyboard opens with. Persisted in key_value_storage.
+ * The in-app keyboard's languages: which are favourites and which one the
+ * keyboard opens with. Persisted in key_value_storage.
  */
 @Composable
 private fun KeyboardLanguageSection() {

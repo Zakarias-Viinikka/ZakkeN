@@ -458,6 +458,7 @@ fun ViewPage(
                                     }
                                 },
                                 languages = settings.cycle,
+                                onMenu = { showBubbleMenu = true },
                                 strip = {
                                     SelectionActionBar(
                                         hasSelection = z.zndroid.complex_state.page_input_queue.SelectionPopup.selection != null,
@@ -519,7 +520,7 @@ fun ViewPage(
                 .padding(16.dp),
             contentAlignment = Alignment.BottomEnd,
         ) {
-            ActionBubble(onClick = { showBubbleMenu = true })
+            if (!ReceivingInput.isVisible) ActionBubble(onClick = { showBubbleMenu = true })
         }
     }
     if (showBubbleMenu) {
@@ -540,10 +541,10 @@ fun ViewPage(
                 val currentSession = session
                 if (target != null && currentSession != null) {
                     coroutineScope.launch {
-                        mainForInsertingAWikilinkAtTheCaret(
+                        mainForInsertingALinkToAnExistingPageAtTheCaret(
                             currentSession,
                             target,
-                            "[[${match.title}|${match.pageId}]]",
+                            match.pageId,
                         )
                     }
                 }

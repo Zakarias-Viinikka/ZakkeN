@@ -7,7 +7,7 @@ enum class Language(val code: String) {
 
 internal enum class Page { Letters, Symbols, MoreSymbols }
 
-internal enum class Action { Shift, Backspace, Enter, Space, Language, Letters, Symbols, MoreSymbols }
+internal enum class Action { Shift, Backspace, Enter, Space, Menu, Letters, Symbols, MoreSymbols }
 
 /** Widths are relative to the other keys in the same row. */
 internal sealed interface KeyDef {
@@ -52,7 +52,7 @@ private fun symbolBottomRow(page: Action, before: String, after: String): List<K
 private val letterBottomRow: List<KeyDef> = listOf(
     KeyDef.Special(Action.Symbols, 1.5f),
     typedKey(","),
-    KeyDef.Special(Action.Language, 1f),
+    KeyDef.Special(Action.Menu, 1f),
     KeyDef.Special(Action.Space, 4f),
     typedKey("."),
     KeyDef.Special(Action.Enter, 1.5f),
@@ -84,24 +84,13 @@ private val moreSymbolRows = listOf(
     symbolBottomRow(Action.Letters, "<", ">"),
 )
 
-/** With one language the space bar takes the language key's room. */
-private fun List<KeyDef>.withoutLanguageKey(): List<KeyDef> = mapNotNull { key ->
-    when {
-        key !is KeyDef.Special -> key
-        key.action == Action.Language -> null
-        key.action == Action.Space -> key.copy(width = key.width + 1f)
-        else -> key
-    }
-}
-
-internal fun rowsFor(page: Page, language: Language, canSwitch: Boolean): List<List<KeyDef>> = when (page) {
+internal fun rowsFor(page: Page, language: Language): List<List<KeyDef>> = when (page) {
     Page.Letters -> {
         val letters = when (language) {
             Language.English -> englishRows
             Language.Swedish -> swedishRows
         }
-        val bottom = if (canSwitch) letterBottomRow else letterBottomRow.withoutLanguageKey()
-        letters + listOf(bottom)
+        letters + listOf(letterBottomRow)
     }
     Page.Symbols -> symbolRows
     Page.MoreSymbols -> moreSymbolRows

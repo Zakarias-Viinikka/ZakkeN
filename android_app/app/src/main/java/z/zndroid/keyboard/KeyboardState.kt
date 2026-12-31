@@ -11,10 +11,10 @@ internal enum class Shift { Off, Once, CapsLock }
 /** All key behaviour. The composable only reports what the fingers do. */
 internal class KeyboardState(
     private val languages: List<Language>,
+    private val openMenu: () -> Unit = {},
     private val send: (KeyboardInput) -> Unit,
 ) {
-    var language by mutableStateOf(languages.first())
-        private set
+    val language = languages.first()
     var page by mutableStateOf(Page.Letters)
         private set
     var shift by mutableStateOf(Shift.Off)
@@ -28,7 +28,7 @@ internal class KeyboardState(
     class Held(val key: KeyDef)
 
     /**
-     * Shift, language, page keys and backspace act at once and return null.
+     * Shift, page keys and backspace act at once and return null.
      * Other keys commit on [up], or earlier if another key goes down first, so
      * fast overlapping taps keep their order.
      */
@@ -44,10 +44,7 @@ internal class KeyboardState(
                     backspace()
                     return null
                 }
-                Action.Language -> {
-                    language = languages[(languages.indexOf(language) + 1) % languages.size]
-                    return null
-                }
+
                 Action.Letters -> {
                     show(Page.Letters)
                     return null
@@ -60,7 +57,7 @@ internal class KeyboardState(
                     show(Page.MoreSymbols)
                     return null
                 }
-                Action.Space, Action.Enter -> Unit
+                Action.Space, Action.Enter, Action.Menu -> Unit
             }
         }
         return Held(key).also { held = it }
@@ -107,6 +104,7 @@ internal class KeyboardState(
                     if (typedOnSymbolPage) show(Page.Letters)
                 }
                 Action.Enter -> send(KeyboardInput.KeyPress(PressedKey.Enter))
+                Action.Menu -> openMenu()
                 else -> Unit
             }
             is KeyDef.Gap -> Unit

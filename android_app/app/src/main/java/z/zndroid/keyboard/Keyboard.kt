@@ -58,9 +58,13 @@ fun Keyboard(
     modifier: Modifier = Modifier,
     languages: List<Language> = listOf(Language.English, Language.Swedish),
     strip: @Composable () -> Unit = {},
+    onMenu: () -> Unit = {},
 ) {
     val currentOnInput by rememberUpdatedState(onInput)
-    val state = remember(languages) { KeyboardState(languages) { currentOnInput(it) } }
+    val currentOnMenu by rememberUpdatedState(onMenu)
+    val state = remember(languages) {
+        KeyboardState(languages, { currentOnMenu() }) { currentOnInput(it) }
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -68,7 +72,7 @@ fun Keyboard(
             .padding(horizontal = 3.dp, vertical = 6.dp)
     ) {
         Box(Modifier.fillMaxWidth().height(STRIP_HEIGHT)) { strip() }
-        for (row in rowsFor(state.page, state.language, languages.size > 1)) {
+        for (row in rowsFor(state.page, state.language)) {
             Row(Modifier.fillMaxWidth().height(52.dp)) {
                 val middle = row.sumOf { it.width.toDouble() }.toFloat() / 2
                 var before = 0f
@@ -227,7 +231,7 @@ private fun label(key: KeyDef, state: KeyboardState): String = when (key) {
         Action.Shift, Action.Enter -> "" // drawn as icons
         Action.Backspace -> "⌫"
         Action.Space -> ""
-        Action.Language -> state.language.code
+        Action.Menu -> "⋯"
         Action.Letters -> "ABC"
         Action.Symbols -> "?123"
         Action.MoreSymbols -> "=\\<"

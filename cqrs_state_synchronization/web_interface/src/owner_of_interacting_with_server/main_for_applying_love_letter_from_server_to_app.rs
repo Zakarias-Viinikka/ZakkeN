@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use data_builder_for_operations_that_need_to_be_correct::{
     edit_existing_page, disable_page_from_received_letter, enable_page_from_received_letter, create_page_from_received_snapshot,
-    change_main_menu_status_from_received_letter,
+    change_main_menu_status_from_received_letter, EveryBlockInExistenceInsertCtx,
 };
 use error_stuff::CqrsErr;
 use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db::page_executor::{
@@ -11,6 +11,8 @@ use executor_of_what_the_builder_built_because_the_builder_shouldnt_touch_the_db
     enable_page_from_received_letter_requires_db_actions,
     edit_existing_page_requires_db_actions,
     change_main_menu_status_from_received_letter_requires_db_actions,
+    add_every_block_rows_from_received_letter, edit_every_block_row_from_received_letter, move_every_block_rows_from_received_letter, remove_every_block_rows_from_received_letter,
+    make_every_block_rows_match_received_page,
 };
 use leptos::prelude::{GetUntracked, Set};
 use love_letter::LoveLetter;
@@ -20,6 +22,7 @@ use protocol::error::DbError;
 use crate::complex_state::{Block, batcher_handle};
 use crate::db::cached_ids::{self, try_current_user_id};
 use crate::diff::check_diff::{BlockFromYrsDoc, read_blocks_from_yrs_doc};
+use crate::db::reads_wrapper::blocks::get_existing_blocks_for_page;
 use crate::db::reads_wrapper::pages as reads_pages;
 use crate::owner_of_interacting_with_server::background_pages;
 use crate::page_state::OpenPages;
@@ -59,51 +62,77 @@ pub async fn apply_letter(open: OpenPages, letter: LoveLetter) -> Result<ApplyOu
         } => {
             let exists = reads_pages::page_exists(page_id.clone()).await?;
             if exists {
-                apply_blob(open, page_id, snapshot_of_edit).await
+                apply_blob(open, page_id, snapshot_of_edit, ChangeToEveryBlockInExistence::WholePage).await
             } else {
                 apply_new_page(open, page_id, is_main_menu_page, snapshot_of_edit).await
             }
         }
         LoveLetter::EditBlock {
+            block_id,
             target_page_id,
             snapshot_of_edit,
             ..
+        } => {
+            let change = ChangeToEveryBlockInExistence::Edit(block_id);
+            apply_blob(open, target_page_id, snapshot_of_edit, change).await
         }
-        | LoveLetter::CreateNewBlock {
+        LoveLetter::CreateNewBlock {
             target_page_id,
             snapshot_of_edit,
             ..
+        } => apply_blob(open, target_page_id, snapshot_of_edit, ChangeToEveryBlockInExistence::Add(None)).await,
+        LoveLetter::CreateNewBlockWithId {
+            block_id,
+            target_page_id,
+            snapshot_of_edit,
+            ..
+        } => {
+            let change = ChangeToEveryBlockInExistence::Add(Some(vec![block_id]));
+            apply_blob(open, target_page_id, snapshot_of_edit, change).await
         }
-        | LoveLetter::CreateNewBlockWithId {
+        LoveLetter::CreateGroup {
+            group_start_block_id,
+            group_end_block_id,
             target_page_id,
             snapshot_of_edit,
-            ..
+        } => {
+            let change = ChangeToEveryBlockInExistence::Add(Some(vec![group_start_block_id, group_end_block_id]));
+            apply_blob(open, target_page_id, snapshot_of_edit, change).await
         }
-        | LoveLetter::MoveBlock {
+        LoveLetter::RemoveBlock {
+            block_id,
             target_page_id,
             snapshot_of_edit,
-            ..
+        } => {
+            let change = ChangeToEveryBlockInExistence::Remove(vec![block_id]);
+            apply_blob(open, target_page_id, snapshot_of_edit, change).await
         }
-        | LoveLetter::RemoveBlock {
+        LoveLetter::RemoveGroup {
+            group_start_block_id,
+            group_end_block_id,
             target_page_id,
             snapshot_of_edit,
-            ..
+        } => {
+            let change = ChangeToEveryBlockInExistence::Remove(vec![group_start_block_id, group_end_block_id]);
+            apply_blob(open, target_page_id, snapshot_of_edit, change).await
         }
-        | LoveLetter::CreateGroup {
+        LoveLetter::MoveBlock {
+            block_id,
             target_page_id,
             snapshot_of_edit,
             ..
+        } => {
+            let change = ChangeToEveryBlockInExistence::Move(vec![block_id]);
+            apply_blob(open, target_page_id, snapshot_of_edit, change).await
         }
-        | LoveLetter::RemoveGroup {
+        LoveLetter::MoveGroup {
+            block_ids,
             target_page_id,
             snapshot_of_edit,
-            ..
+        } => {
+            let change = ChangeToEveryBlockInExistence::Move(block_ids);
+            apply_blob(open, target_page_id, snapshot_of_edit, change).await
         }
-        | LoveLetter::MoveGroup {
-            target_page_id,
-            snapshot_of_edit,
-            ..
-        } => apply_blob(open, target_page_id, snapshot_of_edit).await,
         LoveLetter::DisablePage { page_id } => {
             apply_page_disabled_change(open, page_id, true).await
         }
@@ -146,10 +175,40 @@ async fn apply_main_menu_status_change(
     })
 }
 
+/// What a letter changed, so `every_block_in_existence` can be updated to match.
+enum ChangeToEveryBlockInExistence {
+    Edit(String),
+    /// `None` when the letter doesn't name the new block.
+    Add(Option<Vec<String>>),
+    Remove(Vec<String>),
+    Move(Vec<String>),
+    /// The whole page arrived again.
+    WholePage,
+}
+
+fn yrs_blocks_to_every_block_rows(
+    blocks: &[BlockFromYrsDoc],
+    page_id: &str,
+    is_main_menu_page: bool,
+) -> Vec<EveryBlockInExistenceInsertCtx> {
+    blocks
+        .iter()
+        .map(|b| EveryBlockInExistenceInsertCtx {
+            my_id_as_given_by_yrs: b.block_id.clone(),
+            content: b.content.clone(),
+            id_of_page_i_belong_to: page_id.to_string(),
+            frac_position: b.frac_position.clone(),
+            is_part_of_main_menu_page: is_main_menu_page,
+            meta: b.meta.clone(),
+        })
+        .collect()
+}
+
 async fn apply_blob(
     open: OpenPages,
     page_id: String,
     snapshot_of_edit: Vec<u8>,
+    change: ChangeToEveryBlockInExistence,
 ) -> Result<ApplyOutcome, ApplyError> {
     if !reads_pages::page_exists(page_id.clone()).await? {
         return Err(ApplyError::UnknownPage(page_id));
@@ -187,8 +246,45 @@ async fn apply_blob(
                 is_main_menu_page,
                 boss.clone(),
             )?;
-            edit_existing_page_requires_db_actions(ctx).await?;
             let final_out = read_blocks_from_yrs_doc(&boss)?;
+            let blocks = yrs_blocks_to_every_block_rows(&final_out, &pid_for_plan, is_main_menu_page);
+            match change {
+                ChangeToEveryBlockInExistence::Edit(id) => {
+                    let every_block_update = edit_every_block_row_from_received_letter(blocks, id);
+                    edit_existing_page_requires_db_actions(ctx, every_block_update).await?;
+                }
+                ChangeToEveryBlockInExistence::Move(ids) => {
+                    let every_block_update = move_every_block_rows_from_received_letter(blocks, ids);
+                    edit_existing_page_requires_db_actions(ctx, every_block_update).await?;
+                }
+                ChangeToEveryBlockInExistence::Remove(ids) => {
+                    let every_block_update = remove_every_block_rows_from_received_letter(blocks, pid_for_plan, ids);
+                    edit_existing_page_requires_db_actions(ctx, every_block_update).await?;
+                }
+                ChangeToEveryBlockInExistence::WholePage => {
+                    let existing_ids = get_existing_blocks_for_page(pid_for_plan.clone())
+                        .await
+                        .map_err(CqrsErr::DbErrorContainer)?
+                        .into_iter()
+                        .map(|e| e.block_id)
+                        .collect();
+                    let every_block_update = make_every_block_rows_match_received_page(blocks, pid_for_plan, existing_ids);
+                    edit_existing_page_requires_db_actions(ctx, every_block_update).await?;
+                }
+                ChangeToEveryBlockInExistence::Add(ids) => {
+                    let existing_rows = get_existing_blocks_for_page(pid_for_plan)
+                        .await
+                        .map_err(CqrsErr::DbErrorContainer)?;
+                    let missing = blocks
+                        .iter()
+                        .map(|b| b.my_id_as_given_by_yrs.clone())
+                        .filter(|id| !existing_rows.iter().any(|e| &e.block_id == id))
+                        .filter(|id| ids.as_ref().map_or(true, |wanted| wanted.contains(id)))
+                        .collect();
+                    let every_block_update = add_every_block_rows_from_received_letter(blocks, missing);
+                    edit_existing_page_requires_db_actions(ctx, every_block_update).await?;
+                }
+            }
             Ok(Some(refresh_open_page_if_matches(
                 open,
                 &pid_for_refresh,
@@ -249,8 +345,9 @@ async fn apply_new_page(
             user_id,
             time,
         )?;
-        create_page_from_received_snapshot_requires_db_actions(ctx).await?;
         let final_out = read_blocks_from_yrs_doc(&boss)?;
+        let blocks = yrs_blocks_to_every_block_rows(&final_out, &pid_for_plan, is_main_menu_page);
+        create_page_from_received_snapshot_requires_db_actions(ctx, blocks).await?;
         Ok(Some(final_out))
     })
     .await?;

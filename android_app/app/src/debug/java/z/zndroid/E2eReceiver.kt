@@ -128,6 +128,7 @@ class E2eReceiver : BroadcastReceiver() {
         "marker_state" -> success(E2eMarkerCommands.markerStateCommand(args))
         "marker_decorations" -> success(E2eMarkerCommands.markerDecorations(args))
         "wikilink_labels" -> success(E2eMarkerCommands.wikilinkLabels(args))
+        "link_to_existing_page" -> success(E2eMarkerCommands.linkToExistingPage(args))
 
         else -> null
     }
@@ -201,6 +202,7 @@ class E2eReceiver : BroadcastReceiver() {
             "marker_state",
             "marker_decorations",
             "wikilink_labels",
+            "link_to_existing_page",
             "clipboard_text",
             "page_load_timing",
             "run_dev_check",
@@ -232,6 +234,7 @@ class E2eReceiver : BroadcastReceiver() {
             "marker_state",
             "marker_decorations",
             "wikilink_labels",
+            "link_to_existing_page",
             "clipboard_text",
             "run_dev_check",
             "tap",

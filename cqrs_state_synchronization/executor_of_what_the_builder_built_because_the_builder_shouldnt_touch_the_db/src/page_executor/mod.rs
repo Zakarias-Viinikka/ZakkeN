@@ -3,6 +3,7 @@ mod create_page_from_received_snapshot;
 mod disable_page_from_received_letter;
 mod enable_page_from_received_letter;
 mod edit_existing_page;
+mod main_for_updating_every_block_in_existence_from_received_letters;
 mod operations;
 mod table_writes_internals;
 
@@ -14,6 +15,7 @@ pub use create_page_from_received_snapshot::create_page_from_received_snapshot_r
 pub use disable_page_from_received_letter::disable_page_from_received_letter_requires_db_actions;
 pub use enable_page_from_received_letter::enable_page_from_received_letter_requires_db_actions;
 pub use edit_existing_page::edit_existing_page_requires_db_actions;
+pub use main_for_updating_every_block_in_existence_from_received_letters::{add_every_block_rows_from_received_letter, edit_every_block_row_from_received_letter, move_every_block_rows_from_received_letter, remove_every_block_rows_from_received_letter, make_every_block_rows_match_received_page};
 pub use operations::{
     add_block_requires_three_db_actions, change_main_menu_status_requires_three_db_actions,
     create_group_requires_three_db_actions,

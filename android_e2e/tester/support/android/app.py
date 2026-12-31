@@ -380,6 +380,16 @@ class AndroidApp:
             block_id=block_id,
         ).get("labels") or []
 
+    def link_to_existing_page(self, page_id, block_id, target_id):
+        """Pick a title in "link to existing page", at block_id's caret."""
+        return self.cmd(
+            "link_to_existing_page",
+            _timeout=_DEFAULT_STEPS_BUDGET_SECS,
+            page_id=page_id,
+            block_id=block_id,
+            target_id=target_id,
+        )
+
     def clipboard_text(self):
         return self.cmd("clipboard_text").get("text") or ""
 

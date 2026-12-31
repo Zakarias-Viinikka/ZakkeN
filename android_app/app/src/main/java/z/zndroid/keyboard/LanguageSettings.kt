@@ -9,7 +9,7 @@ data class LanguageSettings(
         require(default in favourites)
     }
 
-    /** The order the language key cycles in, the default first. */
+    /** The favourites, default first. The keyboard opens with the first one. */
     val cycle: List<Language>
         get() {
             val ordered = favourites.sorted()

@@ -1,6 +1,10 @@
 package z.zndroid.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.util.Log
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -75,7 +79,8 @@ import z.zndroid.ui.theme.Motion
  *
  * A single tap on an ERROR toast expands it in place instead of dismissing:
  * full width, the message in a scrollable block, no countdown bar, and its
- * timer is ignored while expanded. The next tap closes it.
+ * timer is ignored while expanded. The next tap closes it. The expanded toast
+ * has a "copy" button that puts the message on the clipboard.
  */
 internal data class Popup(val text: String, val isError: Boolean)
 
@@ -202,6 +207,7 @@ private fun PopupToast(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalFeelColors.current
+    val context = LocalContext.current
     val alpha = remember { Animatable(if (reduced) 1f else 0f) }
     val dx = remember { Animatable(if (reduced) 0f else 28f) }
     LaunchedEffect(popup.id) {
@@ -284,10 +290,28 @@ private fun PopupToast(
                         style = TextStyle(color = colors.fg, fontSize = 13.sp),
                     )
                 }
-                BasicText(
-                    "Tap to close",
-                    style = TextStyle(color = colors.fgFaint, fontSize = 11.sp),
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        "Tap to close",
+                        style = TextStyle(color = colors.fgFaint, fontSize = 11.sp),
+                    )
+                    BasicText(
+                        "copy",
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+                            .clickable {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("error", popup.text))
+                            }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = TextStyle(color = colors.fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                }
             } else {
                 BasicText(
                     popup.text,

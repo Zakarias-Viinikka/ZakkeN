@@ -154,3 +154,12 @@ fun mainForDeletingTheGroupAtTheCaret(currentSession: PageSession?, focusedBlock
         GlobalPopupManager.show("Click into a block first.")
     }
 }
+
+/** The special menu's "link to existing page": a link to [pageId] at the caret of [blockId]. */
+suspend fun mainForInsertingALinkToAnExistingPageAtTheCaret(
+    currentSession: PageSession,
+    blockId: String,
+    pageId: String,
+) {
+    mainForInsertingAWikilinkAtTheCaret(currentSession, blockId, "[[PageNav|$pageId]]")
+}

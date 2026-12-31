@@ -154,6 +154,26 @@ object E2eMarkerCommands {
             .put("highlight", counts.highlight)
     }
 
+    // ---- link_to_existing_page -------------------------------------------
+
+    /** Picking a title in "link to existing page": the same function ViewPage calls. */
+    suspend fun linkToExistingPage(args: JSONObject): JSONObject {
+        val pageId = args.optString("page_id", "")
+        val blockId = args.optString("block_id", "")
+        val targetId = args.optString("target_id", "")
+        if (pageId.isEmpty() || blockId.isEmpty() || targetId.isEmpty()) {
+            throw CommandFailure("bad_args", "link_to_existing_page needs page_id, block_id and target_id")
+        }
+        val session = E2eActionRunner.requireSession(pageId, E2eActionRunner.SETTLE_TIMEOUT_MS)
+        E2eActionRunner.awaitEditor(blockId)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            z.zndroid.MainPages.ViewPage.mainForInsertingALinkToAnExistingPageAtTheCaret(
+                session, blockId, targetId,
+            )
+        }
+        return JSONObject()
+    }
+
     // ---- wikilink_labels -------------------------------------------------
 
     /**
