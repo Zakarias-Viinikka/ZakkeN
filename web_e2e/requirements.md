@@ -25,7 +25,7 @@ If the trunk build fails with `rust-lld: error: unknown argument:
 -fuse-ld=mold`, a shell `RUSTFLAGS` holding the mold flag is leaking into the
 wasm link; run it as `env -u RUSTFLAGS ./local_cargo.sh run`.
 
-Headed by default; `HEADLESS=1` runs without windows. Both modes pass the
-whole suite.
+Headed by default; `HEADLESS=1` runs without windows, and `c r h` is shorthand
+for it. Both modes pass the whole suite.
 
 Do NOT `source .venv/bin/activate` when running. `local_cargo.sh` and `run_tests.sh` prepend `.venv/bin` to PATH directly. Activating a copied venv points Python at the *original* venv (the activate script stores the old path), which causes headed tests to flake with `TargetClosedError` while headless passes. The activate step above is only for the one-time pip install.

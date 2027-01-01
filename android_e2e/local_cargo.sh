@@ -15,6 +15,10 @@ if [ "$1" = "run" ] || [ "$1" = "r" ]; then
         esac
         exec cargo run --release -p orchestrator "$@"
     fi
+    if [ "$1" = "h" ]; then
+        export HEADLESS=1
+        shift
+    fi
     exec cargo run -p orchestrator "$@"
 fi
 

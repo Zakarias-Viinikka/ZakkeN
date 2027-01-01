@@ -29,6 +29,7 @@ server. Android is driven over adb only — no Appium.
 
     cd ~/ProgStuff/ZakkeN/android_e2e
     ./local_cargo.sh run                    # everything
+    ./local_cargo.sh run h                  # everything, no browser windows
     ./local_cargo.sh run -- -k test_008      # one test
     E2E_SKIP_ANDROID_INSTALL=1 ./local_cargo.sh run   # reuse the installed APK
 
