@@ -55,7 +55,8 @@ fn App() -> impl IntoView {
 
     let open_pages = OpenPages {
         page1: Page::new(String::new()),
-        page2: RwSignal::new(None),
+        page2: Page::new(String::new()),
+        two_pages: RwSignal::new(false),
     };
     provide_context(open_pages);
 
@@ -126,6 +127,7 @@ fn MainContentRoute() -> impl IntoView {
         }
         //this is a leptos batch. not related to text_diff batcher
         // expresses: "let me do all these changes and only run related effects once im done"
+        let right_has_it = open.page2.page_id.get_untracked() == page_id;
         batch(move || {
             open.page1.page_id.set(page_id);
             open.page1.boss_of_yrs.set(None);
@@ -133,7 +135,9 @@ fn MainContentRoute() -> impl IntoView {
             open.page1.preload_request.set(None);
             open.page1.preload_response.set(None);
             open.page1.page_state.set(PageLoadState::Loading);
-            open.page2.set(None);
+            if right_has_it {
+                open.close_right();
+            }
         });
     });
 

@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use my_yrs_lib::BossOfYrs;
 
 use crate::complex_state::Block;
+use crate::leptos_components::small_components::popup::show_popup;
 
 #[derive(Clone, Copy)]
 pub struct Page {
@@ -28,7 +29,9 @@ pub enum PageLoadState {
 #[derive(Clone, Copy)]
 pub struct OpenPages {
     pub page1: Page,
-    pub page2: RwSignal<Option<Page>>,
+    /// The right column. An empty page_id means nothing is open there.
+    pub page2: Page,
+    pub two_pages: RwSignal<bool>,
 }
 
 impl Page {
@@ -42,78 +45,57 @@ impl Page {
             preload_response: RwSignal::new(None),
         }
     }
+
+    /// Points this slot at another page and starts it from scratch.
+    fn reset_to(&self, page_id: String) {
+        let page = *self;
+        batch(move || {
+            page.page_id.set(page_id);
+            page.boss_of_yrs.set(None);
+            page.blocks.set(Vec::new());
+            page.preload_request.set(None);
+            page.preload_response.set(None);
+            page.page_state.set(PageLoadState::Loading);
+        });
+    }
 }
 
 impl OpenPages {
-    pub fn boss_for_page(&self, page_id: &str) -> Option<Arc<BossOfYrs>> {
+    pub fn open_right(&self, page_id: String) {
+        // The same page twice would put two editors on every block.
         if self.page1.page_id.get_untracked() == page_id {
-            return self.page1.boss_of_yrs.get_untracked();
+            show_popup("That page is already open on the left.");
+            return;
         }
-        if let Some(p2) = self.page2.get_untracked() {
-            if p2.page_id.get_untracked() == page_id {
-                return p2.boss_of_yrs.get_untracked();
-            }
-        }
-        None
+        self.page2.reset_to(page_id);
+    }
+
+    pub fn close_right(&self) {
+        self.page2.reset_to(String::new());
+    }
+
+    pub fn boss_for_page(&self, page_id: &str) -> Option<Arc<BossOfYrs>> {
+        self.page_by_id(page_id)?.boss_of_yrs.get_untracked()
     }
 
     pub fn page_by_id(&self, page_id: &str) -> Option<Page> {
-        if self.page1.page_id.get_untracked() == page_id {
-            return Some(self.page1);
-        }
-        if let Some(p2) = self.page2.get_untracked() {
-            if p2.page_id.get_untracked() == page_id {
-                return Some(p2);
-            }
-        }
-        None
+        [self.page1, self.page2]
+            .into_iter()
+            .find(|p| p.page_id.get_untracked() == page_id)
     }
 
     pub fn page_for_block(&self, block_id: &str) -> Option<Page> {
-        if self
-            .page1
-            .blocks
-            .get_untracked()
-            .iter()
-            .any(|b| b.block_id == block_id)
-        {
-            return Some(self.page1);
-        }
-        if let Some(p2) = self.page2.get_untracked() {
-            if p2
-                .blocks
+        [self.page1, self.page2].into_iter().find(|p| {
+            p.blocks
                 .get_untracked()
                 .iter()
                 .any(|b| b.block_id == block_id)
-            {
-                return Some(p2);
-            }
-        }
-        None
+        })
     }
 
     /// The blocks of whichever open page holds `block_id`. None when neither does.
     pub fn get_blocks_for_page_with_specific_block(&self, block_id: &str) -> Option<Vec<Block>> {
-        if self
-            .page1
-            .blocks
-            .get_untracked()
-            .iter()
-            .any(|b| b.block_id == block_id)
-        {
-            return Some(self.page1.blocks.get_untracked());
-        }
-        if let Some(p2) = self.page2.get_untracked() {
-            if p2
-                .blocks
-                .get_untracked()
-                .iter()
-                .any(|b| b.block_id == block_id)
-            {
-                return Some(p2.blocks.get_untracked());
-            }
-        }
-        None
+        Some(self.page_for_block(block_id)?.blocks.get_untracked())
     }
 
     pub fn page_and_boss_for_block(&self, block_id: &str) -> Option<(Arc<BossOfYrs>, Page)> {

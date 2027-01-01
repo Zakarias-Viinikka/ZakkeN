@@ -26,3 +26,21 @@ body {
   font-weight: 400;
   letter-spacing: 0.01em;
 }
+
+.impex-page { padding: 24px; max-width: 560px; color: #d8dce3; }
+.impex-card { margin-top: 16px; padding: 16px; background: #141a26; border: 1px solid #2c303a; border-radius: 8px; }
+.impex-card h3 { margin: 0 0 4px; }
+.impex-card p { margin: 0 0 12px; opacity: 0.75; }
+.impex-card select, .impex-btn { padding: 8px 16px; background: #1c1f26; color: #d8dce3; border: 1px solid #2c303a; border-radius: 6px; }
+.impex-card select { margin-right: 8px; max-width: 100%; }
+.impex-btn { cursor: pointer; }
+.impex-btn:hover:enabled { background: #262a33; }
+.impex-btn--danger { color: #e06c5f; border-color: #e06c5f; }
+.impex-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* main menu: row actions stay dim until the row is hovered or focused */
+@media (hover: hover) {
+  .select_page_to_go_to > :not(a) { opacity: 0.3; transition: opacity 0.15s ease; }
+  .select_page_to_go_to:hover > :not(a),
+  .select_page_to_go_to:focus-within > :not(a) { opacity: 1; }
+}

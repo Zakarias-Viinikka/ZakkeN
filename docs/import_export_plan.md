@@ -69,11 +69,8 @@ enters lonewolf.
 The transaction is what makes a failed import harmless: the writes roll
 back and the old data is still there.
 
-Three things it does not do:
+Two things it does not do:
 
-- It hardcodes every page as a main-menu page. The export now carries
-  is_main_menu_page on every block, so this is a matter of reading it
-  instead of passing true.
 - It does not enter lonewolf on failure. It should: mark the client as
   disconnecting before touching anything, so a failure cannot leave it
   half-trusting the server, and on failure roll back and enter lonewolf,
@@ -112,7 +109,6 @@ That makes Android a useful reference for the web side, not a second plan.
 
 ## What is not built
 
-- Reading is_main_menu_page on import instead of passing true.
 - Lonewolf on import failure.
 - A proper error variant for server refusals during import.
 - A test that import and export hold up with a lot of pages.

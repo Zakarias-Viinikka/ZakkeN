@@ -14,7 +14,10 @@ use crate::page_state::OpenPages;
 
 pub fn install(open: OpenPages) -> Callback<(String, String)> {
     Callback::new(move |(block_id, current_text): (String, String)| {
-        let page = open.page1;
+        let Some(page) = open.page_for_block(&block_id) else {
+            focus::stay();
+            return;
+        };
         let blocks = page.blocks.get_untracked();
         let Some(idx) = blocks.iter().position(|b| b.block_id == block_id) else {
             focus::stay();

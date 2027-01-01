@@ -2,6 +2,10 @@
    Page wrapper
    ============================================ */
 
+body:has(.mc_root) {
+  background-color: #1e1f22;
+}
+
 .mc_root {
   box-sizing: border-box;
   padding-top: 24px;
@@ -9,7 +13,7 @@
 
 html {
   scrollbar-width: thin;
-  scrollbar-color: #2c3548 transparent;
+  scrollbar-color: #3a3c42 transparent;
 }
 
 @keyframes mc_fade_in {
@@ -22,40 +26,60 @@ html {
 }
 
 /* ============================================
-   Back arrow (top left, goes to the menu)
+   Left panel (slides out on hover)
    ============================================ */
 
-.mc_back {
+.mc_panel {
   position: fixed;
-  top: 18px;
-  left: 18px;
-  z-index: 100;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 200;
+  width: 200px;
+  box-sizing: border-box;
+  padding: 24px 24px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #232427;
+  border-right: 1px solid #36383d;
+  transform: translateX(calc(-100% + 12px));
+  transition: transform 0.2s ease;
 }
 
-.mc_back a {
+.mc_panel:hover,
+.mc_panel:focus-within {
+  transform: none;
+}
+
+.mc_panel::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 20px);
+  right: 4px;
+  width: 3px;
+  height: 40px;
+  border-radius: 2px;
+  background: rgba(228, 233, 242, 0.25);
+}
+
+.mc_panel a {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: #1c1f26;
-  border: 1px solid #2c303a;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
   color: #d8dce3;
+  font-size: 14px;
   text-decoration: none;
-  box-shadow: none;
-  transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
-.mc_back a:hover {
-  border-color: #5fd0b8;
-  color: #5fd0b8;
-  transform: translateX(-2px);
+.mc_panel a:hover {
+  background: #2e3034;
 }
 
-.mc_back a:focus-visible {
-  outline: 2px solid #5fd0b8;
-  outline-offset: 2px;
+.mc_root:has(.ps-dragging) .mc_panel {
+  pointer-events: none;
 }
 
 .mc_back_icon {
@@ -68,9 +92,8 @@ html {
    ============================================ */
 
 .mc_root .ps-page-panel {
-  background: #1c2433;
-  border: 1px solid rgba(228, 233, 242, 0.09);
-  border-top: 1px solid rgba(138, 180, 255, 0.55);
+  background: #27282b;
+  border: 1px solid #36383d;
   border-radius: 16px;
   box-shadow: none;
 }
@@ -85,13 +108,13 @@ html {
 }
 
 .mc_root .ps-box:not(.ps-box-title):not(.ps-ghost):not(.ps-dragging):focus-within {
-  background: rgba(138, 180, 255, 0.05);
-  border-color: rgba(138, 180, 255, 0.3);
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .mc_root .ps-box.ps-dragging {
-  background: #2b3648;
-  box-shadow: 0 0 0 1px rgba(138, 180, 255, 0.2), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
+  background: #303236;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
 }
 
 .mc_root .ps-content {
@@ -104,6 +127,136 @@ html {
 }
 
 .mc_root .ps-vacuum {
-  background: rgba(138, 180, 255, 0.04);
-  border-color: rgba(138, 180, 255, 0.35);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.mc_root .ps-stage:has(.ps-box.ps-dragging) .ps-vacuum {
+  opacity: 1;
+}
+
+.mc_root .ps-vacuum::after {
+  content: "Park here";
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(228, 233, 242, 0.3);
+}
+
+.mc_root .ps-vacuum-rect {
+  background: #303236;
+  border-radius: 10px;
+}
+
+.mc_root .ps-vacuum-rect:hover {
+  border-color: rgba(228, 233, 242, 0.5);
+}
+
+/* ============================================
+   Locked label, menu hint
+   ============================================ */
+
+.mc_locked_label,
+.mc_hint {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  user-select: none;
+  font-size: 12px;
+}
+
+.mc_locked_label {
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 12px;
+  border: 1px solid #ff9a9a;
+  border-radius: 999px;
+  background: #4a1a1a;
+  color: #ffffff;
+}
+
+.mc_hint {
+  bottom: 12px;
+  left: 18px;
+  color: rgba(228, 233, 242, 0.35);
+}
+
+
+/* ============================================
+   Two pages mode
+   ============================================ */
+
+.mc_columns_picking {
+  display: flex;
+  justify-content: safe center;
+  align-items: flex-start;
+}
+
+.mc_columns_picking .ps-stage {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+/* The negative margin uses the empty room at the stage's right side.
+   No z-index here, it would trap the search overlay. */
+.mc_picker {
+  position: relative;
+  width: 400px;
+  flex-shrink: 0;
+  margin: 24px 0 0 -130px;
+}
+
+.mc_picker .sb-inline {
+  padding: 0;
+}
+
+.mc_picker .sb-inline-input {
+  background: #27282b;
+  border-color: #36383d;
+}
+
+.mc_picker .sb-inline-input:focus {
+  border-color: #6a6d74;
+}
+
+.mc_picker_list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mc_picker_page,
+.mc_panel_btn {
+  margin: 0;
+  text-align: left;
+  color: #d8dce3;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mc_picker_page {
+  padding: 10px 14px;
+  background: #27282b;
+  border: 1px solid #36383d;
+  font-size: 13px;
+}
+
+.mc_panel_btn {
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  font-size: 14px;
+}
+
+.mc_picker_page:hover,
+.mc_panel_btn:hover {
+  background: #303236;
 }

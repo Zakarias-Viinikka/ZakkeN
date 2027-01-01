@@ -18,9 +18,7 @@ pub fn spawn_task_to_recalc_vec_embeddings_every_minute(open_pages: OpenPages) {
 
 async fn recalc_open_pages(open_pages: OpenPages) {
     recalc_page(open_pages.page1).await;
-    if let Some(page2) = open_pages.page2.get_untracked() {
-        recalc_page(page2).await;
-    }
+    recalc_page(open_pages.page2).await;
 }
 
 async fn recalc_page(page: Page) {

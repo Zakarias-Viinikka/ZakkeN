@@ -31,14 +31,14 @@ macro_rules! style_for_sidebar {
             flex-direction: column;
 
             /* Colors and typography */
-            background: linear-gradient(180deg, rgb(52, 73, 94) 0%, #2c3e50 100%);
-            color: #ecf0f1;
+            background: #141a26;
+            color: #d8dce3;
             font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 
             /* Spacing and borders */
             padding: ${p}px;
             padding-top: 10px;
-            border-right: 1px solid #1a252f;
+            border-right: 1px solid #2c303a;
 
             /* Shadow and overflow */
             box-shadow: 2px 0 5px rgba(0, 0, 0, 0.2);
@@ -46,6 +46,29 @@ macro_rules! style_for_sidebar {
 
             /* Animation */
             transition: transform 0.3s ease;
+
+            /* Buttons in the list, not the open/close one */
+            & div button {
+                display: block;
+                width: 100%;
+                margin: 0 0 6px 0;
+                padding: 8px 10px;
+                text-align: left;
+                font-size: 13px;
+                background: #1c1f26;
+                color: #d8dce3;
+                border: 1px solid #2c303a;
+                border-radius: 6px;
+                cursor: pointer;
+            }
+            & div button:hover {
+                background: #262a33;
+            }
+            & hr {
+                border: none;
+                border-top: 1px solid #2c303a;
+                margin: 10px 0;
+            }
             "#,
             p = SIDEBAR_PADDING
         )
@@ -101,7 +124,7 @@ macro_rules! style_for_content_container {
             margin: 10px;
 
             /* Border and background */
-            border: 2px solid black;
+            border: none;
 
             /* Typography */
             font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;

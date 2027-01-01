@@ -98,11 +98,11 @@ async fn apply_one_imported_page(
 ) -> Result<(), CqrsErr> {
     let mut blocks = page.blocks;
     blocks.sort_by_key(|b| b.frac_index);
+    // A fact about the page, repeated on every block, so the first one will do.
+    let is_main_menu_page = blocks.first().is_none_or(|b| b.is_main_menu_page);
     let mut imported = blocks.into_iter();
 
-    // The export doesn't carry is_main_menu_page, so every imported page
-    // is treated as one.
-    let everything = create_page(true, session_id.clone())?;
+    let everything = create_page(is_main_menu_page, session_id.clone())?;
     let page_id = everything.page_to_insert.page_id.clone();
     let title_block_id = everything
         .blocks_to_insert

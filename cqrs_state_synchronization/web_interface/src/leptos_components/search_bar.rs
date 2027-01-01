@@ -15,7 +15,7 @@ use crate::vec_embed::{SemanticSearchHit, semantic_search};
 const CSS: &str = r#"
 .sb-inline { max-width: 600px; margin: 0 auto 12px auto; padding: 0 16px; font-family: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace; }
 .sb-inline-input { box-sizing: border-box; width: 100%; background: #1c1f26; border: 1px solid #2c303a; border-radius: 6px; color: #d8dce3; font-family: inherit; font-size: 13px; padding: 10px 14px; outline: none; }
-.sb-inline-input:focus { border-color: #5fd0b8; }
+.sb-inline-input:focus { border-color: #6a6d74; }
 .sb-inline-input::placeholder { color: #555a63; }
 
 .sb-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(10, 14, 24, 0.85); display: flex; align-items: flex-start; justify-content: center; padding: 80px 24px 24px; box-sizing: border-box; animation: sb-fade-in 160ms ease both; font-family: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace; }
@@ -23,15 +23,15 @@ const CSS: &str = r#"
 .sb-panel { position: relative; width: min(960px, 100%); min-height: 60vh; display: flex; flex-direction: column; background: #1c2433; border: 1px solid #2c303a; border-radius: 14px; padding: 24px; color: #d8dce3; box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.75); animation: sb-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes sb-rise { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
 .sb-close { position: absolute; top: 14px; right: 14px; background: transparent; border: 1px solid #2c303a; border-radius: 6px; color: #d8dce3; font-family: inherit; font-size: 13px; line-height: 1; padding: 6px 10px; cursor: pointer; }
-.sb-close:hover { border-color: #5fd0b8; color: #5fd0b8; }
+.sb-close:hover { border-color: #6a6d74; }
 .sb-columns { display: flex; gap: 24px; }
 .sb-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .sb-title { font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #555a63; }
 .sb-input { box-sizing: border-box; width: 100%; background: #161a21; border: 1px solid #2c303a; border-radius: 6px; color: #d8dce3; font-family: inherit; font-size: 15px; padding: 9px 10px; outline: none; }
-.sb-input:focus { border-color: #5fd0b8; }
+.sb-input:focus { border-color: #6a6d74; }
 .sb-input::placeholder { color: #555a63; }
 .sb-slider-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 12px; color: #555a63; }
-.sb-slider { flex: 1; accent-color: #5fd0b8; }
+.sb-slider { flex: 1; accent-color: #6a6d74; }
 .sb-search-content { display: flex; flex-direction: column; gap: 24px; margin-top: 18px; min-height: 0; }
 .sb-results { width: 100%; min-width: 0; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .sb-result { background: #161a21; border: 1px solid #2c303a; border-radius: 6px; padding: 8px 10px; font-size: 13px; color: #d8dce3; white-space: pre-wrap; word-break: break-word; }
@@ -77,7 +77,12 @@ fn install_key_handle(
 }
 
 #[component]
-pub fn SearchBar(search_cmp_visible: RwSignal<bool>) -> impl IntoView {
+pub fn SearchBar(
+    search_cmp_visible: RwSignal<bool>,
+    /// Gets the page id when a result is clicked. Without it a result is a link.
+    #[prop(optional)]
+    on_pick: Option<Callback<String>>,
+) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let direct_results = install_direct_search(query);
     let semantic_query = RwSignal::new(String::new());
@@ -204,15 +209,7 @@ pub fn SearchBar(search_cmp_visible: RwSignal<bool>) -> impl IntoView {
                                 key=|hit| (hit.page_id.clone(), hit.title.clone(), hit.text.clone())
                                 let(hit)
                             >
-                                <A href=format!("/MainContent/{}", hit.page_id)>
-                                    <div class="sb-result sb-result-row">
-                                        {hit.score.map(|s| view! { <span class="sb-score">{format!("{s:.2}")}</span> })}
-                                        <div class="sb-result-body">
-                                            <div class="sb-result-title">{hit.title}</div>
-                                            {hit.text.map(|t| view! { <div>{t}</div> })}
-                                        </div>
-                                    </div>
-                                </A>
+                                {result_row(hit, on_pick, search_cmp_visible)}
                             </For>
                         </div>
                     </div>
@@ -371,4 +368,36 @@ fn combined_results(
         });
     }
     combined
+}
+
+fn result_row(
+    hit: CombinedResult,
+    on_pick: Option<Callback<String>>,
+    search_cmp_visible: RwSignal<bool>,
+) -> AnyView {
+    let page_id = hit.page_id.clone();
+    let body = view! {
+        <div class="sb-result sb-result-row">
+            {hit.score.map(|s| view! { <span class="sb-score">{format!("{s:.2}")}</span> })}
+            <div class="sb-result-body">
+                <div class="sb-result-title">{hit.title}</div>
+                {hit.text.map(|t| view! { <div>{t}</div> })}
+            </div>
+        </div>
+    };
+    match on_pick {
+        Some(on_pick) => view! {
+            <div
+                style="cursor: pointer;"
+                on:click=move |_| {
+                    search_cmp_visible.set(false);
+                    on_pick.run(page_id.clone());
+                }
+            >
+                {body}
+            </div>
+        }
+        .into_any(),
+        None => view! { <A href=format!("/MainContent/{}", page_id)>{body}</A> }.into_any(),
+    }
 }

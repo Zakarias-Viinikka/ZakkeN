@@ -393,7 +393,7 @@ async fn apply_page_disabled_change(
         return Err(ApplyError::Gated);
     }
 
-    if open.page1.page_id.get_untracked() == page_id {
+    if open.page_by_id(&page_id).is_some() {
         let message = if disabled {
             "This page was disabled from another client. You can keep working on it, but it won't appear in the menu anymore."
         } else {
@@ -413,9 +413,9 @@ fn refresh_open_page_if_matches(
     page_id: &str,
     final_blocks: Vec<BlockFromYrsDoc>,
 ) -> bool {
-    if open.page1.page_id.get_untracked() != page_id {
+    let Some(page) = open.page_by_id(page_id) else {
         return false;
-    }
+    };
     let new_rows: Vec<Block> = final_blocks
         .into_iter()
         .map(|b| Block {
@@ -427,7 +427,7 @@ fn refresh_open_page_if_matches(
         })
         .collect();
     let unchanged = {
-        let current = open.page1.blocks.get_untracked();
+        let current = page.blocks.get_untracked();
         if current.len() != new_rows.len() {
             false
         } else {
@@ -437,7 +437,7 @@ fn refresh_open_page_if_matches(
         }
     };
     if !unchanged {
-        open.page1.blocks.set(new_rows);
+        page.blocks.set(new_rows);
         true
     } else {
         false

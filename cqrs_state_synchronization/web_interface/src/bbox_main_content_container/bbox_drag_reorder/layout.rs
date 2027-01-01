@@ -33,7 +33,9 @@ pub fn stage_width(page_count: usize) -> f32 {
     if page_count == 0 {
         return 0.0;
     }
-    PAGE_START_X + (page_count as f32) * PAGE_W + ((page_count - 1) as f32) * PAGE_GAP + 40.0
+    // The same room on both sides, so the pages sit centered. The left side
+    // holds the parking box.
+    PAGE_START_X + (page_count as f32) * PAGE_W + ((page_count - 1) as f32) * PAGE_GAP + PAGE_START_X
 }
 
 pub fn page_panel_height(stage_h: f32) -> f32 {

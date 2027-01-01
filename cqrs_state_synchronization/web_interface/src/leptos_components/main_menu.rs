@@ -43,7 +43,7 @@ pub fn MainMenu() -> impl IntoView {
                     title="New page"
                     on:click=move |_| new_page_open.set(true)
                 >
-                    "[+]"
+                    "+ New page"
                 </button>
             </div>
             <For
