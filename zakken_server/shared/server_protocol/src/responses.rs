@@ -86,3 +86,9 @@ pub struct ListExportZipsReply {
     /// Newest name first. Empty when the folder is missing or holds none.
     pub zips: Vec<ExportZip>,
 }
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct GetUnappliedLetterTargetsPayload {
+    /// (letter_id, target page) of each unapplied letter.
+    pub letters: Vec<(i64, String)>,
+}

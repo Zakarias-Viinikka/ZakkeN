@@ -18,3 +18,4 @@ pub use main_for_receiving_spontaneous_love_letters_from_server::{
 };
 pub use send_unsent_love_letters_to_server_if_there_are_any::{PENDING_COUNT, spawn_sender};
 pub mod background_pages;
+mod main_for_asking_how_many_changes_are_unapplied;

@@ -16,7 +16,7 @@ pub use request::{
 pub use responses::{
     Block, ExportZip, GetAllYrsPagesPayload, GetMyUnsentLettersPayload, GetPageFingerprintsPayload,
     GetReconcileVersionPayload, ImportPagesReply, ImportedPage, ListExportZipsReply,
-    PageFingerprint, PageRow, UnsentLetter,
+    GetUnappliedLetterTargetsPayload, PageFingerprint, PageRow, UnsentLetter,
 };
 pub mod login_reply;
 pub use login_reply::LoginReply;

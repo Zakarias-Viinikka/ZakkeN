@@ -260,3 +260,22 @@ html {
 .mc_panel_btn:hover {
   background: #303236;
 }
+
+/* ============================================
+   Unapplied changes badge
+   ============================================ */
+
+.background-activity-indicator {
+  position: fixed;
+  top: 12px;
+  right: 18px;
+  z-index: 100;
+  pointer-events: none;
+  user-select: none;
+  font-size: 12px;
+  padding: 2px 12px;
+  border: 1px solid #36383d;
+  border-radius: 999px;
+  background: #232427;
+  color: #d8dce3;
+}

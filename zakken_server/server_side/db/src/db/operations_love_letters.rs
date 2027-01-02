@@ -167,3 +167,26 @@ pub fn delete_unsent_row(
         },
     })
 }
+
+pub fn get_letter_target_page(liver: &LiveForever, letter_id: i64) -> Result<String, DbError> {
+    let out = liver.get_data(GetDataIn {
+        table_name: tbl_love_letters_from_clients::TABLE_NAME.to_string(),
+        arguments: SelectArguments::Single(SelectArgument::XEqualY {
+            x: "id".to_string(),
+            y: letter_id.to_string(),
+        }),
+        columns_to_read: vec![tbl_love_letters_from_clients::TARGET_PAGE.name.to_string()],
+    })?;
+
+    let col = out
+        .rows
+        .into_iter()
+        .next()
+        .and_then(|row| row.cols.into_iter().next())
+        .ok_or_else(|| DbError::BadCode(format!("no letter with id {letter_id}")))?;
+
+    tbl_love_letters_from_clients::TARGET_PAGE
+        .try_destruct_db_col(col)
+        .map_err(DbError::BadCode)?
+        .ok_or_else(|| DbError::BadCode("target_page was null".to_string()))
+}

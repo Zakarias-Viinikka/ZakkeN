@@ -27,6 +27,10 @@ use crate::leptos_components::small_components::popup::show_popup;
 use crate::page_state::OpenPages;
 
 use super::main_for_applying_love_letter_from_server_to_app::{ApplyError, apply_letter};
+use super::main_for_asking_how_many_changes_are_unapplied::{
+    ask_if_this_letter_is_news, ask_server_how_many_changes_are_unapplied,
+};
+use crate::complex_state::unapplied_letters::plexset_letter_as_applied;
 
 pub static STARTED_FRESH: LazyLock<ArcRwSignal<bool>> = LazyLock::new(|| ArcRwSignal::new(false));
 
@@ -98,6 +102,7 @@ async fn task_for_receiving_socket_messages(
                     crate::plexset_conn_state(super::ConnState::FailedToConnect);
                     continue;
                 }
+                ask_server_how_many_changes_are_unapplied(&router).await;
                 main_send_unsent_love_letters();
                 if let Err(e) = start_over_fresh_guard(&router, open).await {
                     leptos::logging::error!("start_over_fresh failed: {e:?}");
@@ -254,6 +259,9 @@ async fn handle_one(
     item: UnsentLetter,
     letter_drift_version: String,
 ) -> bool {
+    // Before the gate, so a lonewolf client still sees the count grow.
+    ask_if_this_letter_is_news(router, item.letter_id).await;
+
     if !super::sync_may_run() {
         return true;
     }
@@ -344,7 +352,13 @@ async fn send_ack(router: &RouterHandle, letter_id: i64) {
     let payload_bytes = payload.to_payload();
     let router = router.clone();
     spawn_local(async move {
-        let _ = router.send_request(Request::Ack, payload_bytes).await;
+        let Ok(bytes) = router.send_request(Request::Ack, payload_bytes).await else {
+            return;
+        };
+        let reply: Result<Result<(), ServErr>, _> = Convert::un_payloadify(&bytes);
+        if matches!(reply, Ok(Ok(()))) {
+            plexset_letter_as_applied(letter_id);
+        }
     });
 }
 

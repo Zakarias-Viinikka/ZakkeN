@@ -12,6 +12,9 @@ pub enum Request {
     Ack,
     /// client -> server: give me every love letter I haven't received yet.
     GetMyUnsentLetters,
+    /// client -> server: which page does each letter I haven't acked yet
+    /// target. Read only. Exempt from the drift check.
+    GetUnappliedLetterTargets,
     /// client -> server: delete every page and every stored love letter.
     WipeDataset,
     /// client -> server: wipe every table, mint a new drift version, seed

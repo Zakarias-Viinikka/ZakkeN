@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use super::{
     ack, get_all_yrs_pages, get_current_drift, get_my_unsent_letters, get_page_fingerprints,
     get_pages_by_ids, get_reconcile_version, import_pages, login, reconcile_letters, register,
-    reset_world, send_love_letter, wipe_dataset,
+    reset_world, send_love_letter, wipe_dataset, get_unapplied_letter_targets,
 };
 
 pub fn err_bytes(e: ServErr) -> Vec<u8> {
@@ -93,6 +93,7 @@ fn refuse_if_the_client_is_on_a_stale_drift_version(
             | Request::ListExportZips
             | Request::WipeDataset
             | Request::ResetWorld
+            | Request::GetUnappliedLetterTargets
     ) {
         return None;
     }
@@ -179,6 +180,13 @@ pub async fn do_request(
                 Err(e) => return err_bytes(e),
             };
             get_my_unsent_letters::send_unsent_letters(msg_content, &db_wrapper, sender)
+        }
+        Request::GetUnappliedLetterTargets => {
+            let db_wrapper = match lock_db(state) {
+                Ok(guard) => guard,
+                Err(e) => return err_bytes(e),
+            };
+            get_unapplied_letter_targets::send_unapplied_letter_targets(&db_wrapper, sender)
         }
         Request::Login => login::log_in(msg_content, state, telephone, socket_id).await,
         Request::SendLoveLetter => {

@@ -67,6 +67,9 @@ async fn connect_to_socket_on_startup(open: OpenPages) {
         tx_give_love_letter_that_came_from_server_to_task_that_processes_it,
     );
     let on_conn_status_change = move |status| {
+        if !matches!(status, ConnStatus::Connected) {
+            crate::complex_state::unapplied_letters::plexset_unapplied_letter_targets(None);
+        }
         match status {
             ConnStatus::Connecting => {
                 plexset_conn_state(ConnState::Connecting(get_conn_color(

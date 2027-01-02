@@ -103,6 +103,7 @@ pub fn request_name(r: &Request) -> &'static str {
         Request::GetAllYrsPages => "asked for all pages",
         Request::Ack => "acknowledged a letter",
         Request::GetMyUnsentLetters => "asked for its unsent letters",
+        Request::GetUnappliedLetterTargets => "asked how many letters are unapplied",
         Request::WipeDataset => "asked to wipe the dataset",
         Request::ResetWorld => "asked to reset the world",
         Request::GetCurrentDrift => "asked what the current drift version is",
