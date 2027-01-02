@@ -3,7 +3,7 @@ use std::sync::{LazyLock, Mutex};
 
 use client_table_blueprints::{tbl_pages, tbl_seen_server_letters};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use love_letter::deserialize_love_letter;
@@ -26,6 +26,7 @@ use crate::db::reads_wrapper::pages::page_exists;
 use crate::leptos_components::small_components::popup::show_popup;
 use crate::page_state::OpenPages;
 
+use super::letters_waiting_to_be_applied::LettersWaitingToBeApplied;
 use super::main_for_applying_love_letter_from_server_to_app::{ApplyError, apply_letter};
 use super::main_for_asking_how_many_changes_are_unapplied::{
     ask_if_this_letter_is_news, ask_server_how_many_changes_are_unapplied,
@@ -83,41 +84,67 @@ async fn task_for_receiving_socket_messages(
         leptos::logging::warn!("load_seen_from_db: {e:?}");
     }
 
+    let mut waiting = LettersWaitingToBeApplied::default();
+
     loop {
-        let next_item = rx_take_love_letter_from_server_and_process_it.next();
-        let next_reconnect = rx_hear_that_socket_reconnected_so_we_can_relogin.next();
-        match futures_util::future::select(next_item, next_reconnect).await {
-            futures_util::future::Either::Left((item, _)) => match item {
-                Some((letter, drift_version)) => {
-                    if !handle_one(open, &router, letter, drift_version).await {
-                        return;
+        let reconnected = if waiting.is_empty() {
+            // Nothing to apply, so sleep until something arrives.
+            let next_item = rx_take_love_letter_from_server_and_process_it.next();
+            let next_reconnect = rx_hear_that_socket_reconnected_so_we_can_relogin.next();
+            match futures_util::future::select(next_item, next_reconnect).await {
+                futures_util::future::Either::Left((item, _)) => match item {
+                    Some((letter, drift_version)) => {
+                        waiting.push(letter, drift_version);
+                        false
+                    }
+                    None => break,
+                },
+                futures_util::future::Either::Right((_, _)) => true,
+            }
+        } else {
+            matches!(
+                rx_hear_that_socket_reconnected_so_we_can_relogin
+                    .next()
+                    .now_or_never(),
+                Some(Some(()))
+            )
+        };
+
+        if reconnected {
+            if let Err(e) = super::main_for_login_and_registration::login(&router).await {
+                leptos::logging::error!("login: {e}");
+                show_popup(format!("login failed: {e}"));
+                crate::plexset_conn_state(super::ConnState::FailedToConnect);
+                continue;
+            }
+            ask_server_how_many_changes_are_unapplied(&router).await;
+            main_send_unsent_love_letters();
+            if let Err(e) = start_over_fresh_guard(&router, open).await {
+                leptos::logging::error!("start_over_fresh failed: {e:?}");
+                show_popup(format!("start_over_fresh failed: {e:?}"));
+            }
+            match pull_unsent(&router).await {
+                Ok((letters, drift_version)) => {
+                    for item in letters {
+                        waiting.push(item, drift_version.clone());
                     }
                 }
-                None => break,
-            },
-            futures_util::future::Either::Right((_, _)) => {
-                if let Err(e) = super::main_for_login_and_registration::login(&router).await {
-                    leptos::logging::error!("login: {e}");
-                    show_popup(format!("login failed: {e}"));
-                    crate::plexset_conn_state(super::ConnState::FailedToConnect);
-                    continue;
-                }
-                ask_server_how_many_changes_are_unapplied(&router).await;
-                main_send_unsent_love_letters();
-                if let Err(e) = start_over_fresh_guard(&router, open).await {
-                    leptos::logging::error!("start_over_fresh failed: {e:?}");
-                    show_popup(format!("start_over_fresh failed: {e:?}"));
-                }
-                match pull_unsent(&router).await {
-                    Ok((letters, drift_version)) => {
-                        for item in letters {
-                            if !handle_one(open, &router, item, drift_version.clone()).await {
-                                return;
-                            }
-                        }
-                    }
-                    Err(e) => leptos::logging::warn!("pull failed: {e:?}"),
-                }
+                Err(e) => leptos::logging::warn!("pull failed: {e:?}"),
+            }
+        }
+
+        // Take in everything that has already arrived before choosing.
+        while let Some(Some((letter, drift_version))) =
+            rx_take_love_letter_from_server_and_process_it
+                .next()
+                .now_or_never()
+        {
+            waiting.push(letter, drift_version);
+        }
+
+        if let Some((letter, drift_version)) = waiting.take_next(open) {
+            if !handle_one(open, &router, &mut waiting, letter, drift_version).await {
+                return;
             }
         }
     }
@@ -256,6 +283,7 @@ async fn pull_unsent(router: &RouterHandle) -> Result<(Vec<UnsentLetter>, String
 async fn handle_one(
     open: OpenPages,
     router: &RouterHandle,
+    waiting: &mut LettersWaitingToBeApplied,
     item: UnsentLetter,
     letter_drift_version: String,
 ) -> bool {
@@ -297,11 +325,7 @@ async fn handle_one(
             if created_new_page {
                 if let Ok((more, next_drift_version)) = pull_unsent(router).await {
                     for extra in more {
-                        if !Box::pin(handle_one(open, router, extra, next_drift_version.clone()))
-                            .await
-                        {
-                            return false;
-                        }
+                        waiting.push(extra, next_drift_version.clone());
                     }
                 }
             }
