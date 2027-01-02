@@ -204,8 +204,13 @@ pub(crate) fn TheFrozenViewerForOneMount(
             {
                 (Some(sp), Some(boss)) => {
                     let sketches = make_sketches_out_of_two_pages(sp, &kept_blocks);
-                    turn_all_edits_into_love_letters(boss.clone(), &sketches, &kept_blocks)
-                        .unwrap_or_default()
+                    match turn_all_edits_into_love_letters(boss.clone(), &sketches, &kept_blocks) {
+                        Ok(letters) => letters,
+                        Err(e) => {
+                            leptos::logging::error!("couldn't build love letters: {e:?}");
+                            return;
+                        }
+                    }
                 }
                 (None, _) => vec![build_a_love_letter(
                     LoveLetterSketch::CreateNewPage {

@@ -137,6 +137,9 @@ async fn fetch_and_pair_mismatched(
         };
         let server_blocks = blocks_from_blob(server_blob, user_id, time, &page_id)?;
         let client = client_blocks.get(&page_id).cloned().unwrap_or_default();
+        if same_content(&client, &server_blocks) {
+            continue;
+        }
         let client_blob = client_blobs.get(&page_id).cloned().unwrap_or_default();
         result.push(MismatchedPage {
             page_id,
@@ -147,6 +150,15 @@ async fn fetch_and_pair_mismatched(
         });
     }
     Ok(result)
+}
+
+/// Same text and metadata in the same order. The bytes can still differ.
+fn same_content(client: &[Block], server: &[Block]) -> bool {
+    client.len() == server.len()
+        && client
+            .iter()
+            .zip(server)
+            .all(|(c, s)| c.text == s.text && c.metadata == s.metadata)
 }
 
 fn blocks_from_blob(

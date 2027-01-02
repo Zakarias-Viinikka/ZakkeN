@@ -42,6 +42,7 @@ pub fn spawn_owner_of_spontaneous_messages_from_server(
                     // server" button does, then reload so login registers a
                     // fresh user and bootstrap pulls the seeded pages.
                     web_log("TheWorldWasReset received; wiping local tables");
+                    crate::complex_state::world_reset::plexset_world_reset_wipe_started();
                     match crate::db::dev_actions::wipe_local_and_pull_from_server().await {
                         Ok(()) => {
                             web_log("wipe done; reloading");

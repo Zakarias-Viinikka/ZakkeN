@@ -109,6 +109,16 @@ def _editor_ids(page: Page) -> list[str]:
     ]
 
 
+def wait_for_editors_mounted(page: Page, block_count: int) -> None:
+    """The wrapper divs appear before CodeMirror mounts inside them. The
+    bridge can't be talked to until each block has a .cm-editor; waiting
+    here keeps block_values from tripping over a half-mounted page."""
+    from support.timeouts import ms
+    expect(page.locator(f"{BLOCKS} .cm-editor")).to_have_count(
+        block_count, timeout=ms()
+    )
+
+
 def open_page_from_menu(page: Page, title: str, block_count: int) -> None:
     button = page.locator("button.title_button", has_text=title)
     from support.timeouts import ms
@@ -118,12 +128,14 @@ def open_page_from_menu(page: Page, title: str, block_count: int) -> None:
     expect(page).to_have_url(re.compile(r"/MainContent/"), timeout=ms())
     from support.timeouts import ms
     expect(page.locator(BLOCKS)).to_have_count(block_count, timeout=ms())
+    wait_for_editors_mounted(page, block_count)
 
 
 def reload_and_wait_for_blocks(page: Page, block_count: int) -> None:
     page.reload()
     from support.timeouts import ms
     expect(page.locator(BLOCKS)).to_have_count(block_count, timeout=ms())
+    wait_for_editors_mounted(page, block_count)
 
 
 def block_values(page: Page) -> list[str]:

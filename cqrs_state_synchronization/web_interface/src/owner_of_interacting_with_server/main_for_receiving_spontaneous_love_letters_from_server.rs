@@ -111,6 +111,10 @@ async fn task_for_receiving_socket_messages(
         };
 
         if reconnected {
+            // Logging in now could register our name and then lose it to the reload.
+            if crate::complex_state::world_reset::plexget_world_reset_wipe_started() {
+                continue;
+            }
             if let Err(e) = super::main_for_login_and_registration::login(&router).await {
                 leptos::logging::error!("login: {e}");
                 show_popup(format!("login failed: {e}"));

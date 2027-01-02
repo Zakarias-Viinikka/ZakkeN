@@ -71,10 +71,10 @@ pub fn NothingSelectedPanel(
                                         <>
                                             {per_page
                                                 .into_iter()
-                                                .map(|(page_id, list)| {
+                                                .map(|(title, list)| {
                                                     view! {
                                                         <div class="rp-review-page">
-                                                            <div class="rp-review-page-id">{page_id}</div>
+                                                            <div class="rp-review-page-id">{title}</div>
                                                             {if list.is_empty() {
                                                                 view! { <p>"(no letters)"</p> }.into_any()
                                                             } else {
@@ -97,14 +97,9 @@ pub fn NothingSelectedPanel(
                                             } else {
                                                 view! {
                                                     <div class="rp-review-page rp-review-new">
-                                                        <div class="rp-review-page-id">"New pages that will be added"</div>
-                                                        <ul>
-                                                            {review_client_only
-                                                                .iter()
-                                                                .cloned()
-                                                                .map(|id| view! { <li>{id}</li> })
-                                                                .collect_view()}
-                                                        </ul>
+                                                        <div class="rp-review-page-id">
+                                                            {format!("New pages that will be added: {}", review_client_only.len())}
+                                                        </div>
                                                     </div>
                                                 }
                                                     .into_any()

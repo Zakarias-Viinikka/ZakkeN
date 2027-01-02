@@ -10,7 +10,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use block_diff_viewer_leptos::make_sketches_out_of_two_pages;
 use block_diff_viewer_leptos::{LoveLetter, PageBlocksForTheViewer, PickedSide, ViewerOutput};
+use drift_guard_client::reconcile_planner::turn_all_edits_into_love_letters;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use love_letter::{LoveLetterSketch, build_a_love_letter};
@@ -93,6 +95,35 @@ fn build_pairs(
         });
     }
     (pairs, None)
+}
+
+/// The letters this page will send. A "mine" page that was never saved
+/// gets them built here, the same way the viewer builds them.
+fn letters_for_pair(
+    pair: &PairState,
+    default: Option<PickedSide>,
+    user_id: &str,
+    time: &str,
+) -> Result<Vec<LoveLetter>, String> {
+    if let Some(out) = pair.last_output.get_untracked() {
+        return Ok(out.love_letters);
+    }
+    if pair.picked.get_untracked().or(default) != Some(PickedSide::Mine) {
+        return Ok(Vec::new());
+    }
+    let page = &pair.page;
+    // A fresh doc, because building letters writes into it.
+    let boss = my_yrs_lib::doc_from_snapshot(
+        page.server_blob.clone(),
+        user_id.to_string(),
+        page.page_id.clone(),
+        time.to_string(),
+    )
+    .map_err(|e| format!("decode server page {}: {e:?}", page.page_id))?;
+    let sketches =
+        make_sketches_out_of_two_pages(&server_page_for_viewer(page), &page.client_blocks);
+    turn_all_edits_into_love_letters(Arc::new(boss), &sketches, &page.client_blocks)
+        .map_err(|e| format!("build letters for {}: {e:?}", page.page_id))
 }
 
 fn server_page_for_viewer(page: &MismatchedPage) -> PageBlocksForTheViewer {
@@ -186,6 +217,8 @@ pub fn ReadyView(
         let default_sig = default_picked;
         let co = client_only.clone();
         let review_sig = reviewing;
+        let uid = user_id.clone();
+        let t = time.clone();
         Callback::new(move |_: ()| {
             let snapshot = pairs_sig.get_untracked();
             let default = default_sig.get_untracked();
@@ -195,18 +228,16 @@ pub fn ReadyView(
                 if effective.is_none() {
                     continue;
                 }
-                let out = pair.last_output.get_untracked();
-                match out {
-                    Some(o) => {
-                        let summaries: Vec<String> = o
-                            .love_letters
-                            .iter()
-                            .map(summary_of_one_love_letter)
-                            .collect();
-                        per_page.push((pair.page.page_id.clone(), summaries));
+                match letters_for_pair(pair, default, &uid, &t) {
+                    Ok(built) => {
+                        let summaries: Vec<String> =
+                            built.iter().map(summary_of_one_love_letter).collect();
+                        let title = pair.page.client_blocks.first().map(|b| b.text.clone());
+                        per_page.push((title.unwrap_or_default(), summaries));
                     }
-                    None => {
-                        per_page.push((pair.page.page_id.clone(), Vec::new()));
+                    Err(e) => {
+                        show_popup(format!("reconcile failed: {e}"));
+                        return;
                     }
                 }
             }
@@ -233,12 +264,13 @@ pub fn ReadyView(
             let default = default_sig.get_untracked();
             let mut letters: Vec<LoveLetter> = Vec::new();
             for pair in &snapshot {
-                let effective = pair.picked.get_untracked().or(default);
-                if effective.is_none() {
-                    continue;
-                }
-                if let Some(o) = pair.last_output.get_untracked() {
-                    letters.extend(o.love_letters);
+                match letters_for_pair(pair, default, &uid, &t) {
+                    Ok(built) => letters.extend(built),
+                    Err(e) => {
+                        show_popup(format!("reconcile failed: {e}"));
+                        finishing_sig.set(false);
+                        return;
+                    }
                 }
             }
             for co_page in &co {
@@ -352,7 +384,6 @@ pub fn ReadyView(
                                                         (false, false) => "rp-chooser-btn",
                                                     }
                                                 }
-                                                title=pid_select.clone()
                                                 on:click=move |_| {
                                                     selected.set(Some(pid_select.clone()));
                                                     reviewing.set(None);
@@ -423,7 +454,6 @@ pub fn ReadyView(
                 return view! {
                     <PickWhichSideWinsScreen
                         number=number
-                        page_id=pair.page.page_id.clone()
                         client_blocks=pair.page.client_blocks.clone()
                         server_blocks=pair.page.server_blocks.clone()
                         on_pick=on_pick
@@ -468,16 +498,23 @@ pub fn ReadyView(
             // fresh, wiping the in-progress edit. Only `picked` and
             // `selected` are meant to change while the viewer is open
             // (they cause the remount into a different state on purpose).
-            let on_done = {
+            let on_back = {
+                let picked_sig = pair.picked;
                 let last_output_sig = pair.last_output;
-                Callback::new(move |out: ViewerOutput| {
-                    last_output_sig.set(Some(out));
+                Callback::new(move |_: ()| {
+                    // Never saved, so the page goes back to undecided.
+                    if last_output_sig.get_untracked().is_none() {
+                        picked_sig.set(None);
+                    }
+                    selected.set(None);
                 })
             };
 
             let on_host_close = {
                 let last_output_sig = pair.last_output;
+                let picked_sig = pair.picked;
                 Callback::new(move |out: ViewerOutput| {
+                    picked_sig.set(Some(side));
                     last_output_sig.set(Some(out));
                     selected.set(None);
                 })
@@ -488,14 +525,13 @@ pub fn ReadyView(
             view! {
                 <InlineDiffViewerHost
                     number=number
-                    page_id=pair.page.page_id.clone()
                     server_page=server_page
                     client_page=client_page
                     kept_side=side
                     server_page_boss=boss
                     show_reset=show_reset
                     on_reset=on_reset
-                    on_done=on_done
+                    on_back=on_back
                     on_close=on_host_close
                 />
             }

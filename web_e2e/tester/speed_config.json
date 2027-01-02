@@ -1,8 +1,7 @@
 {
     "test_reconcile_client_only": 0.05,
     "test_reconcile_edit_in_viewer": 0.05,
-    "test_reconcile_use_mine": 0.05,
-    "test_reconcile_use_server": 0.05,
+    "test_reconcile_mismatched_page": 0.05,
     "test_000_register_if_necessary": 0.05,
     "test_001_web_app_connects_to_server": 0.05,
     "test_002_read_db_while_server_running": 0.05,

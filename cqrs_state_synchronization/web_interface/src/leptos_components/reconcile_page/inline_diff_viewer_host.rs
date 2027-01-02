@@ -1,30 +1,25 @@
 //! Caller pov: hosts the `DiffViewer` for a picked page. Done and the
-//! numbered close-box both trigger a finish; Done also writes the
-//! preview strip below and stays open. X (numbered box) saves and
-//! closes. Reset returns to the picker. The love letters for this page
-//! come out of the viewer on finish.
+//! numbered box both save this page's love letters and close it. Back
+//! closes without saving this visit. Reset returns to the picker.
 
 use std::sync::Arc;
 
 use block_diff_viewer_leptos::{
-    DiffViewer, FinishHandle, LoveLetter, PageBlocksForTheViewer, PickedSide, ViewerOutput,
+    DiffViewer, FinishHandle, PageBlocksForTheViewer, PickedSide, ViewerOutput,
 };
 use leptos::prelude::*;
 use my_yrs_lib::BossOfYrs;
 
-use super::ready_view::summary_of_one_love_letter;
-
 #[component]
 pub fn InlineDiffViewerHost(
     number: usize,
-    page_id: String,
     server_page: PageBlocksForTheViewer,
     client_page: PageBlocksForTheViewer,
     kept_side: PickedSide,
     server_page_boss: Arc<BossOfYrs>,
     show_reset: bool,
     on_reset: Callback<()>,
-    on_done: Callback<ViewerOutput>,
+    on_back: Callback<()>,
     on_close: Callback<ViewerOutput>,
 ) -> impl IntoView {
     let client_count = client_page.blocks.len();
@@ -37,19 +32,8 @@ pub fn InlineDiffViewerHost(
     let handle = FinishHandle::new();
     let handle_for_close = handle.clone();
     let handle_for_done = handle.clone();
-    let done_clicked = RwSignal::new(false);
 
-    let preview: RwSignal<Option<Vec<LoveLetter>>> = RwSignal::new(None);
-
-    let on_finished = Callback::new(move |_: ()| {
-        let v = output.get_untracked();
-        if done_clicked.get_untracked() {
-            preview.set(Some(v.love_letters.clone()));
-            on_done.run(v);
-        } else {
-            on_close.run(v);
-        }
-    });
+    let on_finished = Callback::new(move |_: ()| on_close.run(output.get_untracked()));
 
     view! {
         <div class="rp-host">
@@ -58,14 +42,10 @@ pub fn InlineDiffViewerHost(
                     class="rp-host-number-box"
                     type="button"
                     title="close and save"
-                    on:click=move |_| {
-                        done_clicked.set(false);
-                        handle_for_close.finish_and_write_the_result();
-                    }
+                    on:click=move |_| handle_for_close.finish_and_write_the_result()
                 >
                     {number}
                 </button>
-                <span class="rp-host-title">{page_id}</span>
                 <span class="rp-host-counts">
                     {format!("{} left · {} right", server_count, client_count)}
                 </span>
@@ -90,15 +70,13 @@ pub fn InlineDiffViewerHost(
                         "moved"
                     </span>
                 </span>
+                <button on:click=move |_| on_back.run(())>"Back"</button>
                 <Show when=move || show_reset>
                     <button on:click=move |_| on_reset.run(())>"Reset"</button>
                 </Show>
                 <button
                     class="rp-host-btn-primary"
-                    on:click=move |_| {
-                        done_clicked.set(true);
-                        handle_for_done.finish_and_write_the_result();
-                    }
+                    on:click=move |_| handle_for_done.finish_and_write_the_result()
                 >
                     "Done"
                 </button>
@@ -114,31 +92,6 @@ pub fn InlineDiffViewerHost(
                     on_finished=on_finished
                 />
             </div>
-            <Show when=move || preview.get().is_some()>
-                <div class="rp-host-preview">
-                    <div class="rp-host-preview-title">"Would generate:"</div>
-                    {move || {
-                        let v = preview.get().unwrap_or_default();
-                        if v.is_empty() {
-                            view! {
-                                <div class="rp-host-preview-empty">
-                                    "(no love letters — kept side matches the server)"
-                                </div>
-                            }
-                                .into_any()
-                        } else {
-                            view! {
-                                <ul>
-                                    {v.iter()
-                                        .map(|l| view! { <li>{summary_of_one_love_letter(l)}</li> })
-                                        .collect_view()}
-                                </ul>
-                            }
-                                .into_any()
-                        }
-                    }}
-                </div>
-            </Show>
         </div>
     }
 }

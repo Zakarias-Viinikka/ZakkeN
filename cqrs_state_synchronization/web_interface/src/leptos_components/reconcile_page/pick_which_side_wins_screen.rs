@@ -11,7 +11,6 @@ use block_diff_viewer_leptos::PickedSide;
 #[component]
 pub fn PickWhichSideWinsScreen(
     number: usize,
-    page_id: String,
     client_blocks: Vec<Block>,
     server_blocks: Vec<Block>,
     on_pick: Callback<PickedSide>,
@@ -29,7 +28,6 @@ pub fn PickWhichSideWinsScreen(
                     >
                         {number}
                     </button>
-                    <span class="rp-pick-title">{page_id}</span>
                 </div>
                 <div class="rp-pick-actions">
                     <button
@@ -45,7 +43,7 @@ pub fn PickWhichSideWinsScreen(
                         <span>"Use server's"</span>
                     </button>
                 </div>
-                <span></span>
+                <button on:click=move |_| on_close.run(())>"Back"</button>
             </div>
             <div class="rp-pick-preview">
                 <div class="rp-pick-pane">

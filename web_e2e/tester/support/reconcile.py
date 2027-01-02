@@ -45,8 +45,8 @@ def pick_side(page: Page, label: str) -> None:
 
 
 def click_done_in_viewer(page: Page) -> None:
-    """Done produces love letters for the current viewer state and shows
-    the preview strip. Viewer stays open."""
+    """Done saves love letters for the current viewer state and closes
+    back to the chooser."""
     btn = page.get_by_role("button", name="Done", exact=True)
     expect(btn).to_be_visible(timeout=ms())
     btn.click(timeout=ms())
