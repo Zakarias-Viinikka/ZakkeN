@@ -488,6 +488,17 @@ object Cm {
         }
     }
 
+    /** Replace range [from]..[to] with [text] as if typed: the "changes" event fires. */
+    fun replaceRange(id: String, from: Int, to: Int, text: String) {
+        withReady(id) { webView ->
+            webView.evaluateJavascript(
+                "cmBridge.setSelection(${jsonQuote(id)}, $from, $to); " +
+                    "cmBridge.insertTextAtSelection(${jsonQuote(id)}, ${jsonQuote(text)})",
+                null,
+            )
+        }
+    }
+
     /** Run CodeMirror's own key handlers for this key. true = something handled it. */
     suspend fun replayKeyToCm(
         id: String,

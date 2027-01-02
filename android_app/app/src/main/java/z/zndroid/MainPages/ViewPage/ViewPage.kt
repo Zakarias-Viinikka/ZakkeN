@@ -68,6 +68,8 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.fillMaxWidth
 import z.zndroid.keyboard.LanguageSettings
+import z.zndroid.keyboard.LocalSuggestionEngine
+import z.zndroid.keyboard.findCurrentWord
 import z.zndroid.keyboard.loadKeyboardLanguageSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +98,7 @@ fun ViewPage(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val suggestionEngine = remember { LocalSuggestionEngine() }
 
     fun placeMarker(which: Int) {
         coroutineScope.launch {
@@ -442,6 +445,14 @@ fun ViewPage(
                     }
                     if (ReceivingInput.isVisible) {
                         val settings = keyboardLanguages.value ?: LanguageSettings()
+                        val receivingBlockId = ReceivingInput.current()
+                        val currentRow = session?.rows?.firstOrNull { it.blockId == receivingBlockId }
+                        val currentField = currentRow?.textFieldValue ?: androidx.compose.ui.text.input.TextFieldValue()
+                        val currentWord = remember(currentField) { currentField.findCurrentWord() }
+                        val suggestions = remember(currentField, currentWord) {
+                            if (receivingBlockId != null) suggestionEngine.getSuggestions(currentField, currentWord)
+                            else emptyList()
+                        }
                         Box(Modifier.trackWhetherTouched { keyboardIsTouched = it }) {
                             z.zndroid.keyboard.Keyboard(
                                 onInput = { input ->
@@ -454,20 +465,49 @@ fun ViewPage(
                                         )
                                     } else {
                                         z.zndroid.complex_state.page_input_queue.SelectionPopup.hide()
+                                        if (input is z.zndroid.keyboard.KeyboardInput.TypedText) {
+                                            if (input.text.contains(" ") || input.text.contains("\n")) {
+                                                val prevWord = currentWord?.word
+                                                    ?: suggestionEngine.getPreviousWord(currentField.text, currentField.selection.start)
+                                                if (prevWord != null) {
+                                                    suggestionEngine.learnWord(prevWord)
+                                                }
+                                            }
+                                        }
                                         z.zndroid.keyboard.sendKeyboardInput(blockId, input)
                                     }
                                 },
                                 languages = settings.cycle,
-                                onMenu = { showBubbleMenu = true },
-                                strip = {
-                                    SelectionActionBar(
-                                        hasSelection = z.zndroid.complex_state.page_input_queue.SelectionPopup.selection != null,
-                                        onCopy = { coroutineScope.launch { mainForCopyingAppSelection(context) } },
-                                        onCut = { coroutineScope.launch { mainForCuttingAppSelection(context) } },
-                                        onPaste = { coroutineScope.launch { mainForPasting(context) } },
-                                        onSelectAll = { coroutineScope.launch { mainForSelectingAllInTheBlock() } },
-                                    )
+                                suggestions = suggestions,
+                                onSuggestionClick = { suggestion ->
+                                    val blockId = ReceivingInput.current()
+                                    if (blockId != null) {
+                                        val word = currentWord
+                                        val prevWord = word?.word
+                                            ?: suggestionEngine.getPreviousWord(currentField.text, currentField.selection.start)
+                                        suggestionEngine.learnWord(suggestion, prevWord)
+                                        if (word != null) {
+                                            z.zndroid.keyboard.sendKeyboardInput(
+                                                blockId,
+                                                z.zndroid.keyboard.KeyboardInput.ReplaceWord(
+                                                    targetWord = word.word,
+                                                    replacement = suggestion,
+                                                ),
+                                            )
+                                        } else {
+                                            z.zndroid.keyboard.sendKeyboardInput(
+                                                blockId,
+                                                z.zndroid.keyboard.KeyboardInput.TypedText("$suggestion "),
+                                            )
+                                        }
+                                    }
                                 },
+                                hasSelection = z.zndroid.complex_state.page_input_queue.SelectionPopup.selection != null,
+                                onCopy = { coroutineScope.launch { mainForCopyingAppSelection(context) } },
+                                onCut = { coroutineScope.launch { mainForCuttingAppSelection(context) } },
+                                onPaste = { coroutineScope.launch { mainForPasting(context) } },
+                                onSelectAll = { coroutineScope.launch { mainForSelectingAllInTheBlock() } },
+                                onMenu = { showBubbleMenu = true },
                             )
                         }
                     }

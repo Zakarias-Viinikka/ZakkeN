@@ -139,6 +139,15 @@ sealed class QueuedInput {
         val attemptsSoFar: Int,
     ) : QueuedInput()
 
+    /** Replace a target word at the current caret/selection with [replacement]. */
+    data class ReplaceWord(
+        override val seq: Long,
+        override val capturedAt: Long,
+        val physicalEditorId: String,
+        val targetWord: String,
+        val replacement: String,
+    ) : QueuedInput()
+
     /** The editor the input physically happened in, for items that have one. */
     fun physicalEditorIdOrNull(): String? = when (this) {
         is TypedText -> physicalEditorId
@@ -149,6 +158,7 @@ sealed class QueuedInput {
         is Marker -> blockId
         is PlaceCaret -> null
         is ReconcileBlockWithContent -> null
+        is ReplaceWord -> physicalEditorId
     }
 
     /** Short name for trace lines. */
@@ -161,6 +171,7 @@ sealed class QueuedInput {
         is Marker -> "marker"
         is PlaceCaret -> "place_caret"
         is ReconcileBlockWithContent -> "reconcile_block_with_content"
+        is ReplaceWord -> "replace_word"
     }
 }
 

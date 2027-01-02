@@ -1,10 +1,13 @@
 package z.zndroid.keyboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +34,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,12 +49,14 @@ private val POPUP_HEIGHT = 52.dp
 private val ROW_HEIGHT = 52.dp
 private val VERTICAL_PADDING = 6.dp
 
-private val STRIP_HEIGHT = 30.dp
+private val STRIP_HEIGHT = 42.dp
 
 /** Height of the letter page: the top strip, four rows and the panel's vertical padding. */
 val KEYBOARD_HEIGHT = STRIP_HEIGHT + ROW_HEIGHT * 4 + VERTICAL_PADDING * 2
 
 private data class OpenPopup(val choices: List<String>, val primary: Int, val selected: Int)
+
+private enum class TopBarMode { Suggestions, Actions }
 
 /** The first language is the one the keyboard opens with. */
 @Composable
@@ -57,7 +64,14 @@ fun Keyboard(
     onInput: (KeyboardInput) -> Unit,
     modifier: Modifier = Modifier,
     languages: List<Language> = listOf(Language.English, Language.Swedish),
-    strip: @Composable () -> Unit = {},
+    suggestions: List<String> = emptyList(),
+    onSuggestionClick: (String) -> Unit = {},
+    hasSelection: Boolean = false,
+    onCopy: () -> Unit = {},
+    onCut: () -> Unit = {},
+    onPaste: () -> Unit = {},
+    onSelectAll: () -> Unit = {},
+    strip: (@Composable () -> Unit)? = null,
     onMenu: () -> Unit = {},
 ) {
     val currentOnInput by rememberUpdatedState(onInput)
@@ -71,7 +85,21 @@ fun Keyboard(
             .background(Color(0xD9E8EAED))
             .padding(horizontal = 3.dp, vertical = 6.dp)
     ) {
-        Box(Modifier.fillMaxWidth().height(STRIP_HEIGHT)) { strip() }
+        Box(Modifier.fillMaxWidth().height(STRIP_HEIGHT)) {
+            if (strip != null) {
+                strip()
+            } else {
+                KeyboardTopBar(
+                    suggestions = suggestions,
+                    onSuggestionClick = onSuggestionClick,
+                    hasSelection = hasSelection,
+                    onCopy = onCopy,
+                    onCut = onCut,
+                    onPaste = onPaste,
+                    onSelectAll = onSelectAll,
+                )
+            }
+        }
         for (row in rowsFor(state.page, state.language)) {
             Row(Modifier.fillMaxWidth().height(52.dp)) {
                 val middle = row.sumOf { it.width.toDouble() }.toFloat() / 2
@@ -244,5 +272,135 @@ private suspend fun AwaitPointerEventScope.waitForRelease(id: PointerId): Pointe
         val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: return null
         // A cancelled gesture arrives as an already consumed release.
         if (!change.pressed) return change.takeUnless { it.isConsumed }
+    }
+}
+
+@Composable
+private fun KeyboardTopBar(
+    suggestions: List<String>,
+    onSuggestionClick: (String) -> Unit,
+    hasSelection: Boolean,
+    onCopy: () -> Unit,
+    onCut: () -> Unit,
+    onPaste: () -> Unit,
+    onSelectAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var mode by remember { mutableStateOf(TopBarMode.Suggestions) }
+
+    LaunchedEffect(hasSelection) {
+        if (hasSelection) {
+            mode = TopBarMode.Actions
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .padding(bottom = 4.dp)
+            .pointerInput(Unit) {
+                var totalDrag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDrag = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalDrag += dragAmount
+                    },
+                    onDragEnd = {
+                        if (totalDrag < -30f) {
+                            mode = TopBarMode.Actions
+                        } else if (totalDrag > 30f) {
+                            mode = TopBarMode.Suggestions
+                        }
+                    }
+                )
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (mode == TopBarMode.Suggestions) {
+                val displayList = (suggestions + listOf("", "", "")).take(3)
+                for (suggestion in displayList) {
+                    val enabled = suggestion.isNotEmpty()
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 2.dp)
+                            .background(
+                                if (enabled) Color.White else Color(0x33FFFFFF),
+                                RoundedCornerShape(6.dp),
+                            )
+                            .clickable(enabled = enabled) {
+                                onSuggestionClick(suggestion)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            text = suggestion,
+                            style = TextStyle(
+                                color = if (enabled) Color.Black else Color.Transparent,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            } else {
+                val actions = if (hasSelection) {
+                    listOf("Copy" to onCopy, "Cut" to onCut, "Paste" to onPaste, "Select all" to onSelectAll)
+                } else {
+                    listOf("Paste" to onPaste, "Select all" to onSelectAll)
+                }
+                for ((label, action) in actions) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 2.dp)
+                            .background(Color.White, RoundedCornerShape(6.dp))
+                            .clickable(onClick = action),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            text = label,
+                            style = TextStyle(
+                                color = Color.Black,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(36.dp, 38.dp)
+                .padding(start = 2.dp)
+                .background(Color(0xFFD2D5DA), RoundedCornerShape(6.dp))
+                .clickable {
+                    mode = if (mode == TopBarMode.Suggestions) TopBarMode.Actions else TopBarMode.Suggestions
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = if (mode == TopBarMode.Suggestions) "▶" else "◀",
+                style = TextStyle(
+                    color = Color.Black,
+                    fontSize = 14.sp,
+                ),
+            )
+        }
     }
 }

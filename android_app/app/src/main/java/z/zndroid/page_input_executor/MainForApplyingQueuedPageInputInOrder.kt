@@ -163,6 +163,22 @@ private suspend fun applyOneItem(
             }
         }
 
+        is QueuedInput.ReplaceWord -> {
+            val blockId = resolveTargetBlockId(currentTarget, item.physicalEditorId)
+            if (blockId == null) {
+                AppliedItem(null, dropForMissingTarget("replace_word", item.physicalEditorId))
+            } else {
+                val handle = waitForTargetHandle("replace_word", blockId)
+                if (handle == null) {
+                    AppliedItem(null, ItemOutcome.FailedAndQueuedInputShouldBeDropped)
+                } else {
+                    waitWhileEditingIsLocked(handle.blockId)
+                    applyReplaceWordToTheTargetEditor(handle, item.targetWord, item.replacement)
+                    AppliedItem(null, ItemOutcome.Finished)
+                }
+            }
+        }
+
         is QueuedInput.UserPointedAtSelection -> {
             val blockId = getEditorHandleByEditorId(item.physicalEditorId)?.blockId
             if (blockId == null) {

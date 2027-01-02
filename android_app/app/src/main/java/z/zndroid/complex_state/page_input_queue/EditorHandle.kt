@@ -109,6 +109,11 @@ class EditorHandle(
         Cm.insertTextAtSelection(editorId, text)
     }
 
+    /** Replace the range [from]..[to] with `text` as user typing: a "changes" event fires. */
+    fun replaceRange(from: Int, to: Int, text: String) {
+        Cm.replaceRange(editorId, from, to, text)
+    }
+
     /** Run CodeMirror's own key handlers for this key. true = something handled it. */
     suspend fun replayKey(key: String, modifiers: KeyModifiers): Boolean =
         Cm.replayKeyToCm(editorId, key, modifiers.shift, modifiers.ctrl, modifiers.alt, modifiers.meta)

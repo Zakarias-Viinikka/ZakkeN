@@ -39,6 +39,14 @@ class CallerHandle(
         )
     }
 
+    fun pushReplaceWord(physicalEditorId: String, targetWord: String, replacement: String) {
+        send(
+            InputToTheQueueOwner.Input(
+                QueuedInput.ReplaceWord(seq(), nowMs(), physicalEditorId, targetWord, replacement)
+            )
+        )
+    }
+
     fun pushUserPointedAtSelection(physicalEditorId: String, from: Int, to: Int) {
         send(
             InputToTheQueueOwner.Input(

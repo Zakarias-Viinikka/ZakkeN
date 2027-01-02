@@ -238,6 +238,10 @@ def test_groups_through_the_bus(clean_world):
     ], f"the rows are {kinds}"
 
     beta_index = next(r["index"] for r in state["rows"] if r["block_id"] == beta)
+    # The group's start/end rows were just created and the editor is still
+    # laying them out. Give it a moment so the delete's caret placement into
+    # the adjacent block has a live target (see placeCaretInBlockOnceItsEditorIsReady).
+    time.sleep(0.5)
     result = android.run_steps([delete_block_step(beta_index)], page_id)
     assert result["settled"], f"deleting the child did not settle: {result}"
     state = android.group_state(page_id)

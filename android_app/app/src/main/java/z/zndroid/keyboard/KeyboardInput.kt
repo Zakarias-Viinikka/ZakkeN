@@ -7,6 +7,7 @@ import z.zndroid.complex_state.page_input_queue.plexgetPageInputQueueCallerHandl
 sealed interface KeyboardInput {
     data class TypedText(val text: String) : KeyboardInput
     data class KeyPress(val key: PressedKey) : KeyboardInput
+    data class ReplaceWord(val targetWord: String, val replacement: String) : KeyboardInput
 }
 
 enum class PressedKey { Enter, Backspace, Delete }
@@ -29,5 +30,6 @@ fun sendKeyboardInput(blockId: String, input: KeyboardInput) {
     when (input) {
         is KeyboardInput.TypedText -> caller.pushTypedText(blockId, input.text)
         is KeyboardInput.KeyPress -> caller.pushKeyPress(blockId, input.key.name, KeyModifiers())
+        is KeyboardInput.ReplaceWord -> caller.pushReplaceWord(blockId, input.targetWord, input.replacement)
     }
 }
